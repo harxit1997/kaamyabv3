@@ -5,8 +5,30 @@ services:
       - "3000:3000"
     volumes:
       - ./data:/app/data
-    # .env is optional: the app starts in Demo mode without it.
-    env_file:
-      - path: .env
-        required: false
+    # No keys are needed: without them the app starts in Demo mode and shows "key not set".
+    # Values come from a .env file next to this file if there is one (see .env.example);
+    # with no .env every variable is empty and the app uses its defaults.
+    environment:
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_STT_MODEL: ${SARVAM_STT_MODEL:-}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-}
+      SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-}
+      SARVAM_AGENT_MODEL: ${SARVAM_AGENT_MODEL:-}
+      SARVAM_VAD_SILENCE_MS: ${SARVAM_VAD_SILENCE_MS:-}
+      SARVAM_REALTIME: ${SARVAM_REALTIME:-}
+      SARVAM_AGENT: ${SARVAM_AGENT:-}
+      SARVAM_VA_API_KEY: ${SARVAM_VA_API_KEY:-}
+      SARVAM_VA_ORG_ID: ${SARVAM_VA_ORG_ID:-}
+      SARVAM_VA_WORKSPACE_ID: ${SARVAM_VA_WORKSPACE_ID:-}
+      SARVAM_VA_APP_ID: ${SARVAM_VA_APP_ID:-}
+      SARVAM_VA_APP_VERSION: ${SARVAM_VA_APP_VERSION:-}
+      SARVAM_VA_CONNECTION_ID: ${SARVAM_VA_CONNECTION_ID:-}
+      SARVAM_VA_AGENT_NUMBER: ${SARVAM_VA_AGENT_NUMBER:-}
+      SARVAM_VA_WEBHOOK_SECRET: ${SARVAM_VA_WEBHOOK_SECRET:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-}
     restart: unless-stopped
