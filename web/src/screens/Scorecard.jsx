@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { AlertTriangle, Check, ChevronLeft, Copy, HelpCircle, MessageCircle, Pause, Phone, Play, PhoneCall, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, Copy, HelpCircle, MessageCircle, Pause, Phone, Play, PhoneCall, Sparkles, X } from 'lucide-react';
 import { fmtPhone } from './JobDashboard.jsx';
 import { api } from '../api.js';
 import { Avatar, Logo, ModeBadge, Waveform, fmtClock, fmtDuration, rupees, seedOf } from '../components.jsx';
@@ -209,6 +209,9 @@ export default function Scorecard() {
                 >
                   <div lang={c.lang}>{t.text}</div>
                   {showGloss && t.text_en && <div className="gloss">{t.text_en}</div>}
+                  {t.agent?.type === 'understood' && <div className="agent-note" title="The rules could not parse this reply; the Sarvam AI agent interpreted it, then the same rules decided."><Sparkles size={11} /> AI understood: {t.agent.value}</div>}
+                  {t.agent?.type === 'question' && <div className="agent-note"><Sparkles size={11} /> Asked a question; AI answered</div>}
+                  {t.agent?.type === 'answer' && <div className="agent-note"><Sparkles size={11} /> AI answer from job facts</div>}
                 </div>
               ))}
             </div>

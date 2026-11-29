@@ -374,8 +374,10 @@ export function respond(state, input, ctx) {
 
   const conf = (x) => x.confidence * (0.6 + 0.4 * sttConf);
   const job = currentJob(s, ctx);
+  let missed = false; // true when the rules could not understand this answer (the AI agent may help)
   const retryOr = (fallback, giveUp) => {
     // Ask again (simpler, then yes/no) or give up on this step.
+    missed = true;
     if (escalate(s, fallback)) {
       messages.push(combine(bot(s, 'not_understood', {}), promptFor(s, ctx)));
       return true;
@@ -626,11 +628,17 @@ export function respond(state, input, ctx) {
         s.answers.otherQuestions.push(text);
         s.questionRounds += 1;
         const v = { ...vars(s, ctx, lang), __en: vars(s, ctx, 'en') };
+        // The AI agent may have answered the question from the job's facts; otherwise a recruiter will.
+        const reply = input.agentReply?.text
+          ? botRaw(s, 'agent_answer', input.agentReply.text, input.agentReply.text_en || input.agentReply.text)
+          : bot(s, 'topic_other', v);
+        if (input.agentReply?.text) s.answers.agentAnswers = [...(s.answers.agentAnswers || []), { q: text, a: input.agentReply.text_en || input.agentReply.text }];
+        else missed = true;
         if (s.questionRounds < 2) {
-          messages.push(combine(bot(s, 'topic_other', v), promptFor(s, ctx)));
+          messages.push(combine(reply, promptFor(s, ctx)));
           break;
         }
-        messages.push(bot(s, 'topic_other', v));
+        messages.push(reply);
       }
       // Outcome of the interview proper: offer slots (fit, review or rematched).
       goTo(s, 'slot');
@@ -730,7 +738,7 @@ export function respond(state, input, ctx) {
   }
   // Tag messages with the step they belong to, for progress and quick replies.
   for (const m of messages) m.progress = PROGRESS[s.step];
-  return { state: s, candidate, messages, done: s.done };
+  return { state: s, candidate, messages, done: s.done, missed };
 }
 
 export function progressOf(state) {

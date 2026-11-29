@@ -678,3 +678,14 @@ button.back-pill { border: 0; cursor: pointer; }
 }
 
 .hours-pill.long { color: var(--rev-fg); background: var(--rev-bg); }
+
+/* Sarvam realtime agent (call screen) */
+.agent-strip { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; font-weight: 600; color: #d9ccff; }
+.agent-strip .agent-hint { margin-left: auto; color: #a99bc9; font-weight: 500; }
+.agent-dot { width: 8px; height: 8px; border-radius: 50%; background: #3ddc97; box-shadow: 0 0 0 0 rgba(61, 220, 151, 0.6); animation: agent-pulse 1.8s infinite; }
+@keyframes agent-pulse { 0% { box-shadow: 0 0 0 0 rgba(61, 220, 151, 0.55); } 70% { box-shadow: 0 0 0 7px rgba(61, 220, 151, 0); } 100% { box-shadow: 0 0 0 0 rgba(61, 220, 151, 0); } }
+@media (prefers-reduced-motion: reduce) { .agent-dot { animation: none; } }
+.ai-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; color: var(--primary); background: var(--soft); border-radius: 999px; padding: 2px 8px; margin-bottom: 6px; }
+.agent-note { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--primary-dark); background: var(--soft); border-radius: 999px; padding: 2px 9px; margin-top: 6px; }
+.phone-instead { margin: 22px auto 0; display: inline-flex; align-items: center; gap: 8px; background: none; border: 1.5px solid rgba(255, 255, 255, 0.25); color: #e9e2ff; border-radius: 999px; padding: 10px 18px; font-size: 14px; font-weight: 600; }
+.phone-instead:hover { border-color: rgba(255, 255, 255, 0.5); }

@@ -3,7 +3,11 @@
 //  - English gloss:   POST /speech-to-text  with mode "translate" (same audio)
 //  - Text-to-speech:  POST /text-to-speech  (JSON; model bulbul:v3) -> base64 WAV in `audios`
 //  - Text translate:  POST /translate       (JSON; model mayura:v1) -> `translated_text`
+//  - Realtime STT:   wss /speech-to-text-realtime/ws (saaras:v4, VAD end-of-speech, partial transcripts)
+//  - Streaming TTS:  wss /text-to-speech/ws (bulbul, MP3 chunks as they are generated)
 // The language is fixed per call (hi-IN / mr-IN / en-IN); we never ask the model to guess it.
+
+import WebSocket from 'ws';
 
 const BASE = 'https://api.sarvam.ai';
 const LANG_CODE = { hi: 'hi-IN', mr: 'mr-IN', en: 'en-IN' };
@@ -89,4 +93,102 @@ export async function translateText(text, from, to) {
 /** Translates a typed (or browser-recognised) answer to English for the recruiter's transcript. */
 export function translateToEnglish(text, lang) {
   return translateText(text, lang, 'en');
+}
+
+// ------------------------------------------------------------------ streaming (WebSocket) APIs
+
+const WS_BASE = 'wss://api.sarvam.ai';
+
+/**
+ * Streams speech for one prompt (Bulbul over WebSocket). Calls onChunk(Buffer) with MP3 audio as it
+ * is generated, so playback can start after ~0.3 s instead of waiting for the whole clip.
+ * Resolves when the clip is complete; rejects on error. Abort with `signal` (e.g. the worker interrupts).
+ */
+export function streamSpeech(text, lang, onChunk, signal) {
+  return new Promise((resolve, reject) => {
+    if (!configured()) return reject(err('Sarvam key not set', 503));
+    const model = process.env.SARVAM_TTS_MODEL || 'bulbul:v3';
+    const ws = new WebSocket(`${WS_BASE}/text-to-speech/ws?model=${encodeURIComponent(model)}&send_completion_event=true`, { headers: { 'Api-Subscription-Key': key() } });
+    let settled = false;
+    const done = (e) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(guard);
+      try { ws.close(); } catch { /* closed */ }
+      e ? reject(e) : resolve();
+    };
+    const guard = setTimeout(() => done(err('Sarvam TTS stream timed out')), 30000);
+    signal?.addEventListener('abort', () => done());
+    ws.on('open', () => {
+      ws.send(JSON.stringify({ type: 'config', data: { language_code: LANG_CODE[lang] || 'hi-IN', speaker: process.env.SARVAM_TTS_SPEAKER || 'priya', output_audio_codec: 'mp3', pace: 0.95 } }));
+      ws.send(JSON.stringify({ type: 'text', data: { text: String(text).slice(0, 2400) } }));
+      ws.send(JSON.stringify({ type: 'flush' }));
+    });
+    ws.on('message', (raw) => {
+      let m;
+      try { m = JSON.parse(raw.toString()); } catch { return; }
+      if (m.type === 'audio' && m.data?.audio) onChunk(Buffer.from(m.data.audio, 'base64'));
+      else if (m.type === 'event' && m.data?.event_type === 'final') done();
+      else if (m.type === 'error') done(err(`Sarvam TTS stream: ${m.data?.message || 'error'}`));
+    });
+    ws.on('unexpected-response', (_req, res) => done(err(`Sarvam TTS stream refused (${res.statusCode})`)));
+    ws.on('error', (e) => done(err(`Sarvam TTS stream: ${e.message}`)));
+    ws.on('close', () => done());
+  });
+}
+
+/**
+ * Opens a realtime speech-to-text session (Saaras v4 over WebSocket) for one call.
+ * Send 16 kHz mono 16-bit PCM with session.send(buffer); events arrive through onEvent:
+ *   { type: 'ready' } | { type: 'speech_start' } | { type: 'partial', text } | { type: 'speech_end' }
+ *   | { type: 'final', text } | { type: 'error', message, fatal } | { type: 'closed' }
+ * Sarvam's voice activity detection decides when the worker has finished speaking.
+ */
+export function openRealtimeStt(lang, onEvent) {
+  const params = new URLSearchParams({
+    language_code: LANG_CODE[lang] || 'hi-IN',
+    model: process.env.SARVAM_STT_MODEL || 'saaras:v4',
+    mode: 'transcribe',
+    sample_rate: '16000',
+    encoding: 'linear16',
+    endpointing: 'vad',
+    silence_duration_ms: process.env.SARVAM_VAD_SILENCE_MS || '700',
+  });
+  const ws = new WebSocket(`${WS_BASE}/speech-to-text-realtime/ws?${params}`, { headers: { 'Api-Subscription-Key': key() } });
+  let ready = false;
+  const queue = [];
+  const sendAudio = (buf) => ws.send(JSON.stringify({ event: 'audio_input', audio: buf.toString('base64') }));
+  ws.on('message', (raw) => {
+    let m;
+    try { m = JSON.parse(raw.toString()); } catch { return; }
+    switch (m.event) {
+      case 'session.begin':
+        ready = true;
+        for (const b of queue.splice(0)) sendAudio(b);
+        onEvent({ type: 'ready' });
+        break;
+      case 'vad.speech_start': onEvent({ type: 'speech_start' }); break;
+      case 'vad.speech_end': onEvent({ type: 'speech_end' }); break;
+      case 'transcript.partial': onEvent({ type: 'partial', text: m.text || '' }); break;
+      case 'transcript.final': onEvent({ type: 'final', text: (m.text || '').trim() }); break;
+      case 'error': onEvent({ type: 'error', message: m.message || m.code || 'error', fatal: !!m.is_fatal }); break;
+      default: break;
+    }
+  });
+  ws.on('unexpected-response', (_req, res) => onEvent({ type: 'error', message: `Sarvam STT stream refused (${res.statusCode})`, fatal: true }));
+  ws.on('error', (e) => onEvent({ type: 'error', message: e.message, fatal: true }));
+  ws.on('close', () => onEvent({ type: 'closed' }));
+  return {
+    send(buf) {
+      if (ws.readyState > WebSocket.OPEN) return;
+      if (!ready) { if (queue.length < 50) queue.push(buf); return; }
+      sendAudio(buf);
+    },
+    close() {
+      try {
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ event: 'end' }));
+        ws.close();
+      } catch { /* closed */ }
+    },
+  };
 }

@@ -106,6 +106,11 @@ const S = {
   answer: { hi: 'उठाएँ', mr: 'उचला', en: 'Answer' },
   declined: { hi: 'ठीक है, हम करीब 2 घंटे बाद फिर कॉल करेंगे।', mr: 'ठीक आहे, आम्ही साधारण 2 तासांनी पुन्हा कॉल करू.', en: "Okay, we'll call you again in about 2 hours." },
 
+  phoneInstead: { hi: 'मेरे फ़ोन पर कॉल करें', mr: 'माझ्या फोनवर कॉल करा', en: 'Call my phone instead' },
+  phoneCalling: { hi: 'आपके फ़ोन पर कॉल लगा रहे हैं…', mr: 'तुमच्या फोनवर कॉल लावत आहोत…', en: 'Calling your phone…' },
+  phoneRinging: { hi: 'आपका फ़ोन अभी बजेगा। Kaamyab आपसे फ़ोन पर बात करेगी।', mr: 'तुमचा फोन आता वाजेल. Kaamyab तुमच्याशी फोनवर बोलेल.', en: 'Your phone will ring now. Kaamyab will talk to you on the phone.' },
+  canInterrupt: { hi: 'आप बीच में भी बोल सकते हैं', mr: 'तुम्ही मध्येच बोलू शकता', en: 'You can talk any time' },
+  aiAnswer: { hi: 'AI जवाब', mr: 'AI उत्तर', en: 'AI answer' },
   listening: { hi: 'सुन रहे हैं… बोलिए · Listening', mr: 'ऐकत आहोत… बोला · Listening', en: 'Listening… speak now' },
   thinking: { hi: 'समझ रहे हैं… · Thinking', mr: 'समजून घेत आहोत… · Thinking', en: 'Thinking…' },
   speaking: { hi: 'Kaamyab बोल रही है · Speaking', mr: 'Kaamyab बोलत आहे · Speaking', en: 'Kaamyab is speaking' },

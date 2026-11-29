@@ -28,13 +28,15 @@ const { AREAS, areaName } = await import('./engine/areas.js');
 const { PERKS, ROLES, t, roleName, LANGS } = await import('./engine/i18n.js');
 const store = await import('./db.js');
 const { AGENCY } = await import('./seed-data.js');
+const { attachRealtime } = await import('./realtime.js');
+const phone = await import('./phone.js');
 
 await seedIfEmpty();
 store.purgeExpiredSessions();
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '100kb' }));
+app.use(express.json({ limit: '1mb' })); // webhook transcripts can be long
 app.use(auth.loadAuth);
 
 const wrap = (fn) => (req, res) => {
@@ -134,6 +136,18 @@ app.post('/api/sessions/:id/answer', callAccess, wrap((req, res) => res.json(svc
 app.post('/api/sessions/:id/decline', callAccess, wrap((req, res) => res.json(svc.declineCall(req.params.id))));
 app.post('/api/sessions/:id/slot', callAccess, wrap((req, res) => res.json(svc.chooseSlot(req.params.id, Number(req.body?.index)))));
 app.post('/api/sessions/:id/accept', callAccess, wrap((req, res) => res.json(svc.acceptOffer(req.params.id, String(req.body?.jobId || '')))));
+// Real phone call instead of the in-app call (Sarvam Voice Agents, when set up).
+app.post('/api/sessions/:id/phone', callAccess, wrap(async (req, res) => {
+  if (!providers.phoneConfigured()) return res.status(503).json({ error: 'Phone calls are not set up' });
+  res.json(await phone.startPhoneCall(req.params.id, providers.placePhoneCall));
+}));
+// Sarvam posts the end-of-call result here. The token in the URL is an HMAC we gave Sarvam for this call.
+app.post('/api/webhooks/sarvam-voice/:id', wrap(async (req, res) => {
+  if (!providers.verifyPhoneWebhook(req.params.id, req.query.token)) return res.status(401).json({ error: 'Bad token' });
+  const result = phone.applyPhoneResult(req.params.id, req.body || {});
+  res.json({ ok: true, ...result });
+  if (result.applied && result.outcome !== 'callback' && providers.llmConfigured()) improveSummary(req.params.id);
+}));
 app.post('/api/sessions/:id/turn', callAccess, wrap(async (req, res) => {
   const b = req.body || {};
   const input = {
@@ -144,7 +158,7 @@ app.post('/api/sessions/:id/turn', callAccess, wrap(async (req, res) => {
     action: ['yes', 'no', 'human'].includes(b.action) ? b.action : undefined,
   };
   const translate = providers.sarvamConfigured() ? providers.translateToEnglish : null;
-  const view = await svc.submitTurn(req.params.id, input, { translate });
+  const view = await svc.submitTurn(req.params.id, input, { translate, agent: providers.callAgent() });
   res.json(view);
   if (view.done && providers.llmConfigured()) improveSummary(req.params.id);
 }));
@@ -166,6 +180,23 @@ app.post('/api/stt', anyLogin, express.raw({ type: () => true, limit: '8mb' }), 
   if (!req.body?.length) return res.json({ text: '', text_en: null, confidence: 0 });
   res.json(await providers.speechToText(req.body, req.headers['content-type'] || 'audio/webm', lang));
 }));
+// Streaming voice: MP3 starts playing while Bulbul is still generating (an <audio> element plays it progressively).
+app.get('/api/tts/stream', anyLogin, async (req, res) => {
+  if (!providers.sarvamConfigured()) return res.status(503).json({ error: 'Sarvam key not set' });
+  const lang = LANGS.includes(req.query.lang) ? req.query.lang : 'hi';
+  const text = String(req.query.text || '').slice(0, 2400).trim();
+  if (!text) return res.status(400).json({ error: 'Nothing to say' });
+  const ctrl = new AbortController();
+  res.on('close', () => ctrl.abort());
+  res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  try {
+    await providers.streamSpeech(text, lang, (chunk) => res.write(chunk), ctrl.signal);
+    res.end();
+  } catch (e) {
+    if (!res.headersSent) res.status(e.status || 502).json({ error: e.message });
+    else res.end();
+  }
+});
 app.post('/api/tts', anyLogin, wrap(async (req, res) => {
   if (!providers.sarvamConfigured()) return res.status(503).json({ error: 'Sarvam key not set' });
   const lang = LANGS.includes(req.body?.lang) ? req.body.lang : 'hi';
@@ -239,9 +270,10 @@ if (existsSync(dist)) {
 }
 
 const port = Number(process.env.PORT) || 3000;
-app.listen(port, () => {
+const server = app.listen(port, () => {
   const s = providers.status();
   const acct = auth.adminAccount();
   console.log(`Kaamyab running on http://localhost:${port}  (${s.mode === 'live' ? 'Live voice' : 'Demo mode'})`);
   console.log(`  Workers: http://localhost:${port}/   Admin: http://localhost:${port}/admin${acct.usingDefaults ? `  (demo login ${acct.email} / ${acct.password})` : ''}`);
 });
+attachRealtime(server, { auth, svc, store, providers });

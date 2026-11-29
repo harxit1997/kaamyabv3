@@ -22,7 +22,10 @@ sees a scorecard. Hackathon prototype (Scaler × Wispr Flow, Build for Bharat).
 - `server/engine/extract.js` holds the rule-based extractors. Safety rule: a "no" must never become "yes".
 - `server/prompts.json` (bot lines) and `server/roles.json` (role questions) hold all three languages.
 - `server/seed-data.js` holds scripted candidates that `seed.js` plays through the real engine. If you change prompts or extraction, delete `data/` and check the seeded outcomes (9 fit, 2 rematched, 2 review, 2 callback, 1 not fit).
-- `web/src/voice.js` is the Demo (Web Speech) and Live (MediaRecorder + Sarvam via `/api/stt`, `/api/tts`) voice layer.
+- `web/src/voice.js` is the Demo (Web Speech) and record-mode (MediaRecorder + `/api/stt`, `/api/tts`) voice layer.
+- `web/src/realtime.js` + `server/realtime.js` are the Sarvam realtime agent: mic PCM over WS `/api/sessions/:id/live` to Saaras realtime STT, Bulbul via `/api/tts/stream`, barge-in. Same interface as `createVoice`.
+- `server/providers/sarvam-agent.js` (sarvam-105b-conversations via the `sarvamai` SDK) runs only when the engine sets `missed`; its canonical answer is replayed through `respond()`. The agent never decides outcomes.
+- `server/phone.js` + `providers/sarvam-phone.js`: Sarvam Voice Agents outbound calls; the webhook's variables are replayed through the engine. Off unless all `SARVAM_VA_*` + `PUBLIC_URL` are set. See `docs/sarvam-voice-agent.md`.
 - `web/src/i18n.js` holds the candidate UI strings. Recruiter screens are English.
 
 ## Design

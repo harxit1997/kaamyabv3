@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Keyboard, Mic, SendHorizontal } from 'lucide-react';
+import { Keyboard, Mic, SendHorizontal, Sparkles } from 'lucide-react';
 import { api } from '../api.js';
 import { Waveform } from '../components.jsx';
 import { createVoice } from '../voice.js';
+import { createRealtimeVoice } from '../realtime.js';
 import { useStatus } from '../status.jsx';
 import { LANG_LABEL, tr } from '../i18n.js';
 
@@ -25,6 +26,7 @@ export default function Call() {
   const [level, setLevel] = useState(null);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState('');
+  const [realtime, setRealtime] = useState(false); // Sarvam realtime agent connected
 
   const voiceRef = useRef(null);
   const genRef = useRef(0); // bumps on every new speak/listen so stale callbacks are ignored
@@ -112,7 +114,17 @@ export default function Call() {
         if (v.done) return goDone();
         langRef.current = v.lang;
         setView(v);
-        voiceRef.current = createVoice({ lang: v.lang, live: status.mode === 'live' });
+        if (status.realtime) {
+          // Sarvam realtime agent: streaming ears and voice, and the worker can interrupt.
+          const rt = createRealtimeVoice({ sessionId: id, lang: v.lang });
+          voiceRef.current = rt;
+          setPhase('connecting');
+          const ok = await rt.start();
+          if (!aliveRef.current) return;
+          setRealtime(ok);
+        } else {
+          voiceRef.current = createVoice({ lang: v.lang, live: status.mode === 'live' });
+        }
         if (v.lastBot) await speakThenListen(v.lastBot.text, false);
       } catch (e) {
         setError(e.message);
@@ -121,7 +133,8 @@ export default function Call() {
     return () => {
       aliveRef.current = false;
       ++genRef.current;
-      voiceRef.current?.cancel();
+      if (voiceRef.current?.dispose) voiceRef.current.dispose();
+      else voiceRef.current?.cancel();
     };
   }, [id, status.loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -176,6 +189,13 @@ export default function Call() {
           <div className="progress" style={{ gridTemplateColumns: `repeat(${view?.progressSteps || 9}, 1fr)` }} role="progressbar" aria-valuemin={0} aria-valuemax={view?.progressSteps || 9} aria-valuenow={view?.progress || 0}>
             {Array.from({ length: view?.progressSteps || 9 }, (_, i) => <i key={i} className={i < (view?.progress || 0) ? 'on' : ''} />)}
           </div>
+          {realtime && (
+            <div className="agent-strip" lang="en">
+              <span className="agent-dot" aria-hidden="true" />
+              <span>Sarvam AI agent · live</span>
+              <span className="agent-hint" lang={L}>{tr('canInterrupt', L)}</span>
+            </div>
+          )}
         </header>
 
         <div className="call-body" ref={bodyRef} aria-live="polite">
@@ -193,6 +213,7 @@ export default function Call() {
               }
               return (
                 <div key={t.id} className={`bubble ${t.speaker === 'bot' ? 'bot' : 'me'} ${last && t.speaker === 'bot' && phase === 'speaking' ? 'speaking-now' : ''}`}>
+                  {t.speaker === 'bot' && t.agent?.type === 'answer' && <div className="ai-tag"><Sparkles size={11} /> {tr('aiAnswer', L)}</div>}
                   <div>{t.text}</div>
                   {L !== 'en' && t.text_en && <div className="gloss">{t.text_en}</div>}
                 </div>

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Phone, X } from 'lucide-react';
+import { Phone, Smartphone, X } from 'lucide-react';
 import { api } from '../api.js';
 import { startRingtone } from '../ringtone.js';
 import { tr } from '../i18n.js';
+import { useStatus } from '../status.jsx';
 
 export default function Ringing() {
   const { id } = useParams();
@@ -11,6 +12,8 @@ export default function Ringing() {
   const [s, setS] = useState(null);
   const [declined, setDeclined] = useState(false);
   const [error, setError] = useState('');
+  const [phoning, setPhoning] = useState(null); // null | 'placing' | 'placed'
+  const status = useStatus();
   const stopRing = useRef(() => {});
 
   useEffect(() => {
@@ -22,11 +25,11 @@ export default function Ringing() {
   }, [id, navigate]);
 
   useEffect(() => {
-    if (!s || declined) return undefined;
+    if (!s || declined || phoning) return undefined;
     stopRing.current = startRingtone();
     if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
     return () => stopRing.current();
-  }, [s, declined]);
+  }, [s, declined, phoning]);
 
   const answer = async () => {
     stopRing.current();
@@ -34,6 +37,19 @@ export default function Ringing() {
       await api.post(`/sessions/${id}/answer`);
       navigate(`/call/${id}`);
     } catch (e) {
+      setError(e.message);
+    }
+  };
+
+  // Real phone call through Sarvam Voice Agents instead of the in-app call.
+  const callMyPhone = async () => {
+    stopRing.current();
+    setPhoning('placing');
+    try {
+      await api.post(`/sessions/${id}/phone`);
+      setPhoning('placed');
+    } catch (e) {
+      setPhoning(null);
       setError(e.message);
     }
   };
@@ -56,7 +72,14 @@ export default function Ringing() {
             <Link className="btn btn-dark-outline btn-lg" to="/my">{tr('navMy', L)}</Link>
           </div>
         )}
-        {!error && !declined && (
+        {!error && phoning && (
+          <div className="center-msg">
+            <div className="orb" style={phoning === 'placing' ? undefined : { animation: 'none' }}><Smartphone size={40} /></div>
+            <p style={{ fontSize: 18, lineHeight: 1.5 }}>{phoning === 'placing' ? tr('phoneCalling', L) : tr('phoneRinging', L)}</p>
+            {phoning === 'placed' && <Link className="btn btn-dark-outline btn-lg" to="/my">{tr('navMy', L)}</Link>}
+          </div>
+        )}
+        {!error && !declined && !phoning && (
           <div className="ring">
             <div className="ring-top">{tr('incoming', L)}</div>
             <div className="orb-wrap" aria-hidden="true">
@@ -74,6 +97,11 @@ export default function Ringing() {
                 <span className="circle"><Phone size={28} /></span>{tr('answer', L)}
               </button>
             </div>
+            {status.phone && (
+              <button className="phone-instead" onClick={callMyPhone} disabled={!s}>
+                <Smartphone size={16} /> {tr('phoneInstead', L)}
+              </button>
+            )}
           </div>
         )}
       </div>

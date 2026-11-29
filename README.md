@@ -7,7 +7,11 @@ spoken screening interview in **Hindi, Marathi or English**, reads the key answe
 confirmation, then books an interview slot or offers another open job on the same call.
 The recruiter gets a scorecard with a two-language transcript. A person always makes the final decision.
 
-The prototype simulates the phone call in the browser. The demo agency is **QuickStaff, Pune**,
+With a Sarvam key the call is a **realtime Sarvam voice agent**: streaming speech recognition with
+end-of-speech detection, streaming voice the worker can interrupt, and `sarvam-105b-conversations`
+to understand free-form answers and answer the worker's own questions. Real phone calls through
+**Sarvam Voice Agents** are wired in and switch on with their settings ([docs/sarvam-voice-agent.md](docs/sarvam-voice-agent.md)).
+Without keys the call runs in the browser in Demo mode. The demo agency is **QuickStaff, Pune**,
 hiring dark-store pickers, packers, security guards, delivery riders and housekeeping staff.
 
 ---
@@ -71,14 +75,24 @@ Tests: `npm test`.
 
 To reset the demo data, stop the app and delete the `data/` folder.
 
-## Demo mode vs Live voice
+## Demo mode vs the Sarvam voice agent
 
-| | Demo mode (default, no keys) | Live voice (`SARVAM_API_KEY` set) |
+| | Demo mode (default, no keys) | Sarvam voice agent (`SARVAM_API_KEY` set) |
 |---|---|---|
-| Listening | Browser speech recognition in the call's language (`hi-IN`, `mr-IN`, `en-IN`). Use **Chrome**. | Answers are recorded with MediaRecorder and transcribed by Sarvam `saaras:v4` |
-| Speaking | Browser speech synthesis. If there is no Marathi voice, Marathi is read with the Hindi voice (same script) | Sarvam `bulbul:v3` text-to-speech |
-| English gloss in transcript | For structured answers (area, age, pay, dates, yes/no); free answers stay in the original language | Sarvam translate mode for every answer |
-| Fallbacks | Yes/No buttons, "Talk to a person" button, and typing are always available | Same |
+| Listening | Browser speech recognition in the call's language (`hi-IN`, `mr-IN`, `en-IN`). Use **Chrome**. | The mic streams continuously (16 kHz PCM over a WebSocket, relayed by the server) to Sarvam **Saaras v4 realtime STT**. Sarvam's voice activity detection ends each answer; partial transcripts show live |
+| Speaking | Browser speech synthesis. If there is no Marathi voice, Marathi is read with the Hindi voice (same script) | Sarvam **Bulbul** streaming TTS: audio starts in about 0.3 s. The worker can **interrupt**; Kaamyab stops and listens |
+| Understanding | Rule-based extraction | Rules first. When they can't parse a reply ("हडसन, गाडीतळ के पास", "पंद्रह सोलह हजार") **sarvam-105b-conversations** turns it into a clear answer, and the same rules decide. Questions from the worker ("PF मिलेगा?") get an answer from the job's facts, then the question is asked again |
+| English gloss in transcript | For structured answers (area, age, pay, dates, yes/no); free answers stay in the original language | Sarvam translate for every answer |
+| Fallbacks | Yes/No buttons, "Talk to a person" button, and typing are always available | Same; if the realtime socket fails the call falls back to record-then-transcribe |
+
+The AI agent never decides fit or not fit. It only turns free speech into an answer the rules can read,
+and every must-have is still read back for confirmation. The recruiter's transcript marks each turn
+the agent helped with ("AI understood: Hadapsar").
+
+**Real phone calls (Sarvam Voice Agents).** When the `SARVAM_VA_*` settings are present, the ringing
+screen offers **Call my phone instead**. Sarvam rings the worker's number, and the end-of-call
+webhook is replayed through the same engine. Setup, the agent prompt and the variables are in
+[docs/sarvam-voice-agent.md](docs/sarvam-voice-agent.md).
 
 The badge in the top-right corner shows which mode is active. `GET /api/status` reports which services are configured.
 
@@ -88,8 +102,11 @@ Copy `.env.example` to `.env` and fill in only what you have. Never commit `.env
 
 | Variable | Purpose |
 |---|---|
-| `SARVAM_API_KEY` | Turns on Live voice (speech-to-text, English gloss, text-to-speech) |
-| `SARVAM_STT_MODEL`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER` | Optional overrides (defaults `saaras:v4`, `bulbul:v3`, `priya`) |
+| `SARVAM_API_KEY` | Turns on the Sarvam voice agent (realtime STT, streaming TTS, `sarvam-105b-conversations`, translation) |
+| `SARVAM_STT_MODEL`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER`, `SARVAM_AGENT_MODEL` | Optional overrides (defaults `saaras:v4`, `bulbul:v3`, `priya`, `sarvam-105b-conversations`) |
+| `SARVAM_VAD_SILENCE_MS` | Silence that ends an answer (default 700 ms) |
+| `SARVAM_REALTIME=off`, `SARVAM_AGENT=off` | Turn off the realtime socket (record-then-transcribe) or the AI agent (rules only) |
+| `SARVAM_VA_*`, `PUBLIC_URL` | Real phone calls through Sarvam Voice Agents. See [docs/sarvam-voice-agent.md](docs/sarvam-voice-agent.md) |
 | `LLM_PROVIDER` | `anthropic` to let Claude write the one-line scorecard summary. Leave empty to use rules |
 | `ANTHROPIC_API_KEY` | Used when `LLM_PROVIDER=anthropic` |
 | `OPENAI_API_KEY` | Reserved; not used by this prototype |
@@ -123,8 +140,10 @@ Browser (React + Vite)                       Server (Node + Express, one contain
     outcome                                   ├─ engine/scorecard  scorecard + one-line summary
       │  speech in/out                        ├─ prompts.json      every line Kaamyab says, in hi / mr / en
       ▼                                       ├─ roles.json        role templates + questions in hi / mr / en
-  Web Speech API (Demo)  ── or ──►            ├─ providers/        Sarvam + optional Claude adapters
-  MediaRecorder → /api/stt, /api/tts (Live)   └─ SQLite (node:sqlite) in ./data, seeded on first start
+  Web Speech API (Demo)  ── or ──►            ├─ realtime.js       WS /api/sessions/:id/live <-> Saaras realtime STT
+  mic -> WS (PCM) + /api/tts/stream (Sarvam)  ├─ providers/        Sarvam STT/TTS, sarvam-105b agent, Voice Agents, Claude
+                                              ├─ phone.js          Sarvam Voice Agents call + webhook replay
+                                              └─ SQLite (node:sqlite) in ./data, seeded on first start
 ```
 
 **Interview engine** (`server/engine/interview.js`): consent → area → shift → Aadhaar → age →
@@ -154,11 +173,14 @@ server/
   prompts.json        trilingual prompts
   roles.json          role templates and questions
   engine/             interview.js, extract.js, scorecard.js, areas.js, i18n.js
-  providers/          index.js, sarvam.js, llm.js
+  realtime.js         WebSocket bridge: browser mic -> Sarvam Saaras realtime STT
+  phone.js            real phone calls (Sarvam Voice Agents) and the webhook replay
+  providers/          index.js, sarvam.js (STT/TTS, streaming), sarvam-agent.js (sarvam-105b-conversations),
+                      sarvam-phone.js (Voice Agents outbound), llm.js (optional Claude summaries)
   tests/              node:test unit tests (extraction + interview outcomes)
 web/
   index.html, src/main.jsx (routes), auth.jsx (login state + guards), worker.jsx (worker app parts),
-  styles.css (design tokens), voice.js, i18n.js (hi / mr / en UI text), screens/*
+  styles.css (design tokens), voice.js (Demo + record mode), realtime.js (Sarvam realtime agent), i18n.js (hi / mr / en UI text), screens/*
 ```
 
 ### CSV export
@@ -171,7 +193,8 @@ web/
 - There is one admin account, configured through environment variables. There are no multiple recruiters or roles yet.
 - Job perks (uniform, canteen, petrol allowance and so on) and role descriptions are pre-translated into Hindi, Marathi and English. The admin's optional free-text note is shown in the worker's language when it exists; it is filled in automatically with a Sarvam key, otherwise the admin types it, and workers see the closest available language. Street addresses are shown as typed.
 
-- The phone call is simulated in the browser. There is no telephony, WhatsApp or SMS integration yet; the "Sent on WhatsApp" row is a mock-up.
+- Without the `SARVAM_VA_*` settings the call happens in the browser. Phone calls through Sarvam Voice Agents are implemented but need a Voice Agents workspace, an agent and a telephony number to try. There is no WhatsApp or SMS integration yet; the "Sent on WhatsApp" row is a mock-up.
+- `npm run sarvam:check` makes one Sarvam chat call to confirm the key in `.env` works.
 - Demo mode depends on the browser. Chrome supports `hi-IN`, `mr-IN` and `en-IN` recognition but needs an internet connection. Firefox has no speech recognition, so it falls back to typing and buttons. Marathi text-to-speech voices are usually missing, so Marathi is read with the Hindi voice.
 - The call recording on the scorecard is a synthesised replay of the transcript; audio is not stored.
 - In Demo mode, free-text answers in Hindi or Marathi have no English translation (Live voice adds it).

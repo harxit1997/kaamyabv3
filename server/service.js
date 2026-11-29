@@ -6,7 +6,7 @@ import * as store from './db.js';
 import { AGENCY } from './seed-data.js';
 import { AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
 import { DAY_KEYS, PERKS, ROLES, roleName, shiftText, slotText, slotShort, LANGS, offDaysText, workDaysOf } from './engine/i18n.js';
-import { createState, findOffers, PROGRESS_STEPS, progressOf, respond, start } from './engine/interview.js';
+import { createState, findOffers, PROGRESS_STEPS, progressOf, promptFor, respond, start } from './engine/interview.js';
 import { buildScorecard, summarize } from './engine/scorecard.js';
 
 // ------------------------------------------------------------------ jobs
@@ -28,7 +28,7 @@ export function findJob(id) {
   return hydrateJob(store.getJob(id));
 }
 
-function ctxFor(jobId) {
+export function ctxFor(jobId) {
   const jobs = allJobs();
   return { job: jobs.find((j) => j.id === jobId), jobs, agency: AGENCY };
 }
@@ -243,15 +243,66 @@ export function declineCall(id, now = Date.now()) {
   return sessionView(id);
 }
 
+/** The job facts the AI agent may use (always English, plus the raw interview slots). */
+function agentJob(job) {
+  return { ...jobSummary(job, 'en'), slots: job.slots || [], slotsEn: (job.slots || []).map((s) => slotText(s, 'en')) };
+}
+
+/**
+ * Runs the rules first. When they could not understand a spoken reply, asks the Sarvam agent to
+ * interpret it (or to answer the candidate's question) and replays the turn through the same rules.
+ * The engine still makes every decision; the agent only turns free speech into a clear answer.
+ */
+async function respondWithAgent(c, input, ctx, agent) {
+  const first = respond(c.state, input, ctx);
+  if (!agent || !first.missed || !input.text || input.action) return first;
+  const state = c.state;
+  const job = agentJob(findJob(state.jobId || c.job_id));
+  try {
+    // End-of-interview questions: answer from the job's facts instead of "a recruiter will tell you".
+    if (state.step === 'questions') {
+      const reply = await agent.answerQuestion({ lang: state.lang, question: input.text, job });
+      if (!reply) return first;
+      const r = respond(state, { ...input, agentReply: reply }, ctx);
+      if (r.candidate) r.candidate.agent = { type: 'asked' };
+      if (r.messages[0]) r.messages[0].agent = { type: 'answer' };
+      return r;
+    }
+    const lastBot = [...store.listTurns(c.id)].reverse().find((t) => t.speaker === 'bot');
+    const a = await agent.interpret({ step: state.step, mode: state.mode, lang: state.lang, question: lastBot?.text || '', reply: input.text, job });
+    if (a?.type === 'answer') {
+      const r = respond(state, { ...input, text: a.value, confidence: Math.min(input.confidence ?? 1, 0.9) }, ctx);
+      if (r.missed) return first;
+      // Keep what the candidate actually said; remember what the agent understood.
+      if (r.candidate) {
+        r.candidate.text = input.text;
+        r.candidate.agent = { type: 'understood', value: a.value };
+      }
+      for (const ans of Object.values(r.state.answers)) if (ans && typeof ans === 'object' && ans.text === a.value) { ans.text = input.text; ans.agentValue = a.value; }
+      return r;
+    }
+    if (a?.type === 'question') {
+      // Answer, then ask the same question again. The retry ladder does not move.
+      const prompt = promptFor(state, ctx);
+      const msg = { ...prompt, key: 'agent_answer', text: `${a.reply} ${prompt.text}`, text_en: `${a.reply_en} ${prompt.text_en}`, progress: progressOf(state), agent: { type: 'answer' } };
+      const candidate = { ...first.candidate, text_en: input.text_en ?? null, extracted: null, agent: { type: 'question' } };
+      return { state: { ...state, silences: 0 }, candidate, messages: [msg], done: false, missed: false };
+    }
+  } catch {
+    /* the agent is optional; fall through to the rules' own retry */
+  }
+  return first;
+}
+
 /**
  * One candidate turn. `translate` (optional) fills the English gloss of free answers when a
- * translation service is configured.
+ * translation service is configured; `agent` (optional) is the Sarvam AI agent.
  */
-export async function submitTurn(id, input, { now = Date.now(), translate = null } = {}) {
+export async function submitTurn(id, input, { now = Date.now(), translate = null, agent = null } = {}) {
   const c = requireCandidate(id);
   if (c.status !== 'on_call') throw httpError(409, 'This call is not active');
   const ctx = ctxFor(c.job_id);
-  const result = respond(c.state, input, ctx);
+  const result = await respondWithAgent(c, input, ctx, agent);
   if (result.candidate) {
     if (!result.candidate.text_en && translate && c.lang !== 'en') {
       result.candidate.text_en = await translate(result.candidate.text, c.lang).catch(() => null);
@@ -373,7 +424,7 @@ export function sessionView(id) {
     retryAt: c.retry_at,
     humanCallback: c.human_callback,
     lastBot: lastBot ? { text: lastBot.text, text_en: lastBot.text_en, kind: lastBot.kind, step: lastBot.step } : null,
-    turns: turns.map((t) => ({ id: t.id, speaker: t.speaker, text: t.text, text_en: t.text_en, kind: t.kind, step: t.step, confidence: t.confidence })),
+    turns: turns.map((t) => ({ id: t.id, speaker: t.speaker, text: t.text, text_en: t.text_en, kind: t.kind, step: t.step, confidence: t.confidence, agent: t.agent || null })),
     startedAt: c.called_at,
   };
 }
@@ -440,7 +491,7 @@ export function candidateDetail(id) {
     humanCallback: c.human_callback,
     retryAt: c.retry_at,
     duration,
-    turns: turns.map((t) => ({ id: t.id, speaker: t.speaker, text: t.text, text_en: t.text_en, kind: t.kind, step: t.step, confidence: t.confidence, offset: c.called_at ? Math.round((t.ts - c.called_at) / 1000) : 0 })),
+    turns: turns.map((t) => ({ id: t.id, speaker: t.speaker, text: t.text, text_en: t.text_en, kind: t.kind, step: t.step, confidence: t.confidence, agent: t.agent || null, offset: c.called_at ? Math.round((t.ts - c.called_at) / 1000) : 0 })),
   };
 }
 

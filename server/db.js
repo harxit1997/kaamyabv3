@@ -69,6 +69,9 @@ db.exec(`
 // Databases created before logins existed: add the link from an application to its worker.
 try { db.exec('ALTER TABLE candidates ADD COLUMN user_id TEXT'); } catch { /* column already exists */ }
 db.exec('CREATE INDEX IF NOT EXISTS candidates_by_user ON candidates(user_id)');
+// What the Sarvam AI agent did on a turn (JSON, e.g. {"type":"understood","value":"yes"}), and phone-call attempts.
+try { db.exec('ALTER TABLE turns ADD COLUMN agent TEXT'); } catch { /* column already exists */ }
+try { db.exec('ALTER TABLE candidates ADD COLUMN phone_call TEXT'); } catch { /* column already exists */ }
 
 const parse = (s) => (s ? JSON.parse(s) : null);
 
@@ -97,7 +100,7 @@ export function jobCount() {
 
 // ------------------------------------------------------------------ candidates
 
-const CAND_COLS = ['user_id', 'name', 'phone', 'lang', 'job_id', 'status', 'slot', 'rematch_job_id', 'summary', 'note', 'retry_at', 'human_callback', 'decision', 'decision_reason', 'applied_at', 'called_at', 'ended_at', 'state', 'scorecard'];
+const CAND_COLS = ['user_id', 'name', 'phone', 'lang', 'job_id', 'status', 'slot', 'rematch_job_id', 'summary', 'note', 'retry_at', 'human_callback', 'decision', 'decision_reason', 'applied_at', 'called_at', 'ended_at', 'state', 'scorecard', 'phone_call'];
 
 export function insertCandidate(c) {
   const cols = ['id', ...CAND_COLS];
@@ -109,12 +112,12 @@ export function insertCandidate(c) {
 export function updateCandidate(id, patch) {
   const keys = Object.keys(patch).filter((k) => CAND_COLS.includes(k));
   if (!keys.length) return;
-  const vals = keys.map((k) => (k === 'state' || k === 'scorecard' ? JSON.stringify(patch[k]) : patch[k] ?? null));
+  const vals = keys.map((k) => (k === 'state' || k === 'scorecard' || k === 'phone_call' ? JSON.stringify(patch[k]) : patch[k] ?? null));
   db.prepare(`UPDATE candidates SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...vals, id);
 }
 
 function rowToCandidate(r) {
-  return r ? { ...r, human_callback: !!r.human_callback, state: parse(r.state), scorecard: parse(r.scorecard) } : null;
+  return r ? { ...r, human_callback: !!r.human_callback, state: parse(r.state), scorecard: parse(r.scorecard), phone_call: parse(r.phone_call) } : null;
 }
 
 export function getCandidate(id) {
@@ -178,11 +181,11 @@ export function purgeExpiredSessions() {
 // ------------------------------------------------------------------ turns
 
 export function insertTurn(candidateId, t, ts = Date.now()) {
-  db.prepare('INSERT INTO turns (candidate_id, speaker, step, text, text_en, confidence, kind, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
-    candidateId, t.speaker, t.step ?? null, t.text, t.text_en ?? null, t.confidence ?? null, t.kind ?? null, ts,
+  db.prepare('INSERT INTO turns (candidate_id, speaker, step, text, text_en, confidence, kind, ts, agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+    candidateId, t.speaker, t.step ?? null, t.text, t.text_en ?? null, t.confidence ?? null, t.kind ?? null, ts, t.agent ? JSON.stringify(t.agent) : null,
   );
 }
 
 export function listTurns(candidateId) {
-  return db.prepare('SELECT * FROM turns WHERE candidate_id = ? ORDER BY id ASC').all(candidateId);
+  return db.prepare('SELECT * FROM turns WHERE candidate_id = ? ORDER BY id ASC').all(candidateId).map((t) => ({ ...t, agent: parse(t.agent) }));
 }
