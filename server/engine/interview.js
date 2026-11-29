@@ -1,0 +1,738 @@
+// The Kaamyab interview engine: a server-side state machine.
+//
+//   consent -> area -> shift -> aadhaar -> age -> READ-BACK -> q1 -> q2 -> pay -> join -> questions -> slot -> end
+//                                              \-> (a must-have fails) -> offer other jobs -> pay -> join -> questions -> slot
+//
+// The engine is pure: it takes a state object plus the candidate's input and returns the new
+// state and the bot's next messages. The server stores state and turns in SQLite.
+//
+// Rules from the product brief, enforced here:
+//  - One short question per turn, in the call's fixed language (hi / mr / en).
+//  - Low confidence -> ask again in simpler words -> then fall back to a yes/no question.
+//  - Every must-have is read back and confirmed before any decision.
+//  - Only must-haves can make someone "not fit". Unclear role answers go to a person ("review").
+//  - "Talk to a person" works at any moment. Silence twice ends the call as "call back".
+//  - Accent, grammar and fluency are never scored.
+
+import { AREA_BY_KEY, areaName, distanceKm } from './areas.js';
+import {
+  extractAge, extractArea, extractChoice, extractCorrectionTarget, extractJoinDate, extractPay,
+  extractTopics, extractYesNo, wantsHuman, wantsRepeat, normalize, DAY_WORDS,
+} from './extract.js';
+import { jobVars, joinText, roleName, shiftText, slotText, t, workDaysOf } from './i18n.js';
+
+export const MUST_HAVES = ['distance', 'shift', 'aadhaar', 'age'];
+const STEP_FOR_MUST = { distance: 'area', shift: 'shift', aadhaar: 'aadhaar', age: 'age' };
+const MUST_FOR_STEP = { area: 'distance', shift: 'shift', aadhaar: 'aadhaar', age: 'age' };
+
+const MAX_KM = 10;
+const LOW_CONFIDENCE = 0.55;
+
+// Progress bar on the call screen has 9 segments.
+const PROGRESS = { consent: 0, area: 1, shift: 2, aadhaar: 3, age: 4, readback: 5, correct: 5, q1: 6, q2: 6, pay: 7, join: 7, questions: 8, offer: 8, slot: 8, end: 9 };
+export const PROGRESS_STEPS = 9;
+
+// Which steps expect a yes/no answer (the UI shows quick-reply buttons for these).
+const YESNO_STEPS = new Set(['consent', 'shift', 'aadhaar', 'readback', 'offer', 'slot']);
+
+const YES_WORD = { hi: 'हाँ', mr: 'हो', en: 'Yes' };
+const NO_WORD = { hi: 'नहीं', mr: 'नाही', en: 'No' };
+
+// ------------------------------------------------------------------ state
+
+export function createState({ job, lang, name }) {
+  return {
+    lang,
+    name: (name || '').trim().split(/\s+/)[0] || '',
+    jobId: job.id,
+    originalJobId: job.id,
+    step: 'consent',
+    mode: 'ask', // ask | simpler | yesno
+    tries: 0,
+    silences: 0,
+    returnToReadback: false,
+    corrections: 0,
+    answers: { topics: [], otherQuestions: [] },
+    failed: [],
+    review: [],
+    human: false,
+    offers: [],
+    offerIdx: 0,
+    rematchJobId: null,
+    slot: null,
+    slotTry: 0,
+    questionRounds: 0,
+    endReason: null,
+    outcome: null,
+    done: false,
+  };
+}
+
+function currentJob(state, ctx) {
+  return ctx.jobs.find((j) => j.id === state.jobId) || ctx.job;
+}
+
+function enabledMust(job) {
+  return MUST_HAVES.filter((m) => job.must_haves?.[m] !== false);
+}
+
+// ------------------------------------------------------------------ messages
+
+function bot(state, key, vars, extra = {}) {
+  return {
+    speaker: 'bot',
+    key,
+    step: state.step,
+    text: t(key, state.lang, vars),
+    text_en: t(key, 'en', vars.__en || vars),
+    kind: extra.kind || 'normal',
+    expect: extra.expect,
+  };
+}
+
+/** Builds a bot message from raw strings (used for role questions and the read-back). */
+function botRaw(state, key, text, text_en, extra = {}) {
+  return { speaker: 'bot', key, step: state.step, text, text_en, kind: extra.kind || 'normal', expect: extra.expect };
+}
+
+/** Joins two bot messages into one turn (e.g. "Sorry, I didn't catch that." + the question). */
+function combine(a, b) {
+  return { ...b, text: `${a.text} ${b.text}`, text_en: `${a.text_en} ${b.text_en}` };
+}
+
+function vars(state, ctx, lang) {
+  const job = currentJob(state, ctx);
+  return { ...jobVars(job, lang, ctx.agency), name: state.name };
+}
+
+/** Prompt for the current step and mode. */
+export function promptFor(state, ctx) {
+  const job = currentJob(state, ctx);
+  const v = vars(state, ctx, state.lang);
+  const vEn = vars(state, ctx, 'en');
+  const both = { ...v, __en: vEn };
+  const expect = YESNO_STEPS.has(state.step) || state.mode === 'yesno' ? 'yesno' : 'free';
+  const m = state.mode;
+  switch (state.step) {
+    case 'consent':
+      return bot(state, m === 'ask' ? 'greet' : 'greet_simpler', both, { expect });
+    case 'area':
+      return bot(state, m === 'ask' ? 'area_ask' : m === 'simpler' ? 'area_simpler' : 'area_yesno', both, { expect });
+    case 'shift':
+      return bot(state, m === 'ask' ? 'shift_ask' : 'shift_simpler', both, { expect });
+    case 'aadhaar':
+      return bot(state, m === 'ask' ? 'aadhaar_ask' : 'aadhaar_simpler', both, { expect });
+    case 'age':
+      return bot(state, m === 'ask' ? 'age_ask' : m === 'simpler' ? 'age_simpler' : 'age_yesno', both, { expect });
+    case 'readback':
+      return m === 'ask' ? readbackMessage(state, ctx) : bot(state, 'readback_simpler', both, { expect, kind: 'readback' });
+    case 'correct':
+      return bot(state, 'correct_which', both, { expect: 'free' });
+    case 'q1':
+    case 'q2': {
+      const q = job.questions[state.step === 'q1' ? 0 : 1];
+      if (m !== 'ask') return bot(state, 'q_simpler', both, { expect });
+      return botRaw(state, state.step, q[state.lang] || q.en, q.en, { expect });
+    }
+    case 'pay':
+      return bot(state, m === 'ask' ? 'pay_ask' : 'pay_simpler', both, { expect });
+    case 'join':
+      return bot(state, m === 'ask' ? 'join_ask' : m === 'simpler' ? 'join_simpler' : 'join_yesno', both, { expect });
+    case 'questions':
+      return bot(state, state.questionRounds === 0 ? 'questions_ask' : 'questions_more', both, { expect: 'free' });
+    case 'offer':
+      return offerMessage(state, ctx, state.offerIdx === 0 ? 'offer' : 'offer_another');
+    case 'slot': {
+      // First turn names the first one or two slots; after a "no", offer the next slot in turn.
+      const slots = job.slots || [];
+      if (state.slotTry === 0) return bot(state, slots.length > 1 ? 'slot_offer' : 'slot_offer_one', both, { expect });
+      const next = slots[state.slotTry];
+      const vNext = { ...v, slot2: slotText(next, state.lang), __en: { ...vEn, slot2: slotText(next, 'en') } };
+      return bot(state, 'slot_second', vNext, { expect });
+    }
+    default:
+      return null;
+  }
+}
+
+function readbackMessage(state, ctx) {
+  const job = currentJob(state, ctx);
+  const build = (lang) => {
+    const v = vars(state, ctx, lang);
+    const a = state.answers;
+    const parts = [];
+    for (const must of enabledMust(job)) {
+      if (must === 'distance' && a.area) {
+        if (a.area.key) parts.push(t('rb_area', lang, { candArea: areaName(a.area.key, lang) }));
+        else if (a.area.near !== null && a.area.near !== undefined) parts.push(t(a.area.near ? 'rb_area_near' : 'rb_area_far', lang));
+      }
+      if (must === 'shift' && a.shift && a.shift.ok !== null) parts.push(t(a.shift.ok ? 'rb_shift_yes' : 'rb_shift_no', lang, v));
+      if (must === 'aadhaar' && a.aadhaar && a.aadhaar.has !== null) parts.push(t(a.aadhaar.has ? 'rb_aadhaar_yes' : 'rb_aadhaar_no', lang));
+      if (must === 'age' && a.age) {
+        if (a.age.value) parts.push(t('rb_age', lang, { age: a.age.value }));
+        else if (a.age.adult !== null && a.age.adult !== undefined) parts.push(t(a.age.adult ? 'rb_age_adult' : 'rb_age_minor', lang));
+      }
+    }
+    const and = t('rb_and', lang);
+    const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${and} ${parts[parts.length - 1]}` : parts[0] || '';
+    const stop = lang === 'hi' ? '।' : '.';
+    return `${t('rb_prefix', lang)} ${list}${stop} ${t('rb_suffix', lang)}`;
+  };
+  return botRaw(state, 'readback', build(state.lang), build('en'), { kind: 'readback', expect: 'yesno' });
+}
+
+function offerMessage(state, ctx, key) {
+  const alt = ctx.jobs.find((j) => j.id === state.offers[state.offerIdx]);
+  const mk = (lang) => ({
+    altRole: roleName(alt.role_key, lang),
+    altArea: areaName(alt.area_key, lang),
+    altKm: distanceKm(AREA_BY_KEY[state.answers.area?.key], AREA_BY_KEY[alt.area_key]) ?? '',
+    altShift: shiftText(alt, lang),
+  });
+  return bot(state, key, { ...mk(state.lang), __en: mk('en') }, { expect: 'yesno' });
+}
+
+// ------------------------------------------------------------------ flow helpers
+
+function goTo(state, step) {
+  state.step = step;
+  state.mode = 'ask';
+  state.tries = 0;
+}
+
+/** Next step after a must-have step (or straight back to the read-back after a correction). */
+function nextAfterMust(state, ctx) {
+  if (state.returnToReadback) {
+    state.returnToReadback = false;
+    return goTo(state, 'readback');
+  }
+  const job = currentJob(state, ctx);
+  const order = ['area', 'shift', 'aadhaar', 'age'].filter((s) => enabledMust(job).includes(MUST_FOR_STEP[s]));
+  const idx = order.indexOf(state.step);
+  goTo(state, idx >= 0 && idx < order.length - 1 ? order[idx + 1] : 'readback');
+}
+
+function firstMustStep(job) {
+  const order = ['area', 'shift', 'aadhaar', 'age'].filter((s) => enabledMust(job).includes(MUST_FOR_STEP[s]));
+  return order[0] || (job.questions?.length ? 'q1' : 'pay');
+}
+
+/** Escalates the retry ladder. Returns false when we should give up on this step. */
+function escalate(state, hasYesNoFallback) {
+  state.tries += 1;
+  if (state.tries === 1) state.mode = 'simpler';
+  else if (state.tries === 2) state.mode = hasYesNoFallback ? 'yesno' : 'simpler';
+  else return false;
+  return true;
+}
+
+function addReview(state, reason) {
+  if (!state.review.includes(reason)) state.review.push(reason);
+}
+
+/** Decides which must-haves failed, based on the confirmed answers. */
+export function evaluateMustHaves(state, job) {
+  const a = state.answers;
+  const failed = [];
+  const evidence = {};
+  for (const must of enabledMust(job)) {
+    if (must === 'distance') {
+      const km = a.area?.key ? distanceKm(AREA_BY_KEY[a.area.key], AREA_BY_KEY[job.area_key]) : null;
+      const pass = km !== null ? km <= MAX_KM : a.area?.near ?? null;
+      evidence.distance = { pass, km, area: a.area?.key || null };
+      if (pass === false) failed.push('distance');
+      if (pass === null) addReview(state, 'Area unclear');
+    }
+    if (must === 'shift') {
+      const pass = a.shift?.ok ?? null;
+      evidence.shift = { pass };
+      if (pass === false) failed.push('shift');
+      if (pass === null) addReview(state, 'Shift answer unclear');
+    }
+    if (must === 'aadhaar') {
+      const pass = a.aadhaar?.has ?? null;
+      evidence.aadhaar = { pass };
+      if (pass === false) failed.push('aadhaar');
+      if (pass === null) addReview(state, 'Aadhaar answer unclear');
+    }
+    if (must === 'age') {
+      const pass = a.age?.value ? a.age.value >= 18 : a.age?.adult ?? null;
+      evidence.age = { pass, value: a.age?.value ?? null };
+      if (pass === false) failed.push('age');
+      if (pass === null) addReview(state, 'Age unclear');
+    }
+  }
+  return { failed, evidence };
+}
+
+/** Up to two other open jobs this candidate already qualifies for, nearest first. */
+export function findOffers(state, ctx) {
+  const a = state.answers;
+  const home = AREA_BY_KEY[a.area?.key];
+  if (!home) return [];
+  const origin = ctx.jobs.find((j) => j.id === state.originalJobId);
+  return ctx.jobs
+    .filter((j) => j.id !== state.originalJobId && j.status === 'open' && (j.languages || []).includes(state.lang))
+    .map((j) => ({ j, km: distanceKm(home, AREA_BY_KEY[j.area_key]) }))
+    .filter(({ j, km }) => {
+      const m = j.must_haves || {};
+      if (m.distance !== false && km > MAX_KM) return false;
+      if (m.aadhaar !== false && a.aadhaar?.has === false) return false;
+      if (m.age !== false && (a.age?.value ? a.age.value < 18 : a.age?.adult === false)) return false;
+      if (a.shift?.ok === false && j.shift_type === origin?.shift_type) return false;
+      return true;
+    })
+    .sort((x, y) => x.km - y.km)
+    .slice(0, 2)
+    .map(({ j }) => j.id);
+}
+
+function finish(state, endReason) {
+  state.endReason = endReason;
+  state.done = true;
+  state.step = 'end';
+  state.outcome = computeOutcome(state);
+}
+
+export function computeOutcome(state) {
+  if (state.human) return 'review';
+  if (state.endReason === 'silence' || state.endReason === 'declined') return 'callback';
+  if (state.rematchJobId) return 'rematched';
+  if (state.failed.length) return 'not_fit';
+  if (state.review.length) return 'review';
+  return 'fit';
+}
+
+/** English gloss for a candidate answer when no translation service is available. */
+function gloss(step, extracted, text, lang) {
+  if (lang === 'en') return text;
+  if (!extracted) return null;
+  if (typeof extracted.value === 'boolean') return extracted.value ? 'Yes.' : 'No.';
+  if (step === 'area' && extracted.value) return `${areaName(extracted.value, 'en')}.`;
+  if (step === 'age' && extracted.value) return `${extracted.value} years old.`;
+  if (step === 'pay' && extracted.value) return `₹${Number(extracted.value).toLocaleString('en-IN')} a month.`;
+  if (step === 'join' && extracted.value) return `${joinText(extracted.value)}.`;
+  return null;
+}
+
+// ------------------------------------------------------------------ public API
+
+/** Opens the call: returns the greeting. */
+export function start(state, ctx) {
+  return { state, messages: [promptFor(state, ctx)] };
+}
+
+/**
+ * Handles one candidate turn.
+ * @param input { text?: string, confidence?: number, silence?: boolean, action?: 'yes'|'no'|'human', text_en?: string }
+ * @returns {{ state, candidate: object|null, messages: object[], done: boolean }}
+ */
+export function respond(state, input, ctx) {
+  if (state.done) return { state, candidate: null, messages: [], done: true };
+  const s = structuredClone(state);
+  const lang = s.lang;
+  const messages = [];
+  let text = (input.text || '').trim();
+  let sttConf = typeof input.confidence === 'number' && input.confidence > 0 ? input.confidence : 1;
+
+  if (input.action === 'yes') { text = YES_WORD[lang]; sttConf = 1; }
+  if (input.action === 'no') { text = NO_WORD[lang]; sttConf = 1; }
+
+  // ---- silence
+  if (input.silence || (!text && input.action !== 'human')) {
+    s.silences += 1;
+    if (s.silences >= 2) {
+      messages.push({ ...bot(s, 'silence_end', vars(s, ctx, lang)), kind: 'end' });
+      finish(s, 'silence');
+      return { state: s, candidate: null, messages, done: true };
+    }
+    messages.push(combine(bot(s, 'silence_repeat', {}), promptFor(s, ctx)));
+    return { state: s, candidate: null, messages, done: false };
+  }
+  s.silences = 0;
+
+  const candidate = { speaker: 'candidate', step: s.step, text: text || '(button) talk to a person', text_en: input.text_en ?? null, confidence: +sttConf.toFixed(2) };
+
+  // ---- talk to a person, any time
+  if (input.action === 'human' || wantsHuman(text)) {
+    if (input.action === 'human' && !text) { candidate.text = lang === 'hi' ? 'इंसान से बात' : lang === 'mr' ? 'माणसाशी बोलायचं' : 'Talk to a person'; }
+    candidate.text_en = candidate.text_en || 'I want to talk to a person.';
+    s.human = true;
+    addReview(s, 'Asked for a person');
+    messages.push({ ...bot(s, 'human', vars(s, ctx, lang)), kind: 'end' });
+    finish(s, 'human');
+    return { state: s, candidate, messages, done: true };
+  }
+
+  // ---- "repeat that, please"
+  if (wantsRepeat(text) && !(s.step === 'questions' && extractTopics(text).length)) {
+    candidate.text_en = candidate.text_en || 'Could you repeat that?';
+    if (s.mode === 'ask') s.mode = 'simpler';
+    messages.push(promptFor(s, ctx));
+    return { state: s, candidate, messages, done: false };
+  }
+
+  const conf = (x) => x.confidence * (0.6 + 0.4 * sttConf);
+  const job = currentJob(s, ctx);
+  const retryOr = (fallback, giveUp) => {
+    // Ask again (simpler, then yes/no) or give up on this step.
+    if (escalate(s, fallback)) {
+      messages.push(combine(bot(s, 'not_understood', {}), promptFor(s, ctx)));
+      return true;
+    }
+    giveUp();
+    return false;
+  };
+  let extracted = null;
+
+  switch (s.step) {
+    case 'consent': {
+      extracted = extractYesNo(text);
+      if (extracted.value === true && conf(extracted) >= LOW_CONFIDENCE) {
+        goTo(s, firstMustStep(job));
+      } else if (extracted.value === false && conf(extracted) >= LOW_CONFIDENCE) {
+        messages.push({ ...bot(s, 'consent_no', vars(s, ctx, lang)), kind: 'end' });
+        finish(s, 'declined');
+      } else if (!retryOr(false, () => {})) {
+        messages.push({ ...bot(s, 'consent_no', vars(s, ctx, lang)), kind: 'end' });
+        finish(s, 'declined');
+      }
+      break;
+    }
+
+    case 'area': {
+      if (s.mode === 'yesno') {
+        extracted = extractYesNo(text);
+        if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
+          s.answers.area = { key: null, near: extracted.value, text };
+          nextAfterMust(s, ctx);
+          break;
+        }
+      } else {
+        extracted = extractArea(text);
+        if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
+          s.answers.area = { key: extracted.value, near: null, text, km: distanceKm(AREA_BY_KEY[extracted.value], AREA_BY_KEY[job.area_key]) };
+          nextAfterMust(s, ctx);
+          break;
+        }
+      }
+      retryOr(true, () => {
+        s.answers.area = { key: null, near: null, text };
+        messages.push(bot(s, 'move_on', {}));
+        nextAfterMust(s, ctx);
+      });
+      break;
+    }
+
+    case 'shift':
+    case 'aadhaar': {
+      extracted = extractYesNo(text);
+      const field = s.step === 'shift' ? 'ok' : 'has';
+      if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
+        s.answers[s.step] = { [field]: extracted.value, text };
+        nextAfterMust(s, ctx);
+        break;
+      }
+      retryOr(false, () => {
+        s.answers[s.step] = { [field]: null, text };
+        messages.push(bot(s, 'move_on', {}));
+        nextAfterMust(s, ctx);
+      });
+      break;
+    }
+
+    case 'age': {
+      if (s.mode === 'yesno') {
+        extracted = extractYesNo(text);
+        if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
+          s.answers.age = { value: null, adult: extracted.value, text };
+          nextAfterMust(s, ctx);
+          break;
+        }
+      } else {
+        extracted = extractAge(text, lang);
+        if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
+          s.answers.age = { value: extracted.value, adult: extracted.value >= 18, text };
+          nextAfterMust(s, ctx);
+          break;
+        }
+      }
+      retryOr(true, () => {
+        s.answers.age = { value: null, adult: null, text };
+        messages.push(bot(s, 'move_on', {}));
+        nextAfterMust(s, ctx);
+      });
+      break;
+    }
+
+    case 'readback': {
+      extracted = extractYesNo(text);
+      if (extracted.value === true && conf(extracted) >= LOW_CONFIDENCE) {
+        s.answers.readbackConfirmed = true;
+        const { failed } = evaluateMustHaves(s, job);
+        s.failed = failed;
+        if (failed.length) {
+          const reasonVars = (l) => ({ reason: t(`reason_${failed[0]}`, l, vars(s, ctx, l)) });
+          const sorry = bot(s, 'notfit', { ...reasonVars(lang), __en: reasonVars('en') });
+          s.offers = findOffers(s, ctx);
+          if (s.offers.length) {
+            goTo(s, 'offer');
+            messages.push(combine(sorry, promptFor(s, ctx)));
+          } else {
+            messages.push({ ...combine(sorry, bot(s, 'notfit_end', {})), kind: 'end' });
+            finish(s, 'not_fit');
+          }
+        } else {
+          goTo(s, job.questions?.length ? 'q1' : 'pay');
+        }
+        break;
+      }
+      if (extracted.value === false && conf(extracted) >= LOW_CONFIDENCE) {
+        s.corrections += 1;
+        if (s.corrections > 2) {
+          addReview(s, 'Read-back not confirmed');
+          messages.push(bot(s, 'move_on', {}));
+          goTo(s, job.questions?.length ? 'q1' : 'pay');
+          break;
+        }
+        // The candidate may already say what is wrong: "nahi, main Kharadi mein rehta hoon".
+        const target = extractCorrectionTarget(text);
+        const area = extractArea(text);
+        if (area.value && area.confidence >= 0.8) {
+          s.answers.area = { key: area.value, near: null, text, km: distanceKm(AREA_BY_KEY[area.value], AREA_BY_KEY[job.area_key]) };
+          goTo(s, 'readback');
+        } else if (target) {
+          s.returnToReadback = true;
+          messages.push(bot(s, 'correct_ok', {}));
+          goTo(s, STEP_FOR_MUST[target === 'area' ? 'distance' : target]);
+        } else {
+          goTo(s, 'correct');
+        }
+        break;
+      }
+      retryOr(false, () => {
+        addReview(s, 'Read-back not confirmed');
+        messages.push(bot(s, 'move_on', {}));
+        goTo(s, job.questions?.length ? 'q1' : 'pay');
+      });
+      break;
+    }
+
+    case 'correct': {
+      const target = extractCorrectionTarget(text);
+      const area = extractArea(text);
+      if (area.value && area.confidence >= 0.8 && enabledMust(job).includes('distance')) {
+        s.answers.area = { key: area.value, near: null, text, km: distanceKm(AREA_BY_KEY[area.value], AREA_BY_KEY[job.area_key]) };
+        goTo(s, 'readback');
+      } else {
+        // Unknown which part: walk through the must-haves again, then read back.
+        s.returnToReadback = !!target;
+        messages.push(bot(s, 'correct_ok', {}));
+        goTo(s, target ? STEP_FOR_MUST[target === 'area' ? 'distance' : target] : firstMustStep(job));
+      }
+      break;
+    }
+
+    case 'q1':
+    case 'q2': {
+      const words = normalize(text).split(' ').filter(Boolean).length;
+      const label = job.questions[s.step === 'q1' ? 0 : 1].label;
+      if (words >= 2 && sttConf >= 0.4) {
+        s.answers[s.step] = { text, text_en: candidate.text_en, unclear: false, label };
+      } else if (s.tries === 0) {
+        s.tries = 1;
+        s.mode = 'simpler';
+        // Keep the short first answer; the candidate may add to it.
+        s.answers[s.step] = { text, text_en: candidate.text_en, unclear: true, label };
+        messages.push(promptFor(s, ctx));
+        break;
+      } else {
+        const prev = s.answers[s.step]?.text;
+        const combined = prev ? `${prev} ${text}` : text;
+        // Still a one-word (or empty) answer after asking again: a person should look at it.
+        const unclear = normalize(text).split(' ').filter(Boolean).length < 2;
+        s.answers[s.step] = { text: combined, text_en: candidate.text_en, unclear, label };
+        if (unclear) addReview(s, `"${label}" answer unclear`);
+      }
+      goTo(s, s.step === 'q1' && job.questions.length > 1 ? 'q2' : 'pay');
+      break;
+    }
+
+    case 'pay': {
+      extracted = extractPay(text, lang);
+      if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
+        s.answers.pay = { value: extracted.value, text };
+        goTo(s, 'join');
+        break;
+      }
+      retryOr(false, () => {
+        s.answers.pay = { value: null, text };
+        goTo(s, 'join');
+      });
+      if (s.step === 'join') messages.push(bot(s, 'move_on', {}));
+      break;
+    }
+
+    case 'join': {
+      if (s.mode === 'yesno') {
+        extracted = extractYesNo(text);
+        if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
+          s.answers.join = { key: extracted.value ? 'thisweek' : 'notthisweek', text };
+          extracted = { value: s.answers.join.key, confidence: extracted.confidence };
+          goTo(s, 'questions');
+          break;
+        }
+      } else {
+        extracted = extractJoinDate(text);
+        if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
+          s.answers.join = { key: extracted.value, text };
+          goTo(s, 'questions');
+          break;
+        }
+      }
+      retryOr(true, () => {
+        s.answers.join = { key: null, text };
+        goTo(s, 'questions');
+      });
+      break;
+    }
+
+    case 'questions': {
+      const topics = extractTopics(text);
+      const yn = extractYesNo(text);
+      const words = normalize(text).split(' ').filter(Boolean).length;
+      if (topics.length) {
+        const replies = [];
+        for (const topic of topics) {
+          if (!s.answers.topics.includes(topic)) s.answers.topics.push(topic);
+          const allWeek = workDaysOf(job).length >= 7;
+          const key = topic === 'pf' ? (job.pf ? 'topic_pf_yes' : 'topic_pf_no')
+            : topic === 'weekly_off' ? (allWeek ? 'topic_weekly_off_none' : 'topic_weekly_off')
+              : ['pay', 'timing'].includes(topic) ? `topic_${topic}` : 'topic_other';
+          if (!replies.includes(key)) replies.push(key);
+        }
+        s.questionRounds += 1;
+        const v = { ...vars(s, ctx, lang), __en: vars(s, ctx, 'en') };
+        let msg = bot(s, replies[0], v);
+        for (const k of replies.slice(1)) msg = combine(msg, bot(s, k, v));
+        if (s.questionRounds < 2) {
+          messages.push(combine(msg, promptFor(s, ctx)));
+          break;
+        }
+        messages.push(msg);
+      } else if (yn.value === false || (yn.value === true && words <= 2) || words === 0) {
+        // "No questions" (or a bare "ok"): move to the outcome.
+      } else {
+        s.answers.otherQuestions.push(text);
+        s.questionRounds += 1;
+        const v = { ...vars(s, ctx, lang), __en: vars(s, ctx, 'en') };
+        if (s.questionRounds < 2) {
+          messages.push(combine(bot(s, 'topic_other', v), promptFor(s, ctx)));
+          break;
+        }
+        messages.push(bot(s, 'topic_other', v));
+      }
+      // Outcome of the interview proper: offer slots (fit, review or rematched).
+      goTo(s, 'slot');
+      const intro = s.rematchJobId ? null : s.review.length === 0 ? bot(s, 'fit_intro', {}) : null;
+      messages.push(intro ? combine(intro, promptFor(s, ctx)) : promptFor(s, ctx));
+      break;
+    }
+
+    case 'offer': {
+      extracted = extractYesNo(text);
+      if (extracted.value === true && conf(extracted) >= LOW_CONFIDENCE) {
+        const altId = s.offers[s.offerIdx];
+        const accepted = offerMessage(s, ctx, 'offer_accepted');
+        s.rematchJobId = altId;
+        s.jobId = altId;
+        goTo(s, 'pay');
+        messages.push(combine({ ...accepted, kind: 'normal' }, promptFor(s, ctx)));
+        break;
+      }
+      if (extracted.value === false && conf(extracted) >= LOW_CONFIDENCE) {
+        s.offerIdx += 1;
+        if (s.offerIdx < s.offers.length) {
+          s.mode = 'ask';
+          messages.push(promptFor(s, ctx));
+        } else {
+          messages.push({ ...bot(s, 'notfit_end', {}), kind: 'end' });
+          finish(s, 'not_fit');
+        }
+        break;
+      }
+      retryOr(false, () => {
+        messages.push({ ...bot(s, 'notfit_end', {}), kind: 'end' });
+        finish(s, 'not_fit');
+      });
+      break;
+    }
+
+    case 'slot': {
+      const slots = currentJob(s, ctx).slots;
+      const dayWords = slots.map((sl) => {
+        const d = sl.split(' ')[0];
+        return DAY_WORDS[{ mon: 'monday', tue: 'tuesday', wed: 'wednesday', thu: 'thursday', fri: 'friday', sat: 'saturday', sun: 'sunday' }[d]] || [];
+      });
+      // A day named in the answer ("Thursday") picks that slot, if exactly one slot is on that day.
+      const norm = normalize(text);
+      const dayHits = dayWords.map((words, i) => (words.some((w) => ` ${norm} `.includes(` ${w} `)) ? i : -1)).filter((i) => i >= 0);
+      const byDay = dayHits.length === 1 ? dayHits[0] : null;
+      const byOrder = extractChoice(text, [[], []]); // "first" / "second"
+      extracted = extractYesNo(text);
+      let picked = null;
+      if (byDay !== null) picked = byDay;
+      else if (byOrder !== null && byOrder < slots.length) picked = byOrder;
+      else if (extracted.value === true) picked = s.slotTry;
+      else if (extracted.value === false) {
+        const next = s.slotTry === 0 && slots.length > 1 ? 1 : s.slotTry + 1;
+        if (next < slots.length) {
+          s.slotTry = next;
+          messages.push(promptFor(s, ctx));
+          break;
+        }
+        addReview(s, 'Needs a different interview time');
+        messages.push({ ...bot(s, 'slot_none', vars(s, ctx, lang)), kind: 'end' });
+        finish(s, 'no_slot');
+        break;
+      }
+      if (picked === null) {
+        if (!retryOr(false, () => {})) {
+          addReview(s, 'Interview time not confirmed');
+          messages.push({ ...bot(s, 'slot_none', vars(s, ctx, lang)), kind: 'end' });
+          finish(s, 'no_slot');
+        }
+        break;
+      }
+      s.slot = slots[picked];
+      const mk = (l) => ({ ...vars(s, ctx, l), slot: slotText(s.slot, l) });
+      messages.push({ ...bot(s, 'booked', { ...mk(lang), __en: mk('en') }), kind: 'end' });
+      extracted = { value: `slot ${picked + 1}` };
+      candidate.text_en = candidate.text_en || (lang === 'en' ? text : `${slotText(s.slot, 'en')} works.`);
+      finish(s, 'booked');
+      break;
+    }
+
+    default:
+      break;
+  }
+
+  if (!candidate.text_en) candidate.text_en = gloss(candidate.step, extracted, text, lang);
+  candidate.extracted = extracted && extracted.value !== undefined ? { value: extracted.value, confidence: extracted.confidence ?? null } : null;
+
+  // Ask the next question if the handler moved to a new step without speaking yet.
+  if (!s.done && !messages.some((m) => m.step === s.step && m.expect)) {
+    const next = promptFor(s, ctx);
+    if (messages.length && !messages[messages.length - 1].expect) {
+      const last = messages.pop();
+      messages.push(combine(last, next));
+    } else messages.push(next);
+  }
+  // Tag messages with the step they belong to, for progress and quick replies.
+  for (const m of messages) m.progress = PROGRESS[s.step];
+  return { state: s, candidate, messages, done: s.done };
+}
+
+export function progressOf(state) {
+  return PROGRESS[state.step] ?? 0;
+}

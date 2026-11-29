@@ -1,0 +1,15 @@
+{
+  "_comment": "Ready-made job perks and requirements. Recruiters tick them on the New job screen; workers always see them in their own language, with no translation service needed.",
+  "uniform": { "en": "Uniform and shoes provided", "hi": "वर्दी और जूते मिलेंगे", "mr": "गणवेश आणि बूट मिळतील" },
+  "meals": { "en": "Lunch in the canteen", "hi": "कैंटीन में दोपहर का खाना", "mr": "कॅन्टीनमध्ये दुपारचं जेवण" },
+  "tea": { "en": "Free tea and snacks on shift", "hi": "शिफ्ट में मुफ़्त चाय-नाश्ता", "mr": "शिफ्टमध्ये मोफत चहा-नाश्ता" },
+  "night_allowance": { "en": "Extra pay for night shift", "hi": "नाइट शिफ्ट का अलग भत्ता", "mr": "नाईट शिफ्टसाठी जादा भत्ता" },
+  "petrol": { "en": "Petrol allowance per km", "hi": "हर किलोमीटर का पेट्रोल भत्ता", "mr": "प्रति किलोमीटर पेट्रोल भत्ता" },
+  "own_bike": { "en": "Own bike and driving licence needed", "hi": "अपनी बाइक और ड्राइविंग लाइसेंस ज़रूरी", "mr": "स्वतःची दुचाकी आणि ड्रायव्हिंग लायसन्स आवश्यक" },
+  "training": { "en": "Training given on day 1", "hi": "पहले दिन ट्रेनिंग दी जाएगी", "mr": "पहिल्या दिवशी प्रशिक्षण दिलं जाईल" },
+  "safety_gear": { "en": "Safety shoes and gloves given", "hi": "सेफ्टी जूते और दस्ताने मिलेंगे", "mr": "सेफ्टी बूट आणि हातमोजे मिळतील" },
+  "transport": { "en": "Pick-up and drop available", "hi": "आने-जाने के लिए गाड़ी की सुविधा", "mr": "ये-जा करण्यासाठी गाडीची सोय" },
+  "weekly_pay": { "en": "Pay every week", "hi": "हर हफ्ते पैसे मिलेंगे", "mr": "दर आठवड्याला पगार मिळेल" },
+  "overtime": { "en": "Overtime paid extra", "hi": "ओवरटाइम का अलग पैसा मिलेगा", "mr": "ओव्हरटाइमचे वेगळे पैसे मिळतील" },
+  "stay": { "en": "Free room to stay", "hi": "रहने के लिए मुफ़्त कमरा", "mr": "राहण्यासाठी मोफत खोली" }
+}

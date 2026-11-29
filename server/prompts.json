@@ -1,0 +1,233 @@
+{
+  "_comment": "Everything Kaamyab says, in Hindi (hi), Marathi (mr) and English (en). {placeholders} are filled by the engine. Keep each line short: one question per turn.",
+
+  "greet": {
+    "hi": "नमस्ते {name} जी! मैं Kaamyab हूँ, {company} की तरफ़ से {area} में {role} की नौकरी के लिए कॉल कर रही हूँ। यह ऑटोमेटेड कॉल है और रिकॉर्ड हो रही है। कभी भी 'इंसान से बात' बोलिए, हम किसी व्यक्ति से जोड़ देंगे। करीब 5 मिनट लगेंगे। शुरू करें?",
+    "mr": "नमस्कार {name}! मी Kaamyab, {company} कडून {area} मधील {role} नोकरीसाठी कॉल करत आहे. हा ऑटोमेटेड कॉल आहे आणि रेकॉर्ड होत आहे. कधीही 'माणसाशी बोलायचं' म्हणा, आम्ही व्यक्तीशी जोडून देऊ. साधारण 5 मिनिटं लागतील. सुरू करूया का?",
+    "en": "Hello {name}! I'm Kaamyab, calling from {company} about the {role} job in {area}. This is an automated call and it is recorded. Say 'talk to a person' any time to reach a human. It takes about 5 minutes. Shall we start?"
+  },
+  "greet_simpler": {
+    "hi": "क्या अभी 5 मिनट बात कर सकते हैं? हाँ या नहीं बोलिए।",
+    "mr": "आत्ता 5 मिनिटं बोलू शकता का? हो किंवा नाही सांगा.",
+    "en": "Can you talk for 5 minutes now? Please say yes or no."
+  },
+  "consent_no": {
+    "hi": "कोई बात नहीं। हम आपको बाद में कॉल करेंगे। धन्यवाद!",
+    "mr": "ठीक आहे. आम्ही तुम्हाला नंतर कॉल करू. धन्यवाद!",
+    "en": "No problem. We'll call you later. Thank you!"
+  },
+
+  "area_ask": {
+    "hi": "आप कहाँ रहते हैं? इलाके का नाम बताइए।",
+    "mr": "तुम्ही कुठे राहता? भागाचं नाव सांगा.",
+    "en": "Where do you live? Please tell me your area."
+  },
+  "area_simpler": {
+    "hi": "आपका घर किस इलाके में है? जैसे हडपसर, खराडी या वाकड।",
+    "mr": "तुमचं घर कोणत्या भागात आहे? जसं हडपसर, खराडी किंवा वाकड.",
+    "en": "Which area is your home in? For example Hadapsar, Kharadi or Wakad."
+  },
+  "area_yesno": {
+    "hi": "क्या आप {area} से 10 किलोमीटर के अंदर रहते हैं?",
+    "mr": "तुम्ही {area} पासून 10 किलोमीटरच्या आत राहता का?",
+    "en": "Do you live within 10 km of {area}?"
+  },
+
+  "shift_ask": {
+    "hi": "इस नौकरी में {shift} है। चलेगा?",
+    "mr": "या नोकरीत {shift} आहे. चालेल का?",
+    "en": "This job is {shift}. Is that okay?"
+  },
+  "shift_simpler": {
+    "hi": "क्या आप {shiftName} में काम कर सकते हैं? हाँ या नहीं बोलिए।",
+    "mr": "तुम्ही {shiftName}मध्ये काम करू शकता का? हो किंवा नाही सांगा.",
+    "en": "Can you work the {shiftName}? Please say yes or no."
+  },
+
+  "aadhaar_ask": {
+    "hi": "क्या आपके पास आधार कार्ड है?",
+    "mr": "तुमच्याकडे आधार कार्ड आहे का?",
+    "en": "Do you have an Aadhaar card?"
+  },
+  "aadhaar_simpler": {
+    "hi": "आधार कार्ड है? बस हाँ या नहीं बोलिए।",
+    "mr": "आधार कार्ड आहे का? फक्त हो किंवा नाही सांगा.",
+    "en": "Do you have Aadhaar? Just say yes or no."
+  },
+
+  "age_ask": {
+    "hi": "आपकी उम्र कितनी है?",
+    "mr": "तुमचं वय किती आहे?",
+    "en": "How old are you?"
+  },
+  "age_simpler": {
+    "hi": "आप कितने साल के हैं? जैसे 25 साल।",
+    "mr": "तुम्ही किती वर्षांचे आहात? जसं 25 वर्षं.",
+    "en": "How many years old are you? For example, 25."
+  },
+  "age_yesno": {
+    "hi": "क्या आपकी उम्र 18 साल या उससे ज़्यादा है?",
+    "mr": "तुमचं वय 18 किंवा त्यापेक्षा जास्त आहे का?",
+    "en": "Are you 18 or older?"
+  },
+
+  "rb_prefix": { "hi": "पक्का कर रहे हैं:", "mr": "खात्री करते:", "en": "Let me confirm:" },
+  "rb_area": { "hi": "आप {candArea} में रहते हैं", "mr": "तुम्ही {candArea} मध्ये राहता", "en": "you live in {candArea}" },
+  "rb_area_near": { "hi": "आप 10 किलोमीटर के अंदर रहते हैं", "mr": "तुम्ही 10 किलोमीटरच्या आत राहता", "en": "you live within 10 km" },
+  "rb_area_far": { "hi": "आप 10 किलोमीटर से दूर रहते हैं", "mr": "तुम्ही 10 किलोमीटरपेक्षा दूर राहता", "en": "you live more than 10 km away" },
+  "rb_shift_yes": { "hi": "{shiftName} ठीक है", "mr": "{shiftName} चालेल", "en": "the {shiftName} is fine" },
+  "rb_shift_no": { "hi": "{shiftName} नहीं चलेगी", "mr": "{shiftName} चालणार नाही", "en": "the {shiftName} doesn't work for you" },
+  "rb_aadhaar_yes": { "hi": "आपके पास आधार है", "mr": "तुमच्याकडे आधार आहे", "en": "you have Aadhaar" },
+  "rb_aadhaar_no": { "hi": "आपके पास आधार नहीं है", "mr": "तुमच्याकडे आधार नाही", "en": "you don't have Aadhaar" },
+  "rb_age": { "hi": "आपकी उम्र {age} साल है", "mr": "तुमचं वय {age} वर्षं आहे", "en": "you are {age}" },
+  "rb_age_adult": { "hi": "आपकी उम्र 18 से ज़्यादा है", "mr": "तुमचं वय 18 पेक्षा जास्त आहे", "en": "you are 18 or older" },
+  "rb_age_minor": { "hi": "आपकी उम्र 18 से कम है", "mr": "तुमचं वय 18 पेक्षा कमी आहे", "en": "you are under 18" },
+  "rb_and": { "hi": "और", "mr": "आणि", "en": "and" },
+  "rb_suffix": { "hi": "सही है?", "mr": "बरोबर आहे का?", "en": "Is that correct?" },
+  "readback_simpler": {
+    "hi": "क्या जो मैंने बोला वो सही है? हाँ या नहीं।",
+    "mr": "मी सांगितलं ते बरोबर आहे का? हो किंवा नाही.",
+    "en": "Is what I said correct? Yes or no."
+  },
+  "correct_which": {
+    "hi": "कौन सी बात गलत है: इलाका, शिफ्ट, आधार या उम्र?",
+    "mr": "काय चुकीचं आहे: भाग, शिफ्ट, आधार की वय?",
+    "en": "What is wrong: your area, shift, Aadhaar or age?"
+  },
+  "correct_ok": {
+    "hi": "ठीक है, फिर से पूछती हूँ।",
+    "mr": "ठीक आहे, पुन्हा विचारते.",
+    "en": "Okay, let me ask again."
+  },
+
+  "q_simpler": {
+    "hi": "थोड़ा और बताइए, अपने शब्दों में।",
+    "mr": "अजून थोडं सांगा, तुमच्या शब्दांत.",
+    "en": "Could you tell me a little more, in your own words?"
+  },
+
+  "pay_ask": {
+    "hi": "आप महीने की कितनी तनख्वाह चाहते हैं?",
+    "mr": "तुम्हाला महिन्याला किती पगार अपेक्षित आहे?",
+    "en": "What monthly pay do you expect?"
+  },
+  "pay_simpler": {
+    "hi": "महीने के करीब कितने रुपये? जैसे 15 हज़ार।",
+    "mr": "महिन्याला साधारण किती रुपये? जसं 15 हजार.",
+    "en": "Roughly how many rupees a month? For example, 15 thousand."
+  },
+
+  "join_ask": {
+    "hi": "आप काम कब से शुरू कर सकते हैं?",
+    "mr": "तुम्ही कामाला कधीपासून सुरुवात करू शकता?",
+    "en": "When can you start work?"
+  },
+  "join_simpler": {
+    "hi": "किस दिन से आ सकते हैं? जैसे कल या सोमवार।",
+    "mr": "कोणत्या दिवसापासून येऊ शकता? जसं उद्या किंवा सोमवार.",
+    "en": "From which day can you come? For example, tomorrow or Monday."
+  },
+  "join_yesno": {
+    "hi": "क्या आप इसी हफ्ते शुरू कर सकते हैं?",
+    "mr": "तुम्ही याच आठवड्यात सुरू करू शकता का?",
+    "en": "Can you start this week?"
+  },
+
+  "questions_ask": {
+    "hi": "आपका कोई सवाल है? जैसे PF, छुट्टी या टाइमिंग के बारे में।",
+    "mr": "तुमचा काही प्रश्न आहे का? जसं PF, सुट्टी किंवा वेळेबद्दल.",
+    "en": "Do you have any questions? For example about PF, weekly off or timings."
+  },
+  "questions_more": { "hi": "और कोई सवाल?", "mr": "अजून काही प्रश्न?", "en": "Any other question?" },
+  "topic_pf_yes": { "hi": "हाँ, इस नौकरी में PF मिलता है।", "mr": "हो, या नोकरीत PF मिळतो.", "en": "Yes, this job includes PF." },
+  "topic_pf_no": { "hi": "इस नौकरी में PF नहीं है।", "mr": "या नोकरीत PF नाही.", "en": "This job does not include PF." },
+  "topic_pay": { "hi": "तनख्वाह ₹{pay} महीना है।", "mr": "पगार महिन्याला ₹{pay} आहे.", "en": "The pay is ₹{pay} a month." },
+  "topic_weekly_off": { "hi": "हफ्ते में {workCount} दिन काम है, छुट्टी {offDays} को।", "mr": "आठवड्यात {workCount} दिवस काम, सुट्टी {offDays}ला.", "en": "It is {workCount} working days a week, with {offDays} off." },
+  "topic_weekly_off_none": { "hi": "यह हफ्ते के सातों दिन का काम है।", "mr": "हे आठवड्याचे सातही दिवस काम आहे.", "en": "This job is all 7 days of the week." },
+  "topic_timing": { "hi": "टाइमिंग है: {shift}।", "mr": "वेळ आहे: {shift}.", "en": "The timing is {shift}." },
+  "topic_other": {
+    "hi": "यह सवाल मैंने नोट कर लिया है, इंटरव्यू में {company} की टीम बताएगी।",
+    "mr": "हा प्रश्न मी नोंदवला आहे, मुलाखतीत {company}ची टीम सांगेल.",
+    "en": "I've noted that question. The {company} team will answer it at the interview."
+  },
+
+  "fit_intro": {
+    "hi": "बधाई हो, आप इस नौकरी के लिए फिट हैं!",
+    "mr": "अभिनंदन, तुम्ही या नोकरीसाठी योग्य आहात!",
+    "en": "Congratulations, you fit this job!"
+  },
+  "slot_offer": {
+    "hi": "आपका इंटरव्यू {slot1} रख दूँ? नहीं तो {slot2} भी खाली है।",
+    "mr": "तुमची मुलाखत {slot1} ठेवू का? नाहीतर {slot2} ही वेळ पण आहे.",
+    "en": "Shall I book your interview for {slot1}? If not, {slot2} is also free."
+  },
+  "slot_offer_one": {
+    "hi": "आपका इंटरव्यू {slot1} को रख दूँ?",
+    "mr": "तुमची मुलाखत {slot1} ठेवू का?",
+    "en": "Shall I book your interview for {slot1}?"
+  },
+  "slot_second": { "hi": "तो {slot2} ठीक रहेगा?", "mr": "मग {slot2} चालेल का?", "en": "Then does {slot2} work?" },
+  "slot_none": {
+    "hi": "ठीक है, {company} की टीम आपको दूसरा समय तय करने के लिए कॉल करेगी। धन्यवाद!",
+    "mr": "ठीक आहे, {company}ची टीम दुसरी वेळ ठरवण्यासाठी कॉल करेल. धन्यवाद!",
+    "en": "Okay, the {company} team will call you to fix another time. Thank you!"
+  },
+  "booked": {
+    "hi": "आपका इंटरव्यू {slot}, {address} पर पक्का है। आधार कार्ड साथ लाइए। सारी जानकारी WhatsApp पर भेज रही हूँ। धन्यवाद!",
+    "mr": "तुमची मुलाखत {slot}, {address} येथे नक्की झाली आहे. आधार कार्ड सोबत आणा. सर्व माहिती WhatsApp वर पाठवत आहे. धन्यवाद!",
+    "en": "Your interview is confirmed for {slot} at {address}. Please bring your Aadhaar card. I'm sending the details on WhatsApp. Thank you!"
+  },
+
+  "notfit": {
+    "hi": "माफ़ कीजिए, इस नौकरी के लिए {reason} ज़रूरी है।",
+    "mr": "माफ करा, या नोकरीसाठी {reason} आवश्यक आहे.",
+    "en": "Sorry, this job needs {reason}."
+  },
+  "reason_distance": { "hi": "काम की जगह से 10 किलोमीटर के अंदर रहना", "mr": "कामाच्या ठिकाणापासून 10 किलोमीटरच्या आत राहणं", "en": "living within 10 km of the site" },
+  "reason_shift": { "hi": "{shiftName} में काम करना", "mr": "{shiftName}मध्ये काम करणं", "en": "working the {shiftName}" },
+  "reason_aadhaar": { "hi": "आधार कार्ड", "mr": "आधार कार्ड", "en": "an Aadhaar card" },
+  "reason_age": { "hi": "18 साल या उससे ज़्यादा उम्र", "mr": "18 वर्षं किंवा जास्त वय", "en": "being 18 or older" },
+  "offer": {
+    "hi": "लेकिन {altArea} में {altRole} की एक नौकरी है, आपसे {altKm} किलोमीटर दूर, {altShift}। क्या आप उसके लिए अप्लाई करना चाहेंगे?",
+    "mr": "पण {altArea} मध्ये {altRole}ची एक नोकरी आहे, तुमच्यापासून {altKm} किलोमीटरवर, {altShift}. त्यासाठी अर्ज करायचा का?",
+    "en": "But there is a {altRole} job in {altArea}, {altKm} km from you, {altShift}. Would you like to apply for it?"
+  },
+  "offer_another": {
+    "hi": "ठीक है। {altArea} में {altRole} की नौकरी भी है, {altKm} किलोमीटर दूर, {altShift}। यह चलेगी?",
+    "mr": "ठीक आहे. {altArea} मध्ये {altRole}ची नोकरी पण आहे, {altKm} किलोमीटरवर, {altShift}. ही चालेल का?",
+    "en": "Okay. There's also a {altRole} job in {altArea}, {altKm} km away, {altShift}. Would that work?"
+  },
+  "offer_accepted": {
+    "hi": "बढ़िया! आपको {altArea} की {altRole} नौकरी के लिए आगे भेज रही हूँ।",
+    "mr": "छान! तुम्हाला {altArea} मधील {altRole} नोकरीसाठी पुढे पाठवत आहे.",
+    "en": "Great! I'm putting you forward for the {altRole} job in {altArea}."
+  },
+  "notfit_end": {
+    "hi": "कोई बात नहीं। आपके लायक नई नौकरी आते ही हम कॉल करेंगे। धन्यवाद!",
+    "mr": "काही हरकत नाही. तुमच्यासाठी योग्य नवीन नोकरी आली की आम्ही कॉल करू. धन्यवाद!",
+    "en": "That's alright. We'll call you as soon as a job that suits you opens. Thank you!"
+  },
+
+  "human": {
+    "hi": "ज़रूर। मैं कॉल यहीं रोक रही हूँ। {company} की टीम से कोई व्यक्ति जल्दी आपको कॉल करेगा। धन्यवाद!",
+    "mr": "नक्की. मी कॉल इथेच थांबवते. {company}च्या टीममधील कोणीतरी लवकरच तुम्हाला कॉल करेल. धन्यवाद!",
+    "en": "Of course. I'll stop the call here. Someone from the {company} team will call you soon. Thank you!"
+  },
+  "silence_repeat": { "hi": "हैलो? क्या आप मुझे सुन पा रहे हैं?", "mr": "हॅलो? तुम्हाला ऐकू येतंय का?", "en": "Hello? Can you hear me?" },
+  "silence_end": {
+    "hi": "लगता है लाइन पर आवाज़ नहीं आ रही। हम थोड़ी देर में फिर कॉल करेंगे। धन्यवाद!",
+    "mr": "लाइनवर आवाज येत नाहीये. आम्ही थोड्या वेळाने पुन्हा कॉल करू. धन्यवाद!",
+    "en": "I can't hear you on the line. We'll call you again in a little while. Thank you!"
+  },
+  "not_understood": { "hi": "माफ़ कीजिए, समझ नहीं आया।", "mr": "माफ करा, समजलं नाही.", "en": "Sorry, I didn't catch that." },
+  "move_on": { "hi": "कोई बात नहीं, आगे बढ़ते हैं।", "mr": "काही हरकत नाही, पुढे जाऊया.", "en": "No problem, let's move on." },
+
+  "shift_name_night": { "hi": "नाइट शिफ्ट", "mr": "नाईट शिफ्ट", "en": "night shift" },
+  "shift_name_day": { "hi": "डे शिफ्ट", "mr": "डे शिफ्ट", "en": "day shift" },
+  "shift_range": {
+    "hi": "{name}, {from} से {to} बजे तक",
+    "mr": "{name}, {from} ते {to} वाजेपर्यंत",
+    "en": "{name}, {from} to {to}"
+  },
+  "km_away": { "hi": "{km} किमी", "mr": "{km} किमी", "en": "{km} km" }
+}

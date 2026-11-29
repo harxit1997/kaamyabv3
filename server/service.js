@@ -1,0 +1,561 @@
+// Application logic shared by the HTTP API and the seeder: applying, the call lifecycle,
+// saving turns and producing the recruiter's scorecard.
+
+import { randomUUID } from 'node:crypto';
+import * as store from './db.js';
+import { AGENCY } from './seed-data.js';
+import { AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
+import { DAY_KEYS, PERKS, ROLES, roleName, shiftText, slotText, slotShort, LANGS, offDaysText, workDaysOf } from './engine/i18n.js';
+import { createState, findOffers, PROGRESS_STEPS, progressOf, respond, start } from './engine/interview.js';
+import { buildScorecard, summarize } from './engine/scorecard.js';
+
+// ------------------------------------------------------------------ jobs
+
+/** Attaches the role questions (in all three languages) to a stored job. */
+export function hydrateJob(job) {
+  if (!job) return null;
+  if (Array.isArray(job.questions) && job.questions.length) return job;
+  const bank = Object.values(ROLES).flatMap((r) => r.questions);
+  const questions = (job.question_ids || []).map((id) => bank.find((q) => q.id === id)).filter(Boolean);
+  return { ...job, questions };
+}
+
+export function allJobs() {
+  return store.listJobs().map(hydrateJob);
+}
+
+export function findJob(id) {
+  return hydrateJob(store.getJob(id));
+}
+
+function ctxFor(jobId) {
+  const jobs = allJobs();
+  return { job: jobs.find((j) => j.id === jobId), jobs, agency: AGENCY };
+}
+
+/**
+ * The recruiter's free-text note in the worker's language when we have it, otherwise the
+ * closest one we have. Older jobs stored a plain string (treated as English).
+ */
+function notesFor(job, lang) {
+  const n = typeof job.notes === 'string' ? { en: job.notes } : job.notes || {};
+  const order = [lang, 'en', 'hi', 'mr'];
+  const notesLang = order.find((l) => n[l]?.trim()) || null;
+  return { notes: notesLang ? n[notesLang] : '', notesLang, notesAll: { en: n.en || '', hi: n.hi || '', mr: n.mr || '' } };
+}
+
+export function jobSummary(job, lang = 'en', homeKey = null) {
+  if (!job) return null;
+  return {
+    id: job.id,
+    role: roleName(job.role_key, lang),
+    roleEn: roleName(job.role_key, 'en'),
+    area: areaName(job.area_key, lang),
+    areaEn: areaName(job.area_key, 'en'),
+    address: job.address,
+    shift: shiftText(job, lang),
+    shiftEn: shiftText(job, 'en'),
+    shiftType: job.shift_type,
+    pay: job.pay,
+    pf: job.pf,
+    languages: job.languages,
+    km: homeKey ? distanceKm(AREA_BY_KEY[homeKey], AREA_BY_KEY[job.area_key]) : null,
+    description: ROLES[job.role_key]?.description?.[lang] || ROLES[job.role_key]?.description?.en || '',
+    descriptionEn: ROLES[job.role_key]?.description?.en || '',
+    perks: (job.perks || []).filter((k) => PERKS[k]).map((k) => PERKS[k][lang] || PERKS[k].en),
+    perkKeys: (job.perks || []).filter((k) => PERKS[k]),
+    ...notesFor(job, lang),
+    daysPerWeek: workDaysOf(job).length,
+    workDays: workDaysOf(job),
+    offDays: offDaysText(job, lang),
+    openings: job.openings || null,
+    status: job.status,
+  };
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** 1 to 4 interview slots like "tue 10:00", unique, in the order the recruiter gave them. */
+function cleanSlots(raw) {
+  const list = (Array.isArray(raw) ? raw : [])
+    .map((s) => String(s).trim().toLowerCase())
+    .filter((s) => { const [d, t] = s.split(' '); return DAY_KEYS.includes(d) && HHMM.test(t || ''); });
+  const unique = [...new Set(list)].slice(0, 4);
+  if (!unique.length) throw httpError(400, 'Add at least one interview slot');
+  return unique;
+}
+
+/** Working days as Mon..Sun keys (at least one). Accepts an explicit list or, for old clients, a count. */
+function cleanWorkDays(raw, count) {
+  if (Array.isArray(raw)) {
+    const days = DAY_KEYS.filter((d) => raw.includes(d));
+    if (!days.length) throw httpError(400, 'Pick at least one working day');
+    return days;
+  }
+  return DAY_KEYS.slice(0, Math.min(7, Math.max(1, Math.round(Number(count) || 6))));
+}
+
+export function createJob(input) {
+  const role = ROLES[input.role_key];
+  if (!role) throw httpError(400, 'Unknown role');
+  if (!AREA_BY_KEY[input.area_key]) throw httpError(400, 'Unknown area');
+  const languages = (input.languages || []).filter((l) => LANGS.includes(l));
+  if (!languages.length) throw httpError(400, 'Pick at least one language');
+  const base = `${input.role_key.replace(/_/g, '-')}-${input.area_key}`;
+  let id = base;
+  for (let i = 2; store.getJob(id); i++) id = `${base}-${i}`;
+  const questionIds = (input.question_ids || []).filter((q) => role.questions.some((x) => x.id === q)).slice(0, 2);
+  const job = {
+    id,
+    role_key: input.role_key,
+    area_key: input.area_key,
+    address: String(input.address || `${role.name.en} site, ${AREA_BY_KEY[input.area_key].en}`).slice(0, 120),
+    shift_type: input.shift_type === 'night' ? 'night' : 'day',
+    shift_start: /^\d{2}:\d{2}$/.test(input.shift_start) ? input.shift_start : role.defaults.shift_start,
+    shift_end: /^\d{2}:\d{2}$/.test(input.shift_end) ? input.shift_end : role.defaults.shift_end,
+    pay: Math.max(0, Math.round(Number(input.pay) || role.defaults.pay)),
+    pf: !!input.pf,
+    slots: cleanSlots(input.slots),
+    question_ids: questionIds.length ? questionIds : role.questions.slice(0, 2).map((q) => q.id),
+    languages,
+    perks: (Array.isArray(input.perks) ? input.perks : []).filter((k) => PERKS[k]).slice(0, 12),
+    notes: Object.fromEntries(['en', 'hi', 'mr'].map((l) => [l, String((typeof input.notes === 'string' ? (l === 'en' ? input.notes : '') : input.notes?.[l]) || '').trim().slice(0, 300)])),
+    work_days: cleanWorkDays(input.work_days, input.days_per_week),
+    days_per_week: cleanWorkDays(input.work_days, input.days_per_week).length,
+    openings: Math.min(500, Math.max(1, Math.round(Number(input.openings) || 1))),
+    must_haves: {
+      distance: input.must_haves?.distance !== false,
+      shift: input.must_haves?.shift !== false,
+      aadhaar: input.must_haves?.aadhaar !== false,
+      age: input.must_haves?.age !== false,
+    },
+  };
+  store.insertJob(job);
+  return findJob(id);
+}
+
+// ------------------------------------------------------------------ candidates and calls
+
+export function httpError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+/**
+ * A logged-in worker opts in to a job. Kaamyab then calls them in their chosen language.
+ * Re-tapping a job they already applied to returns the same application, unless the earlier
+ * attempt ended without an interview (missed call, not fit), in which case they can try again.
+ */
+export function applyToJob({ jobId, user, lang }, now = Date.now()) {
+  const job = findJob(jobId);
+  if (!job || job.status !== 'open') throw httpError(404, 'Job not found');
+  if (!user) throw httpError(401, 'Please log in');
+  const existing = store.findApplication(user.id, job.id);
+  if (existing && !['callback', 'not_fit'].includes(existing.status)) return existing.id;
+  const wanted = lang || user.lang;
+  const callLang = job.languages.includes(wanted) ? wanted : job.languages[0];
+  const id = randomUUID().slice(0, 8);
+  store.insertCandidate({
+    id, user_id: user.id, name: user.name, phone: user.phone, lang: callLang, job_id: job.id, status: 'calling', applied_at: now,
+    state: createState({ job, lang: callLang, name: user.name }),
+  });
+  return id;
+}
+
+/** True when this login may see this call (its worker, or the admin). */
+export function canAccessCall(id, req) {
+  if (req.admin) return true;
+  const c = store.getCandidate(id);
+  return !!(c && req.user && c.user_id === req.user.id);
+}
+
+/** Open jobs for the worker app, in the worker's language, with their application status. */
+export function workerJobs(user, lang) {
+  const mine = user ? store.listCandidatesForUser(user.id) : [];
+  return allJobs()
+    .filter((j) => j.status === 'open')
+    .map((j) => {
+      const app = mine.find((c) => c.job_id === j.id);
+      return { ...jobSummary(j, lang), callLanguage: j.languages.includes(lang) ? lang : j.languages[0], application: app ? applicationBrief(app, lang) : null };
+    })
+    .reverse(); // newest first
+}
+
+export function workerJob(id, user, lang) {
+  const j = findJob(id);
+  if (!j) throw httpError(404, 'Job not found');
+  const app = user ? store.findApplication(user.id, j.id) : null;
+  return { ...jobSummary(j, lang), callLanguage: j.languages.includes(lang) ? lang : j.languages[0], application: app ? applicationBrief(app, lang) : null };
+}
+
+function applicationBrief(c, lang) {
+  const target = findJob(c.rematch_job_id || c.job_id);
+  return {
+    id: c.id,
+    status: c.status,
+    slot: c.slot,
+    slotLabel: slotText(c.slot, lang),
+    retryAt: c.retry_at,
+    target: target ? { id: target.id, role: roleName(target.role_key, lang), area: areaName(target.area_key, lang) } : null,
+    appliedAt: c.applied_at,
+  };
+}
+
+/** "My jobs": every application this worker has made. */
+export function userApplications(user, lang) {
+  return store.listCandidatesForUser(user.id).map((c) => {
+    const job = findJob(c.job_id);
+    return { ...applicationBrief(c, lang), job: jobSummary(job, lang) };
+  });
+}
+
+export function setJobOpen(id, open) {
+  if (!store.getJob(id)) throw httpError(404, 'Job not found');
+  store.setJobStatus(id, open ? 'open' : 'closed');
+  return jobsOverview().find((j) => j.id === id);
+}
+
+function requireCandidate(id) {
+  const c = store.getCandidate(id);
+  if (!c) throw httpError(404, 'Call not found');
+  return c;
+}
+
+/** The candidate picked up: save the greeting. */
+export function answerCall(id, now = Date.now()) {
+  const c = requireCandidate(id);
+  if (c.status !== 'calling') return sessionView(id);
+  const ctx = ctxFor(c.job_id);
+  const { state, messages } = start(c.state, ctx);
+  for (const m of messages) store.insertTurn(id, m, now);
+  store.updateCandidate(id, { status: 'on_call', called_at: now, state, note: `Called ${Math.max(1, Math.round((now - c.applied_at) / 60000))} min after applying` });
+  return sessionView(id);
+}
+
+/** The candidate declined the call ("call me later"). */
+export function declineCall(id, now = Date.now()) {
+  const c = requireCandidate(id);
+  const retry = new Date(now + 2 * 3600 * 1000);
+  store.updateCandidate(id, {
+    status: 'callback', called_at: now, ended_at: now, note: 'Declined the call, asked for later',
+    retry_at: `${String(retry.getHours()).padStart(2, '0')}:${String(retry.getMinutes()).padStart(2, '0')}`,
+    summary: 'Asked to be called later.',
+  });
+  return sessionView(id);
+}
+
+/**
+ * One candidate turn. `translate` (optional) fills the English gloss of free answers when a
+ * translation service is configured.
+ */
+export async function submitTurn(id, input, { now = Date.now(), translate = null } = {}) {
+  const c = requireCandidate(id);
+  if (c.status !== 'on_call') throw httpError(409, 'This call is not active');
+  const ctx = ctxFor(c.job_id);
+  const result = respond(c.state, input, ctx);
+  if (result.candidate) {
+    if (!result.candidate.text_en && translate && c.lang !== 'en') {
+      result.candidate.text_en = await translate(result.candidate.text, c.lang).catch(() => null);
+      // Keep the translated gloss on stored role answers too.
+      for (const k of ['q1', 'q2']) {
+        const ans = result.state.answers[k];
+        if (ans && ans.text?.endsWith(result.candidate.text) && !ans.text_en) ans.text_en = result.candidate.text_en;
+      }
+    }
+    store.insertTurn(id, result.candidate, now);
+  }
+  let t = now + 1;
+  for (const m of result.messages) store.insertTurn(id, m, t++);
+  store.updateCandidate(id, { state: result.state });
+  if (result.done) finalize(id, result.state, now);
+  return { ...sessionView(id), newMessages: result.messages, candidateTurn: result.candidate };
+}
+
+/** Saves the outcome, scorecard and dashboard summary once the call ends. */
+export function finalize(id, state, now = Date.now()) {
+  const c = store.getCandidate(id);
+  const jobs = allJobs();
+  const job = jobs.find((j) => j.id === c.job_id);
+  const sc = buildScorecard(state, job, jobs);
+  const patch = {
+    status: state.outcome,
+    slot: state.slot,
+    rematch_job_id: state.rematchJobId,
+    ended_at: now,
+    scorecard: sc,
+    summary: summarize(sc, job),
+    human_callback: state.human ? 1 : 0,
+  };
+  if (state.human) patch.note = 'Asked for a person';
+  if (state.outcome === 'callback') {
+    const retry = new Date(now + 2 * 3600 * 1000);
+    patch.retry_at = `${String(retry.getHours()).padStart(2, '0')}:${String(retry.getMinutes()).padStart(2, '0')}`;
+    patch.note = state.endReason === 'declined' ? 'Asked to be called later' : 'Line went silent';
+  }
+  store.updateCandidate(id, patch);
+}
+
+/** Candidate changes their interview slot on the outcome screen. */
+export function chooseSlot(id, index) {
+  const c = requireCandidate(id);
+  const job = findJob(c.rematch_job_id || c.job_id);
+  const slot = job.slots[index];
+  if (!slot || !['fit', 'rematched', 'review'].includes(c.status)) throw httpError(400, 'Cannot change the slot');
+  const state = { ...c.state, slot };
+  const scorecard = c.scorecard ? { ...c.scorecard, slot } : c.scorecard;
+  store.updateCandidate(id, { slot, state, scorecard });
+  return sessionView(id);
+}
+
+/** Not-fit candidate taps "Accept" on another open job. */
+export function acceptOffer(id, jobId) {
+  const c = requireCandidate(id);
+  if (c.status !== 'not_fit') throw httpError(400, 'Nothing to accept');
+  const offers = findOffers(c.state, ctxFor(c.job_id));
+  if (!offers.includes(jobId)) throw httpError(400, 'That job is not available');
+  const alt = findJob(jobId);
+  const state = { ...c.state, rematchJobId: jobId, jobId, slot: alt.slots[0], outcome: 'rematched' };
+  const jobs = allJobs();
+  const sc = buildScorecard(state, findJob(c.job_id), jobs);
+  store.updateCandidate(id, { status: 'rematched', rematch_job_id: jobId, slot: alt.slots[0], state, scorecard: sc, summary: summarize(sc, findJob(c.job_id)) });
+  return sessionView(id);
+}
+
+/** Recruiter actions on the scorecard. */
+export function recruiterDecision(id, { action, reason }) {
+  const c = requireCandidate(id);
+  if (action === 'confirm') store.updateCandidate(id, { decision: 'confirmed', decision_reason: null });
+  else if (action === 'call') store.updateCandidate(id, { decision: 'calling_myself', decision_reason: null });
+  else if (action === 'not_fit') {
+    const why = String(reason || '').trim();
+    if (why.length < 3) throw httpError(400, 'A reason is needed');
+    store.updateCandidate(id, { decision: 'not_fit', decision_reason: why.slice(0, 300) });
+  } else if (action === 'undo') store.updateCandidate(id, { decision: null, decision_reason: null });
+  else throw httpError(400, 'Unknown action');
+  return candidateDetail(c.id);
+}
+
+// ------------------------------------------------------------------ views
+
+const STEP_EXPECTS_YESNO = new Set(['consent', 'shift', 'aadhaar', 'readback', 'offer', 'slot']);
+
+/** What the candidate's phone screens need. */
+export function sessionView(id) {
+  const c = requireCandidate(id);
+  const lang = c.lang;
+  const job = findJob(c.job_id);
+  const target = findJob(c.rematch_job_id || c.job_id);
+  const home = c.state?.answers?.area?.key || null;
+  const turns = store.listTurns(id);
+  const lastBot = [...turns].reverse().find((t) => t.speaker === 'bot');
+  const state = c.state || {};
+  let offers = [];
+  if (c.status === 'not_fit') offers = findOffers(state, ctxFor(c.job_id)).map((jid) => jobSummary(findJob(jid), lang, home));
+  const failedKey = state.failed?.[0] || null;
+  return {
+    id: c.id,
+    name: c.name,
+    firstName: c.name.split(' ')[0],
+    lang,
+    status: c.status,
+    step: state.step,
+    progress: progressOf(state),
+    progressSteps: PROGRESS_STEPS,
+    expect: state.mode === 'yesno' || STEP_EXPECTS_YESNO.has(state.step) ? 'yesno' : 'free',
+    done: !!state.done || ['callback', 'fit', 'review', 'rematched', 'not_fit'].includes(c.status),
+    agency: AGENCY.name,
+    job: jobSummary(job, lang, home),
+    target: jobSummary(target, lang, home),
+    slot: c.slot,
+    slotLabel: slotText(c.slot, lang),
+    slots: (target?.slots || []).map((s) => ({ value: s, label: slotText(s, lang), short: slotShort(s) })),
+    failed: failedKey,
+    offers,
+    retryAt: c.retry_at,
+    humanCallback: c.human_callback,
+    lastBot: lastBot ? { text: lastBot.text, text_en: lastBot.text_en, kind: lastBot.kind, step: lastBot.step } : null,
+    turns: turns.map((t) => ({ id: t.id, speaker: t.speaker, text: t.text, text_en: t.text_en, kind: t.kind, step: t.step, confidence: t.confidence })),
+    startedAt: c.called_at,
+  };
+}
+
+function statusLabel(c) {
+  switch (c.status) {
+    case 'fit': return c.slot ? `Fit · ${slotShort(c.slot)}` : 'Fit';
+    case 'review': return 'Needs review';
+    case 'rematched': return `Rematched · ${c.scorecard?.rematch?.area || ''}`.trim();
+    case 'not_fit': return 'Not fit';
+    case 'callback': return c.retry_at ? `Retry at ${c.retry_at}` : 'Call back';
+    case 'on_call': return 'On call now';
+    case 'calling': return 'Calling…';
+    default: return c.status;
+  }
+}
+
+/**
+ * One candidate row for a job dashboard. `viewJobId` is the job being looked at, so a person who
+ * was rematched shows "Rematched to X" on the job they applied for and "From Y" on the new job.
+ */
+export function candidateRow(c, jobsById, viewJobId = null) {
+  const job = jobsById[c.job_id];
+  const sc = c.scorecard;
+  const label = (j) => (j ? `${roleName(j.role_key, 'en')} · ${areaName(j.area_key, 'en')}` : '');
+  const cameFromOtherJob = viewJobId && c.rematch_job_id === viewJobId && c.job_id !== viewJobId;
+  return {
+    id: c.id,
+    name: c.name,
+    initials: c.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase(),
+    phone: c.phone,
+    note: cameFromOtherJob ? `Rematched from ${label(job)}` : c.note || (c.status === 'calling' ? 'Calling now' : ''),
+    job: label(job) || c.job_id,
+    jobId: c.job_id,
+    rematchJobId: c.rematch_job_id,
+    lang: c.lang,
+    language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[c.lang],
+    status: c.status,
+    statusLabel: statusLabel(c),
+    summary: c.summary || '',
+    met: sc?.total ? sc.met : null,
+    total: sc?.total || null,
+    decision: c.decision,
+    appliedAt: c.applied_at,
+    calledAt: c.called_at,
+  };
+}
+
+export function candidateDetail(id) {
+  const c = requireCandidate(id);
+  const jobs = allJobs();
+  const jobsById = Object.fromEntries(jobs.map((j) => [j.id, j]));
+  const job = jobsById[c.job_id];
+  const turns = store.listTurns(id);
+  const duration = c.called_at && c.ended_at ? Math.max(0, Math.round((c.ended_at - c.called_at) / 1000)) : null;
+  return {
+    ...candidateRow(c, jobsById),
+    phone: c.phone,
+    jobDetail: jobSummary(job, 'en', c.state?.answers?.area?.key),
+    scorecard: c.scorecard,
+    slot: c.slot,
+    slotLabel: slotText(c.slot, 'en'),
+    decisionReason: c.decision_reason,
+    humanCallback: c.human_callback,
+    retryAt: c.retry_at,
+    duration,
+    turns: turns.map((t) => ({ id: t.id, speaker: t.speaker, text: t.text, text_en: t.text_en, kind: t.kind, step: t.step, confidence: t.confidence, offset: c.called_at ? Math.round((t.ts - c.called_at) / 1000) : 0 })),
+  };
+}
+
+function statsFor(cands, jobId) {
+  const called = cands.filter((c) => c.called_at);
+  const waits = called.map((c) => (c.called_at - c.applied_at) / 60000).sort((a, b) => a - b);
+  const median = waits.length ? waits[Math.floor((waits.length - 1) / 2)] : null;
+  const count = (s) => cands.filter((c) => c.status === s).length;
+  return {
+    stats: {
+      applied: cands.length,
+      calledBack: called.length,
+      medianWaitMin: median === null ? null : Math.max(1, Math.round(median)),
+      // Interviews booked for THIS job (people rematched elsewhere count for their new job).
+      booked: cands.filter((c) => c.slot && ['fit', 'rematched', 'review'].includes(c.status) && (c.rematch_job_id || c.job_id) === jobId).length,
+      review: count('review'),
+    },
+    counts: {
+      all: cands.length, fit: count('fit'), review: count('review'), rematched: count('rematched'),
+      callback: cands.filter((c) => ['callback', 'calling', 'on_call'].includes(c.status)).length, not_fit: count('not_fit'),
+    },
+  };
+}
+
+/** Admin "Jobs" list: every job with its numbers, for the Open and Closed tabs. */
+export function jobsOverview() {
+  const cands = store.listCandidates();
+  return allJobs().map((j) => {
+    const mine = cands.filter((c) => c.job_id === j.id || c.rematch_job_id === j.id);
+    const last = mine.reduce((m, c) => Math.max(m, c.applied_at), 0);
+    return {
+      ...jobSummary(j, 'en'),
+      status: j.status,
+      slots: j.slots.map(slotShort),
+      questions: j.questions.map((q) => q.en),
+      mustHaves: j.must_haves,
+      roleKey: j.role_key,
+      areaKey: j.area_key,
+      applicants: mine.length,
+      booked: mine.filter((c) => c.slot && ['fit', 'rematched', 'review'].includes(c.status) && (c.rematch_job_id || c.job_id) === j.id).length,
+      needsReview: mine.filter((c) => c.status === 'review').length,
+      lastApplicationAt: last || null,
+      createdAt: j.created_at,
+      closedAt: j.closed_at || null,
+    };
+  });
+}
+
+/** One job's dashboard: the job, its numbers and every candidate with contact details. */
+export function jobDashboard(jobId) {
+  const job = findJob(jobId);
+  if (!job) throw httpError(404, 'Job not found');
+  const jobs = allJobs();
+  const jobsById = Object.fromEntries(jobs.map((j) => [j.id, j]));
+  const cands = store.listCandidatesForJob(jobId);
+  return {
+    job: jobsOverview().find((j) => j.id === jobId),
+    ...statsFor(cands, jobId),
+    candidates: cands.map((c) => candidateRow(c, jobsById, jobId)),
+  };
+}
+
+// ------------------------------------------------------------------ CSV export
+
+const CSV_STATUS = { fit: 'Fit', review: 'Needs review', rematched: 'Rematched', not_fit: 'Not fit', callback: 'Call back', calling: 'Calling', on_call: 'On call' };
+const iso = (ms) => (ms ? new Date(ms).toISOString().replace('T', ' ').slice(0, 16) : '');
+
+/** One CSV cell. Quotes when needed, and neutralises formula injection (=, +, -, @ at the start). */
+function cell(v) {
+  let s = v === null || v === undefined ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/**
+ * Every candidate of one job with everything Kaamyab captured, as CSV.
+ * Starts with a UTF-8 BOM so Excel shows Hindi and Marathi text correctly.
+ */
+export function jobCandidatesCsv(jobId, status = null) {
+  const job = findJob(jobId);
+  if (!job) throw httpError(404, 'Job not found');
+  const jobs = allJobs();
+  const jobsById = Object.fromEntries(jobs.map((j) => [j.id, j]));
+  let cands = store.listCandidatesForJob(jobId);
+  if (status === 'callback') cands = cands.filter((c) => ['callback', 'calling', 'on_call'].includes(c.status));
+  else if (status && status !== 'all') cands = cands.filter((c) => c.status === status);
+
+  const label = (j) => (j ? `${roleName(j.role_key, 'en')} - ${areaName(j.area_key, 'en')}` : '');
+  const header = [
+    'Candidate ID', 'Name', 'Mobile', 'Language', 'Job applied for', 'Now considered for', 'Status', 'Interview slot',
+    'Must-haves met', 'Must-haves checked', 'Lives in', 'Distance (km)', 'Shift OK', 'Aadhaar', 'Age',
+    'Question 1', 'Answer 1 (English)', 'Answer 1 (original)', 'Question 2', 'Answer 2 (English)', 'Answer 2 (original)',
+    'Expected pay (Rs/month)', 'Can join', 'Asked about', 'Needs review because', 'Wants a person to call',
+    'Recruiter decision', 'Decision reason', 'Summary', 'Applied at (UTC)', 'Called at (UTC)', 'Wait before call (min)', 'Call duration (s)',
+  ];
+  const yn = (v) => (v === true ? 'Yes' : v === false ? 'No' : '');
+  const rows = cands.map((c) => {
+    const sc = c.scorecard || {};
+    const must = Object.fromEntries((sc.must || []).map((m) => [m.key, m]));
+    const ans = sc.answers || [];
+    const a = c.state?.answers || {};
+    return [
+      c.id, c.name, c.phone, { hi: 'Hindi', mr: 'Marathi', en: 'English' }[c.lang], label(jobsById[c.job_id]),
+      label(jobsById[c.rematch_job_id || c.job_id]), CSV_STATUS[c.status] || c.status, c.slot ? slotText(c.slot, 'en') : '',
+      // Two plain numbers: "3/4" in one cell is read by Excel as a date (3 April).
+      sc.total ? sc.met : '', sc.total || '', a.area?.key ? areaName(a.area.key, 'en') : must.distance?.value || '',
+      must.distance?.detail?.startsWith('About') ? must.distance.detail.replace(/\D/g, '') : '', yn(must.shift?.pass), yn(must.aadhaar?.pass),
+      a.age?.value || (must.age?.pass === true ? '18+' : must.age?.pass === false ? 'Under 18' : ''),
+      ans[0]?.label || '', ans[0]?.text_en || '', ans[0]?.text || '', ans[1]?.label || '', ans[1]?.text_en || '', ans[1]?.text || '',
+      sc.pay || '', sc.join || '', (sc.asked || []).join('; '), (sc.review || []).join('; '), c.human_callback ? 'Yes' : '',
+      { confirmed: 'Interview confirmed', calling_myself: 'Recruiter calling', not_fit: 'Marked not fit' }[c.decision] || '', c.decision_reason || '',
+      c.summary || '', iso(c.applied_at), iso(c.called_at),
+      c.called_at ? Math.round((c.called_at - c.applied_at) / 60000) : '',
+      c.called_at && c.ended_at ? Math.round((c.ended_at - c.called_at) / 1000) : '',
+    ];
+  });
+  return '﻿' + [header, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}

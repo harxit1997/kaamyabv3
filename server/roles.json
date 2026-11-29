@@ -1,0 +1,220 @@
+{
+  "_comment": "Role templates for the New job screen. Each role carries its name and ready-made role questions in Hindi, Marathi and English, so every published job can be interviewed in all three languages without translation.",
+  "picker": {
+    "name": {
+      "en": "Picker",
+      "hi": "पिकर",
+      "mr": "पिकर"
+    },
+    "description": {
+      "en": "Pick grocery items from the shelves for online orders, check each item against the order list and hand the bag to the delivery rider.",
+      "hi": "ऑनलाइन ऑर्डर के लिए शेल्फ से किराने का सामान निकालना, ऑर्डर लिस्ट से हर चीज़ मिलाना और बैग डिलीवरी राइडर को देना।",
+      "mr": "ऑनलाइन ऑर्डरसाठी शेल्फवरून किराणा सामान काढणे, ऑर्डर यादीशी प्रत्येक वस्तू जुळवणे आणि बॅग डिलिव्हरी रायडरकडे देणे."
+    },
+    "defaults": {
+      "shift_type": "night",
+      "shift_start": "22:00",
+      "shift_end": "07:00",
+      "pay": 16500,
+      "pf": true
+    },
+    "questions": [
+      {
+        "id": "picker_missing",
+        "label": "Missing item from an order",
+        "en": "If a customer says an item is missing from the order, what will you do?",
+        "hi": "अगर ग्राहक बोले कि ऑर्डर में कोई सामान नहीं आया, तो आप क्या करेंगे?",
+        "mr": "ग्राहकाने सांगितलं की ऑर्डरमधील एखादी वस्तू आली नाही, तर तुम्ही काय कराल?"
+      },
+      {
+        "id": "store_experience",
+        "label": "Past experience",
+        "en": "Have you worked in a store or warehouse? What did you do?",
+        "hi": "क्या आपने पहले किसी स्टोर या गोदाम में काम किया है? क्या काम था?",
+        "mr": "तुम्ही आधी एखाद्या दुकानात किंवा गोदामात काम केलं आहे का? काय काम होतं?"
+      },
+      {
+        "id": "picker_rush",
+        "label": "Rush hour",
+        "en": "Ten orders come in at once. How will you handle it?",
+        "hi": "एक साथ दस ऑर्डर आ जाएँ, तो आप कैसे संभालेंगे?",
+        "mr": "एकाच वेळी दहा ऑर्डर आल्या, तर तुम्ही कसं सांभाळाल?"
+      }
+    ]
+  },
+  "packer": {
+    "name": {
+      "en": "Packer",
+      "hi": "पैकर",
+      "mr": "पॅकर"
+    },
+    "description": {
+      "en": "Pack orders safely in boxes and bags, stick labels, wrap fragile items and keep the packing table clean.",
+      "hi": "ऑर्डर को डिब्बों और बैग में सुरक्षित पैक करना, लेबल लगाना, नाज़ुक सामान लपेटना और पैकिंग टेबल साफ़ रखना।",
+      "mr": "ऑर्डर खोक्यांत आणि बॅगांत सुरक्षित पॅक करणे, लेबल लावणे, नाजूक वस्तू गुंडाळणे आणि पॅकिंग टेबल स्वच्छ ठेवणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "pay": 15500,
+      "pf": true
+    },
+    "questions": [
+      {
+        "id": "packer_fragile",
+        "label": "Packing fragile items",
+        "en": "How will you pack a fragile item like a glass bottle?",
+        "hi": "काँच की बोतल जैसी नाज़ुक चीज़ को आप कैसे पैक करेंगे?",
+        "mr": "काचेच्या बाटलीसारखी नाजूक वस्तू तुम्ही कशी पॅक कराल?"
+      },
+      {
+        "id": "store_experience",
+        "label": "Past experience",
+        "en": "Have you worked in a store or warehouse? What did you do?",
+        "hi": "क्या आपने पहले किसी स्टोर या गोदाम में काम किया है? क्या काम था?",
+        "mr": "तुम्ही आधी एखाद्या दुकानात किंवा गोदामात काम केलं आहे का? काय काम होतं?"
+      }
+    ]
+  },
+  "security_guard": {
+    "name": {
+      "en": "Security guard",
+      "hi": "सिक्योरिटी गार्ड",
+      "mr": "सिक्युरिटी गार्ड"
+    },
+    "description": {
+      "en": "Guard the building gate, check visitor passes, write entries in the register and take rounds of the premises.",
+      "hi": "बिल्डिंग के गेट पर पहरा देना, आने वालों के पास चेक करना, रजिस्टर में एंट्री लिखना और परिसर का चक्कर लगाना।",
+      "mr": "इमारतीच्या गेटवर पहारा देणे, येणाऱ्यांचे पास तपासणे, रजिस्टरमध्ये नोंद करणे आणि परिसरात फेरी मारणे."
+    },
+    "defaults": {
+      "shift_type": "night",
+      "shift_start": "20:00",
+      "shift_end": "08:00",
+      "pay": 17500,
+      "pf": true
+    },
+    "questions": [
+      {
+        "id": "guard_stranger",
+        "label": "Stranger without a pass",
+        "en": "If a stranger tries to enter without a pass, what will you do?",
+        "hi": "अगर कोई अनजान आदमी बिना पास के अंदर आने की कोशिश करे, तो आप क्या करेंगे?",
+        "mr": "एखादी अनोळखी व्यक्ती पासशिवाय आत यायचा प्रयत्न करत असेल, तर तुम्ही काय कराल?"
+      },
+      {
+        "id": "guard_experience",
+        "label": "Past experience",
+        "en": "Have you done security or gate duty before? Where?",
+        "hi": "क्या आपने पहले सिक्योरिटी या गेट की ड्यूटी की है? कहाँ?",
+        "mr": "तुम्ही आधी सिक्युरिटी किंवा गेटची ड्युटी केली आहे का? कुठे?"
+      }
+    ]
+  },
+  "delivery_rider": {
+    "name": {
+      "en": "Delivery rider",
+      "hi": "डिलीवरी राइडर",
+      "mr": "डिलिव्हरी रायडर"
+    },
+    "description": {
+      "en": "Deliver orders on a two-wheeler to customers nearby, collect payments when needed and follow the route in the app.",
+      "hi": "बाइक से आस-पास के ग्राहकों तक ऑर्डर पहुँचाना, ज़रूरत हो तो पैसे लेना और ऐप में दिखाया रास्ता अपनाना।",
+      "mr": "दुचाकीवरून जवळच्या ग्राहकांपर्यंत ऑर्डर पोहोचवणे, गरज असल्यास पैसे घेणे आणि ॲपमधील मार्गाने जाणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "10:00",
+      "shift_end": "19:00",
+      "pay": 18000,
+      "pf": false
+    },
+    "questions": [
+      {
+        "id": "rider_no_answer",
+        "label": "Customer not answering",
+        "en": "If the customer is not answering at the door, what will you do?",
+        "hi": "अगर ग्राहक दरवाज़े पर फ़ोन नहीं उठा रहा, तो आप क्या करेंगे?",
+        "mr": "ग्राहक दारावर फोन उचलत नसेल, तर तुम्ही काय कराल?"
+      },
+      {
+        "id": "rider_bike",
+        "label": "Bike and licence",
+        "en": "Do you have a two-wheeler and a driving licence?",
+        "hi": "क्या आपके पास बाइक और ड्राइविंग लाइसेंस है?",
+        "mr": "तुमच्याकडे दुचाकी आणि ड्रायव्हिंग लायसन्स आहे का?"
+      }
+    ]
+  },
+  "housekeeping": {
+    "name": {
+      "en": "Housekeeping staff",
+      "hi": "हाउसकीपिंग स्टाफ",
+      "mr": "हाउसकीपिंग स्टाफ"
+    },
+    "description": {
+      "en": "Clean and mop floors, washrooms and cabins, empty dustbins and keep supplies like soap and tissue filled.",
+      "hi": "फ़र्श, वॉशरूम और केबिन की सफ़ाई और पोछा, कूड़ेदान खाली करना और साबुन, टिशू जैसा सामान भरकर रखना।",
+      "mr": "फरशी, वॉशरूम आणि केबिनची साफसफाई व पुसणे, कचरापेट्या रिकाम्या करणे आणि साबण, टिश्यूसारखे साहित्य भरून ठेवणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "08:00",
+      "shift_end": "17:00",
+      "pay": 14000,
+      "pf": true
+    },
+    "questions": [
+      {
+        "id": "hk_spill",
+        "label": "Cleaning a spill",
+        "en": "Something spills in a busy area. How will you clean it?",
+        "hi": "भीड़ वाली जगह पर कुछ गिर जाए, तो आप कैसे साफ़ करेंगे?",
+        "mr": "गर्दीच्या ठिकाणी काही सांडलं, तर तुम्ही कसं साफ कराल?"
+      },
+      {
+        "id": "hk_experience",
+        "label": "Past experience",
+        "en": "Have you done cleaning or housekeeping work before? Where?",
+        "hi": "क्या आपने पहले साफ़-सफ़ाई या हाउसकीपिंग का काम किया है? कहाँ?",
+        "mr": "तुम्ही आधी साफसफाई किंवा हाउसकीपिंगचं काम केलं आहे का? कुठे?"
+      }
+    ]
+  },
+  "loader": {
+    "name": {
+      "en": "Warehouse loader",
+      "hi": "वेयरहाउस लोडर",
+      "mr": "वेअरहाउस लोडर"
+    },
+    "description": {
+      "en": "Load and unload goods from trucks, stack boxes in the warehouse and move stock with a hand trolley.",
+      "hi": "ट्रक से माल चढ़ाना-उतारना, गोदाम में डिब्बे लगाना और हैंड ट्रॉली से सामान इधर-उधर करना।",
+      "mr": "ट्रकमधून माल चढवणे-उतरवणे, गोदामात खोकी रचणे आणि हँड ट्रॉलीने माल हलवणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "07:00",
+      "shift_end": "16:00",
+      "pay": 15000,
+      "pf": true
+    },
+    "questions": [
+      {
+        "id": "loader_lift",
+        "label": "Lifting safely",
+        "en": "How do you lift a heavy box safely?",
+        "hi": "भारी डिब्बा आप सुरक्षित तरीके से कैसे उठाएँगे?",
+        "mr": "जड खोका तुम्ही सुरक्षितपणे कसा उचलाल?"
+      },
+      {
+        "id": "store_experience",
+        "label": "Past experience",
+        "en": "Have you worked in a store or warehouse? What did you do?",
+        "hi": "क्या आपने पहले किसी स्टोर या गोदाम में काम किया है? क्या काम था?",
+        "mr": "तुम्ही आधी एखाद्या दुकानात किंवा गोदामात काम केलं आहे का? काय काम होतं?"
+      }
+    ]
+  }
+}

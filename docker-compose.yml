@@ -1,0 +1,12 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/data
+    # .env is optional: the app starts in Demo mode without it.
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped

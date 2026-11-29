@@ -1,0 +1,188 @@
+// SQLite storage using Node's built-in node:sqlite (no native build step, so Docker builds are fast
+// and reliable). Jobs and candidate interview state are stored as JSON columns.
+
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const DATA_DIR = resolve(process.env.DATA_DIR || './data');
+mkdirSync(DATA_DIR, { recursive: true });
+
+// Under `node --test` use an in-memory database so tests never touch real data.
+const file = process.env.DB_FILE || (process.env.NODE_TEST_CONTEXT ? ':memory:' : join(DATA_DIR, 'kaamyab.db'));
+export const db = new DatabaseSync(file);
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,
+    status TEXT NOT NULL DEFAULT 'open',
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS candidates (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    lang TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    slot TEXT,
+    rematch_job_id TEXT,
+    summary TEXT,
+    note TEXT,
+    retry_at TEXT,
+    human_callback INTEGER NOT NULL DEFAULT 0,
+    decision TEXT,
+    decision_reason TEXT,
+    applied_at INTEGER NOT NULL,
+    called_at INTEGER,
+    ended_at INTEGER,
+    state TEXT,
+    scorecard TEXT
+  );
+  CREATE TABLE IF NOT EXISTS turns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    candidate_id TEXT NOT NULL,
+    speaker TEXT NOT NULL,
+    step TEXT,
+    text TEXT NOT NULL,
+    text_en TEXT,
+    confidence REAL,
+    kind TEXT,
+    ts INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS turns_by_candidate ON turns(candidate_id, id);
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL UNIQUE,
+    lang TEXT NOT NULL DEFAULT 'hi',
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+`);
+// Databases created before logins existed: add the link from an application to its worker.
+try { db.exec('ALTER TABLE candidates ADD COLUMN user_id TEXT'); } catch { /* column already exists */ }
+db.exec('CREATE INDEX IF NOT EXISTS candidates_by_user ON candidates(user_id)');
+
+const parse = (s) => (s ? JSON.parse(s) : null);
+
+// ------------------------------------------------------------------ jobs
+
+export function insertJob(job, createdAt = Date.now()) {
+  const { status = 'open', ...data } = job;
+  db.prepare('INSERT INTO jobs (id, status, data, created_at) VALUES (?, ?, ?, ?)').run(job.id, status, JSON.stringify(data), createdAt);
+}
+
+function rowToJob(r) {
+  return r ? { ...parse(r.data), id: r.id, status: r.status, created_at: r.created_at } : null;
+}
+
+export function listJobs() {
+  return db.prepare('SELECT * FROM jobs ORDER BY created_at ASC').all().map(rowToJob);
+}
+
+export function getJob(id) {
+  return rowToJob(db.prepare('SELECT * FROM jobs WHERE id = ?').get(id));
+}
+
+export function jobCount() {
+  return db.prepare('SELECT COUNT(*) AS n FROM jobs').get().n;
+}
+
+// ------------------------------------------------------------------ candidates
+
+const CAND_COLS = ['user_id', 'name', 'phone', 'lang', 'job_id', 'status', 'slot', 'rematch_job_id', 'summary', 'note', 'retry_at', 'human_callback', 'decision', 'decision_reason', 'applied_at', 'called_at', 'ended_at', 'state', 'scorecard'];
+
+export function insertCandidate(c) {
+  const cols = ['id', ...CAND_COLS];
+  const row = { human_callback: 0, ...c };
+  const vals = cols.map((k) => (k === 'state' || k === 'scorecard' ? (row[k] ? JSON.stringify(row[k]) : null) : row[k] ?? null));
+  db.prepare(`INSERT INTO candidates (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`).run(...vals);
+}
+
+export function updateCandidate(id, patch) {
+  const keys = Object.keys(patch).filter((k) => CAND_COLS.includes(k));
+  if (!keys.length) return;
+  const vals = keys.map((k) => (k === 'state' || k === 'scorecard' ? JSON.stringify(patch[k]) : patch[k] ?? null));
+  db.prepare(`UPDATE candidates SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...vals, id);
+}
+
+function rowToCandidate(r) {
+  return r ? { ...r, human_callback: !!r.human_callback, state: parse(r.state), scorecard: parse(r.scorecard) } : null;
+}
+
+export function getCandidate(id) {
+  return rowToCandidate(db.prepare('SELECT * FROM candidates WHERE id = ?').get(id));
+}
+
+export function listCandidates() {
+  return db.prepare('SELECT * FROM candidates ORDER BY applied_at DESC').all().map(rowToCandidate);
+}
+
+export function listCandidatesForUser(userId) {
+  return db.prepare('SELECT * FROM candidates WHERE user_id = ? ORDER BY applied_at DESC').all(userId).map(rowToCandidate);
+}
+
+export function findApplication(userId, jobId) {
+  return rowToCandidate(db.prepare('SELECT * FROM candidates WHERE user_id = ? AND job_id = ? ORDER BY applied_at DESC LIMIT 1').get(userId, jobId));
+}
+
+export function setJobStatus(id, status) {
+  const row = db.prepare('SELECT data FROM jobs WHERE id = ?').get(id);
+  const data = row ? JSON.parse(row.data) : {};
+  // Remember when a job was closed, for the "Closed jobs" list.
+  if (status === 'closed') data.closed_at = Date.now();
+  else delete data.closed_at;
+  db.prepare('UPDATE jobs SET status = ?, data = ? WHERE id = ?').run(status, JSON.stringify(data), id);
+}
+
+/** Every application that belongs to a job: applied to it, or rematched into it. */
+export function listCandidatesForJob(jobId) {
+  return db.prepare('SELECT * FROM candidates WHERE job_id = ? OR rematch_job_id = ? ORDER BY applied_at DESC').all(jobId, jobId).map(rowToCandidate);
+}
+
+// ------------------------------------------------------------------ users (workers)
+
+export function insertUser(u) {
+  db.prepare('INSERT INTO users (id, name, phone, lang, created_at) VALUES (?, ?, ?, ?, ?)').run(u.id, u.name, u.phone, u.lang, u.created_at ?? Date.now());
+}
+export const getUser = (id) => db.prepare('SELECT * FROM users WHERE id = ?').get(id) || null;
+export const getUserByPhone = (phone) => db.prepare('SELECT * FROM users WHERE phone = ?').get(phone) || null;
+export function updateUser(id, patch) {
+  if (patch.lang) db.prepare('UPDATE users SET lang = ? WHERE id = ?').run(patch.lang, id);
+  if (patch.name) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(patch.name, id);
+}
+export const userCount = () => db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
+
+// ------------------------------------------------------------------ login sessions
+
+export function insertSession(tokenHash, kind, subject, expiresAt) {
+  db.prepare('INSERT INTO sessions (token_hash, kind, subject, expires_at) VALUES (?, ?, ?, ?)').run(tokenHash, kind, subject, expiresAt);
+}
+export function getSession(tokenHash, kind) {
+  return db.prepare('SELECT * FROM sessions WHERE token_hash = ? AND kind = ? AND expires_at > ?').get(tokenHash, kind, Date.now()) || null;
+}
+export function deleteSession(tokenHash) {
+  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+}
+export function purgeExpiredSessions() {
+  return db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now()).changes;
+}
+
+// ------------------------------------------------------------------ turns
+
+export function insertTurn(candidateId, t, ts = Date.now()) {
+  db.prepare('INSERT INTO turns (candidate_id, speaker, step, text, text_en, confidence, kind, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+    candidateId, t.speaker, t.step ?? null, t.text, t.text_en ?? null, t.confidence ?? null, t.kind ?? null, ts,
+  );
+}
+
+export function listTurns(candidateId) {
+  return db.prepare('SELECT * FROM turns WHERE candidate_id = ? ORDER BY id ASC').all(candidateId);
+}

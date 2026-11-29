@@ -1,0 +1,389 @@
+// Rule-based extraction for spoken answers in Hindi, Marathi, English and the mixes people
+// actually speak (Hinglish, Marathi-English). Every extractor returns a value plus a
+// confidence in [0, 1]. The interview engine re-asks when confidence is low.
+//
+// Safety rule that runs through this file: a "no" must never be recorded as "yes".
+// When an answer has both negative and positive words, we return "no" or "unclear",
+// never "yes".
+
+import { AREAS } from './areas.js';
+
+// ---------------------------------------------------------------- text helpers
+
+const DEV_DIGITS = '०१२३४५६७८९';
+
+export function normalize(text = '') {
+  return String(text)
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[०-९]/g, (d) => String(DEV_DIGITS.indexOf(d)))
+    .replace(/(\d),(\d)/g, '$1$2') // 15,000 -> 15000
+    .replace(/(\w)['’](\w)/g, '$1$2') // can't -> cant, don't -> dont
+    .replace(/[।॥.,!?;:"“”'‘’()[\]{}…\-–—/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function tokens(text) {
+  const n = normalize(text);
+  return n ? n.split(' ') : [];
+}
+
+function hasPhrase(norm, phrases) {
+  const padded = ` ${norm} `;
+  return phrases.find((p) => padded.includes(` ${p} `)) || null;
+}
+
+// ---------------------------------------------------------------- yes / no
+
+// Phrases that contain a negative word but mean "yes / that's fine".
+const YES_DESPITE_NEGATION = [
+  'no problem', 'not a problem', 'no issue', 'no issues', 'not an issue',
+  'problem nahi', 'problem nahin', 'koi problem nahi', 'dikkat nahi', 'dikkat nahin', 'koi dikkat nahi',
+  'pareshani nahi', 'issue nahi', 'koi baat nahi', 'harkat nahi', 'kahi harkat nahi', 'adchan nahi',
+  'prob nahi', 'tension nahi', 'tension nahin',
+  'प्रॉब्लम नहीं', 'प्रोब्लम नहीं', 'दिक्कत नहीं', 'कोई दिक्कत नहीं', 'परेशानी नहीं', 'समस्या नहीं',
+  'कोई बात नहीं', 'टेंशन नहीं', 'हरकत नाही', 'काही हरकत नाही', 'अडचण नाही', 'काही अडचण नाही',
+  'प्रॉब्लम नाही', 'प्रोब्लेम नाही', 'टेन्शन नाही',
+];
+
+const NEG_WORDS = new Set([
+  'no', 'nope', 'not', 'never', 'cannot', 'cant', 'dont', 'wont', 'nah',
+  'nahi', 'nahin', 'nai', 'nhi', 'mat', 'naahi', 'nahee', 'nako', 'naka', 'nay',
+  'नहीं', 'नही', 'नहि', 'मत', 'नाही', 'नाहीं', 'नको', 'नका',
+]);
+// "na" is negative only when it is the whole answer ("chalega na" means "it will work, right?").
+const NEG_ALONE = new Set(['na', 'ना', 'naa', 'न']);
+
+// Explicit affirmatives. When these appear together with a negative, the answer is unclear.
+const STRONG_YES = new Set([
+  'yes', 'yeah', 'yep', 'yup', 'haan', 'han', 'ha', 'haa', 'haanji', 'hanji', 'ho', 'hoy', 'hoyy',
+  'हाँ', 'हां', 'हा', 'हाॅं', 'हो', 'होय', 'हांजी', 'हाँजी',
+]);
+// Other positive words. When these appear with a negative ("theek nahi"), the answer is "no".
+const SOFT_YES = new Set([
+  'ok', 'okay', 'okk', 'sure', 'fine', 'correct', 'right', 'alright', 'agreed', 'definitely', 'absolutely', 'have', 'got',
+  'theek', 'thik', 'sahi', 'chalega', 'chalta', 'bilkul', 'zaroor', 'jarur', 'pakka', 'hai', 'hain', 'hoon', 'hu',
+  'chalel', 'barobar', 'jamel', 'nakki', 'aahe', 'ahe', 'ahet', 'thikay',
+  'ठीक', 'सही', 'चलेगा', 'चलता', 'बिल्कुल', 'बिलकुल', 'ज़रूर', 'जरूर', 'पक्का', 'है', 'हैं', 'हूँ', 'हूं',
+  'चालेल', 'बरोबर', 'जमेल', 'नक्की', 'आहे', 'आहेत', 'ठीकाय', 'ओके', 'ओके।', 'येस', 'शुअर',
+]);
+const HONORIFIC = new Set(['ji', 'jee', 'जी', 'sir', 'madam', 'saheb', 'साहेब', 'भाऊ', 'bhau']);
+
+/**
+ * Yes / no detection.
+ * @returns {{ value: true|false|null, confidence: number }}
+ */
+export function extractYesNo(text) {
+  let norm = normalize(text);
+  if (!norm) return { value: null, confidence: 0 };
+
+  let yesPhrase = false;
+  for (const p of YES_DESPITE_NEGATION) {
+    const padded = ` ${norm} `;
+    if (padded.includes(` ${p} `)) {
+      yesPhrase = true;
+      norm = padded.replace(` ${p} `, ' ').trim();
+    }
+  }
+  const toks = norm ? norm.split(' ') : [];
+  let neg = toks.some((t) => NEG_WORDS.has(t));
+  if (!neg && toks.length > 0 && toks.every((t) => NEG_ALONE.has(t) || HONORIFIC.has(t))) neg = true;
+  const strong = toks.some((t) => STRONG_YES.has(t));
+  const soft = toks.some((t) => SOFT_YES.has(t));
+  const honorificOnly = toks.some((t) => HONORIFIC.has(t)) && !strong && !soft;
+
+  if (neg) {
+    // Never turn a negative into a yes.
+    if (strong || yesPhrase) return { value: null, confidence: 0.3 }; // "haan... nahi" -> ask again
+    return { value: false, confidence: soft ? 0.8 : 0.92 };
+  }
+  if (strong) return { value: true, confidence: 0.92 };
+  if (yesPhrase) return { value: true, confidence: 0.88 };
+  if (soft) return { value: true, confidence: 0.75 };
+  if (honorificOnly) return { value: true, confidence: 0.6 }; // "ji" alone usually means yes
+  return { value: null, confidence: 0 };
+}
+
+// ---------------------------------------------------------------- numbers
+
+const HI_NUM = {
+  'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पांच': 5, 'पाँच': 5, 'छह': 6, 'छः': 6, 'छे': 6, 'सात': 7, 'आठ': 8, 'नौ': 9, 'दस': 10,
+  'ग्यारह': 11, 'बारह': 12, 'तेरह': 13, 'चौदह': 14, 'पंद्रह': 15, 'पन्द्रह': 15, 'सोलह': 16, 'सत्रह': 17, 'अठारह': 18, 'उन्नीस': 19, 'बीस': 20,
+  'इक्कीस': 21, 'बाईस': 22, 'तेईस': 23, 'चौबीस': 24, 'पच्चीस': 25, 'छब्बीस': 26, 'सत्ताईस': 27, 'अट्ठाईस': 28, 'अठ्ठाईस': 28, 'उनतीस': 29, 'तीस': 30,
+  'इकतीस': 31, 'बत्तीस': 32, 'तैंतीस': 33, 'चौंतीस': 34, 'पैंतीस': 35, 'छत्तीस': 36, 'सैंतीस': 37, 'अड़तीस': 38, 'उनतालीस': 39, 'चालीस': 40,
+  'इकतालीस': 41, 'बयालीस': 42, 'तैंतालीस': 43, 'चवालीस': 44, 'पैंतालीस': 45, 'छियालीस': 46, 'सैंतालीस': 47, 'अड़तालीस': 48, 'उनचास': 49, 'पचास': 50,
+  'सत्तर': 70, 'अस्सी': 80, 'नब्बे': 90,
+  'ek': 1, 'teen': 3, 'tin': 3, 'char': 4, 'chaar': 4, 'paanch': 5, 'panch': 5, 'chhe': 6, 'che': 6, 'saat': 7, 'sat': 7, 'aath': 8, 'nau': 9, 'das': 10,
+  'gyarah': 11, 'gyara': 11, 'barah': 12, 'baarah': 12, 'terah': 13, 'chaudah': 14, 'chauda': 14, 'pandrah': 15, 'pandra': 15, 'solah': 16, 'sola': 16,
+  'satrah': 17, 'satra': 17, 'atharah': 18, 'athara': 18, 'attharah': 18, 'unnis': 19, 'unees': 19, 'bees': 20, 'bis': 20,
+  'ikkis': 21, 'baais': 22, 'bais': 22, 'teis': 23, 'tees': 30, 'chaubis': 24, 'chobis': 24, 'pachis': 25, 'pachchis': 25, 'pacchis': 25,
+  'chhabbis': 26, 'chabbis': 26, 'sattais': 27, 'satais': 27, 'atthais': 28, 'athais': 28, 'untis': 29, 'tis': 30, 'battis': 32, 'paintis': 35,
+  'chhattis': 36, 'chattis': 36, 'chalis': 40, 'chaalis': 40, 'pachas': 50, 'pachaas': 50,
+};
+const MR_NUM = {
+  'एक': 1, 'दोन': 2, 'तीन': 3, 'चार': 4, 'पाच': 5, 'सहा': 6, 'सात': 7, 'आठ': 8, 'नऊ': 9, 'दहा': 10,
+  'अकरा': 11, 'बारा': 12, 'तेरा': 13, 'चौदा': 14, 'पंधरा': 15, 'सोळा': 16, 'सतरा': 17, 'अठरा': 18, 'एकोणीस': 19, 'वीस': 20,
+  'एकवीस': 21, 'बावीस': 22, 'तेवीस': 23, 'चोवीस': 24, 'चौवीस': 24, 'पंचवीस': 25, 'सव्वीस': 26, 'सत्तावीस': 27, 'अठ्ठावीस': 28, 'अठ्ठाविस': 28, 'एकोणतीस': 29, 'तीस': 30,
+  'एकतीस': 31, 'बत्तीस': 32, 'तेहतीस': 33, 'चौतीस': 34, 'पस्तीस': 35, 'छत्तीस': 36, 'सदतीस': 37, 'अडतीस': 38, 'एकोणचाळीस': 39, 'चाळीस': 40,
+  'एक्केचाळीस': 41, 'बेचाळीस': 42, 'त्रेचाळीस': 43, 'चव्वेचाळीस': 44, 'पंचेचाळीस': 45, 'शेहेचाळीस': 46, 'सत्तेचाळीस': 47, 'अठ्ठेचाळीस': 48, 'एकोणपन्नास': 49, 'पन्नास': 50,
+  'सत्तर': 70, 'ऐंशी': 80, 'नव्वद': 90,
+  'ek': 1, 'don': 2, 'teen': 3, 'char': 4, 'paach': 5, 'pach': 5, 'saha': 6, 'saat': 7, 'aath': 8, 'nau': 9, 'daha': 10,
+  'akra': 11, 'bara': 12, 'tera': 13, 'chauda': 14, 'pandhra': 15, 'sola': 16, 'satra': 17, 'athra': 18, 'ekonis': 19, 'vees': 20, 'vis': 20,
+  'ekvis': 21, 'bavis': 22, 'tevis': 23, 'chovis': 24, 'panchvis': 25, 'savvis': 26, 'sattavis': 27, 'aththavis': 28, 'tees': 30, 'chalis': 40, 'pannas': 50,
+};
+const EN_NUM = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+  fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50,
+  sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const EN_TENS = new Set([20, 30, 40, 50, 60, 70, 80, 90]);
+const MULTIPLIERS = {
+  thousand: 1000, hazaar: 1000, hazar: 1000, hajar: 1000, hajaar: 1000, 'हज़ार': 1000, 'हजार': 1000, k: 1000,
+  lakh: 100000, lac: 100000, 'लाख': 100000,
+  hundred: 100, sau: 100, 'सौ': 100, 'शे': 100, 'शंभर': 100,
+};
+const FRACTIONS = { dedh: 1.5, 'डेढ़': 1.5, 'डेढ': 1.5, dhai: 2.5, 'ढाई': 2.5, 'दीड': 1.5, did: 1.5, 'अडीच': 2.5, adich: 2.5 };
+
+function numberDict(lang) {
+  // Merge order matters: the call's language wins on collisions (Hindi "तेरा" is "your", Marathi "तेरा" is 13).
+  if (lang === 'mr') return { ...HI_NUM, ...EN_NUM, ...MR_NUM };
+  if (lang === 'hi') return { ...MR_NUM, ...EN_NUM, ...HI_NUM, 'तेरा': undefined, 'बारा': undefined };
+  return { ...MR_NUM, ...HI_NUM, ...EN_NUM };
+}
+
+/**
+ * Finds every number spoken in the text: digits, number words, "15 hazaar", "pandhra hajar", "15k".
+ * @returns {number[]}
+ */
+export function extractNumbers(text, lang = 'en') {
+  const dict = numberDict(lang);
+  const out = [];
+  let total = 0;
+  let cur = null;
+  const flush = () => {
+    if (cur !== null || total > 0) out.push(total + (cur || 0));
+    total = 0;
+    cur = null;
+  };
+  for (let tok of tokens(text)) {
+    // "15k", "15000rs", "24saal"
+    const m = tok.match(/^(\d+(?:\.\d+)?)(k|rs|₹|saal|sal)?$/);
+    if (/^₹/.test(tok)) tok = tok.slice(1);
+    let val = null;
+    let mult = null;
+    if (m) {
+      val = parseFloat(m[1]);
+      if (m[2] === 'k') mult = 1000;
+    } else if (/^\d+/.test(tok)) {
+      val = parseFloat(tok);
+    } else if (dict[tok] !== undefined) {
+      val = dict[tok];
+    } else if (FRACTIONS[tok] !== undefined) {
+      val = FRACTIONS[tok];
+    } else if (MULTIPLIERS[tok] !== undefined) {
+      mult = MULTIPLIERS[tok];
+    } else {
+      flush();
+      continue;
+    }
+    if (val !== null) {
+      if (cur !== null && EN_TENS.has(cur) && val < 10) cur += val; // "twenty four"
+      else {
+        if (cur !== null) flush();
+        cur = val;
+      }
+    }
+    if (mult !== null) {
+      if (mult >= 1000) {
+        total += (cur ?? 1) * mult;
+        cur = null;
+      } else cur = (cur ?? 1) * mult;
+    }
+  }
+  flush();
+  return out.map((n) => Math.round(n));
+}
+
+const AGE_UNITS = ['saal', 'sal', 'years', 'year', 'yrs', 'varsh', 'varsha', 'वर्ष', 'वर्षे', 'वर्षांचा', 'वर्षांची', 'वर्षाचा', 'साल', 'बरस', 'वय', 'उम्र', 'umar', 'age', 'old'];
+
+/** Age in years (14 to 80). */
+export function extractAge(text, lang) {
+  const nums = extractNumbers(text, lang).filter((n) => n >= 14 && n <= 80);
+  if (nums.length === 0) return { value: null, confidence: 0 };
+  const norm = normalize(text);
+  const hasUnit = AGE_UNITS.some((u) => norm.includes(u));
+  if (nums.length === 1) return { value: nums[0], confidence: hasUnit ? 0.93 : 0.85 };
+  // Several numbers ("24 ya 25"): take the first, but with low confidence so we confirm.
+  return { value: nums[0], confidence: 0.45 };
+}
+
+/** Expected monthly pay in rupees. */
+export function extractPay(text, lang) {
+  const nums = extractNumbers(text, lang);
+  const big = nums.filter((n) => n >= 3000 && n <= 200000);
+  if (big.length >= 1) return { value: big[0], confidence: big.length === 1 ? 0.9 : 0.6 };
+  // "pandrah" alone almost always means 15 thousand in a pay answer.
+  const small = nums.filter((n) => n >= 5 && n <= 99);
+  if (small.length === 1) return { value: small[0] * 1000, confidence: 0.6 };
+  return { value: null, confidence: 0 };
+}
+
+// ---------------------------------------------------------------- areas
+
+function normDev(s) {
+  return s
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/[़ँं]/g, '') // nukta, chandrabindu, anusvara
+    .replace(/ळ/g, 'ल')
+    .replace(/ण/g, 'न')
+    .replace(/ष/g, 'श')
+    .replace(/ॅ|ॉ/g, '')
+    .replace(/v/g, 'w')
+    .replace(/ee/g, 'i')
+    .replace(/aa/g, 'a')
+    .replace(/oo/g, 'u');
+}
+
+function similarity(a, b) {
+  if (a === b) return 1;
+  const m = a.length;
+  const n = b.length;
+  if (!m || !n) return 0;
+  const dp = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+  for (let j = 1; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+  }
+  return 1 - dp[m][n] / Math.max(m, n);
+}
+
+const AREA_INDEX = AREAS.flatMap((a) => [...a.aliases, a.en, a.hi, a.mr].map((alias) => ({ key: a.key, alias: normDev(alias) })));
+
+/**
+ * Fuzzy-matches a Pune area in the answer.
+ * @returns {{ value: string|null, confidence: number }} value is an area key from areas.js
+ */
+export function extractArea(text) {
+  const words = normalize(text).split(' ').filter(Boolean);
+  let best = { key: null, score: 0 };
+  for (let size = 1; size <= 3; size++) {
+    for (let i = 0; i + size <= words.length; i++) {
+      const chunk = normDev(words.slice(i, i + size).join(''));
+      if (chunk.length < 3) continue;
+      for (const { key, alias } of AREA_INDEX) {
+        if (alias.length < 3) continue;
+        let s = similarity(chunk, alias);
+        // Words like "हडपसरमध्ये" (in Hadapsar) or "hadapsarmein": the alias is a prefix.
+        if (s < 1 && alias.length >= 4 && chunk.startsWith(alias) && chunk.length - alias.length <= 7) s = 0.97;
+        if (s > best.score) best = { key, score: s };
+      }
+    }
+  }
+  if (best.score >= 0.99) return { value: best.key, confidence: 0.95 };
+  if (best.score >= 0.75) return { value: best.key, confidence: +(best.score * 0.85).toFixed(2) };
+  return { value: null, confidence: 0 };
+}
+
+// ---------------------------------------------------------------- joining date
+
+const DAYS = [
+  { key: 'monday', words: ['monday', 'mon', 'somvar', 'somwar', 'सोमवार', 'सोमवारी', 'सोमवारपासून', 'सोमवारसे'] },
+  { key: 'tuesday', words: ['tuesday', 'tue', 'mangalvar', 'mangalwar', 'मंगलवार', 'मंगळवार', 'मंगळवारी'] },
+  { key: 'wednesday', words: ['wednesday', 'wed', 'budhvar', 'budhwar', 'बुधवार', 'बुधवारी'] },
+  { key: 'thursday', words: ['thursday', 'thu', 'guruvar', 'guruwar', 'गुरुवार', 'गुरूवार', 'गुरुवारी', 'बृहस्पतिवार'] },
+  { key: 'friday', words: ['friday', 'fri', 'shukravar', 'shukrawar', 'शुक्रवार', 'शुक्रवारी'] },
+  { key: 'saturday', words: ['saturday', 'sat', 'shanivar', 'shaniwar', 'शनिवार', 'शनिवारी'] },
+  { key: 'sunday', words: ['sunday', 'sun', 'ravivar', 'raviwar', 'itvaar', 'itwar', 'रविवार', 'इतवार', 'रविवारी'] },
+];
+const RELATIVE = [
+  { key: 'immediately', words: ['immediately', 'right away', 'anytime', 'any time', 'abhi', 'turant', 'turat', 'fauran', 'lagech', 'aatach', 'अभी', 'तुरंत', 'फौरन', 'लगेच', 'आत्ताच', 'आताच', 'कधीही', 'कभी भी', 'jab bolo', 'जब बोलो'] },
+  { key: 'dayafter', words: ['day after tomorrow', 'parso', 'parson', 'parsho', 'parva', 'परसों', 'परसो', 'परवा'] },
+  { key: 'today', words: ['today', 'aaj', 'aj', 'आज', 'आजच'] },
+  { key: 'tomorrow', words: ['tomorrow', 'kal', 'udya', 'udyaa', 'कल', 'उद्या', 'उद्यापासून'] },
+  { key: 'nextweek', words: ['next week', 'agle hafte', 'agle week', 'pudhchya athavdyat', 'pudhchya week', 'अगले हफ्ते', 'अगले हफ़्ते', 'अगले सप्ताह', 'पुढच्या आठवड्यात', 'पुढच्या आठवड्यापासून'] },
+];
+
+/** Joining date as a key: today | tomorrow | dayafter | immediately | nextweek | monday..sunday | date:N */
+export function extractJoinDate(text) {
+  const norm = normalize(text);
+  if (!norm) return { value: null, confidence: 0 };
+  for (const r of RELATIVE) if (hasPhrase(norm, r.words)) return { value: r.key, confidence: 0.9 };
+  for (const d of DAYS) if (hasPhrase(norm, d.words)) return { value: d.key, confidence: 0.9 };
+  // (\b does not work after Devanagari in JS regex, so match a space or the end instead)
+  const dm = norm.match(/(\d{1,2})\s*(tarikh|तारीख|तारखेला|तारखेपासून|st|nd|rd|th)(?=\s|$)/);
+  if (dm && +dm[1] >= 1 && +dm[1] <= 31) return { value: `date:${+dm[1]}`, confidence: 0.85 };
+  return { value: null, confidence: 0 };
+}
+
+// ---------------------------------------------------------------- intents
+
+const HUMAN_PATTERNS = [
+  /insaa?n se baat/, /insan se baat/, /aadmi se baat/, /kisi (insaan|aadmi|vyakti|person) se/, /manager se baat/,
+  /इंसान से बात/, /इन्सान से बात/, /आदमी से बात/, /किसी इंसान/, /व्यक्ति से बात/,
+  /माणसाशी बोल/, /माणसाशी बात/, /माणसाला/, /manasashi bol/, /manasa shi bol/, /माणूस द्या/, /व्यक्तीशी बोल/,
+  /talk to (a |an |some )?(real )?(person|human|someone|agent|recruiter|manager)/, /speak (to|with) (a |an )?(real )?(person|human|someone|agent)/,
+  /real person/, /human please/, /connect me to (a |an )?(person|human|agent)/,
+];
+export function wantsHuman(text) {
+  const norm = normalize(text);
+  return HUMAN_PATTERNS.some((re) => re.test(norm));
+}
+
+const REPEAT_WORDS = [
+  'repeat', 'again', 'sorry', 'what', 'pardon', 'phir se', 'fir se', 'dobara', 'dubara', 'kya bola', 'samajh nahi', 'samjha nahi',
+  'फिर से', 'दोबारा', 'क्या बोला', 'समझ नहीं', 'समझा नहीं', 'पुन्हा', 'परत सांगा', 'परत बोला', 'समजलं नाही', 'समजले नाही', 'काय म्हणालात', 'kay mhanalat', 'punha', 'parat sanga',
+];
+export function wantsRepeat(text) {
+  const norm = normalize(text);
+  if (!norm) return false;
+  const short = norm.split(' ').length <= 5;
+  return short && !!hasPhrase(norm, REPEAT_WORDS);
+}
+
+// Topics a candidate may ask about at the end of the call.
+const TOPICS = [
+  { key: 'pf', words: ['pf', 'provident', 'पीएफ', 'पी एफ', 'esi', 'esic', 'ईएसआई', 'insurance', 'बीमा', 'विमा'] },
+  { key: 'pay', words: ['salary', 'pay', 'paisa', 'paise', 'pagar', 'pagaar', 'tankha', 'tankhwah', 'वेतन', 'सैलरी', 'तनख्वाह', 'पगार', 'पैसे', 'पैसा', 'पेमेंट', 'payment'] },
+  { key: 'weekly_off', words: ['off', 'chhutti', 'chutti', 'holiday', 'leave', 'weekly', 'week off', 'सुट्टी', 'छुट्टी', 'रजा', 'सुटी', 'ऑफ', 'sutti'] },
+  { key: 'timing', words: ['timing', 'time', 'hours', 'shift', 'samay', 'वेळ', 'समय', 'टाइमिंग', 'शिफ्ट', 'ghante', 'घंटे', 'तास'] },
+  { key: 'transport', words: ['transport', 'bus', 'cab', 'pickup', 'drop', 'travel', 'gaadi', 'गाडी', 'गाड़ी', 'कैब', 'ट्रान्सपोर्ट', 'ट्रांसपोर्ट'] },
+  { key: 'food', words: ['food', 'canteen', 'khana', 'jevan', 'खाना', 'जेवण', 'कैंटीन', 'कॅन्टीन', 'meal', 'nashta', 'नाश्ता'] },
+  { key: 'uniform', words: ['uniform', 'dress', 'वर्दी', 'यूनिफॉर्म', 'युनिफॉर्म', 'ड्रेस', 'shoes', 'जूते'] },
+  { key: 'overtime', words: ['overtime', 'ot', 'ओवरटाइम', 'ओव्हरटाइम', 'extra'] },
+];
+export function extractTopics(text) {
+  const norm = normalize(text);
+  return TOPICS.filter((t) => hasPhrase(norm, t.words)).map((t) => t.key);
+}
+
+// Which must-have the candidate wants to correct after the read-back.
+const CORRECTION_TARGETS = [
+  { key: 'area', words: ['area', 'address', 'jagah', 'jagha', 'rehta', 'rehte', 'ghar', 'location', 'जगह', 'पता', 'घर', 'एरिया', 'ठिकाण', 'पत्ता', 'राहतो', 'राहते', 'रहता', 'रहते', 'दूर', 'distance', 'km'] },
+  { key: 'shift', words: ['shift', 'night', 'raat', 'ratri', 'din', 'day', 'शिफ्ट', 'रात', 'रात्री', 'रात्र', 'नाइट', 'दिन', 'दिवस'] },
+  { key: 'aadhaar', words: ['aadhaar', 'aadhar', 'adhar', 'आधार', 'card', 'कार्ड'] },
+  { key: 'age', words: ['age', 'umar', 'umr', 'saal', 'vay', 'old', 'उम्र', 'उमर', 'साल', 'वय', 'वर्ष'] },
+];
+export function extractCorrectionTarget(text) {
+  const norm = normalize(text);
+  const hit = CORRECTION_TARGETS.find((t) => hasPhrase(norm, t.words));
+  return hit ? hit.key : null;
+}
+
+/** "the second one", "doosra", "Wednesday wala": index of a choice among 2 options, or null. */
+export function extractChoice(text, optionWords = [[], []]) {
+  const norm = normalize(text);
+  const second = ['second', 'doosra', 'dusra', 'doosri', 'dusri', 'दूसरा', 'दूसरी', 'दुसरा', 'दुसरी', 'dusre', 'other', 'another', 'next', 'baad wala', 'बाद वाला', 'नंतरचा'];
+  const first = ['first', 'pehla', 'pahla', 'pehli', 'pahili', 'पहला', 'पहली', 'पहिला', 'पहिली'];
+  if (hasPhrase(norm, optionWords[1] || []) && !hasPhrase(norm, optionWords[0] || [])) return 1;
+  if (hasPhrase(norm, optionWords[0] || []) && !hasPhrase(norm, optionWords[1] || [])) return 0;
+  if (hasPhrase(norm, second)) return 1;
+  if (hasPhrase(norm, first)) return 0;
+  return null;
+}
+
+export const DAY_WORDS = Object.fromEntries(DAYS.map((d) => [d.key, d.words]));

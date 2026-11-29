@@ -1,0 +1,247 @@
+// Kaamyab server: JSON API + the built React app, on one port (3000).
+// Starts with no .env and no keys ("Demo mode"); seeds demo data on first start.
+//
+// Two logins:
+//  - /api/admin/*  recruiter (admin) only: dashboard, jobs, posting jobs, scorecards.
+//  - /api/w/*      workers (end users): browse jobs in their language, opt in, see their applications.
+//  - /api/sessions/:id/*  the screening call itself: its worker (or the admin) only.
+
+import express from 'express';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Optional local .env (never required). Docker passes env vars directly.
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+if (existsSync(join(root, '.env'))) {
+  for (const line of readFileSync(join(root, '.env'), 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+}
+
+const { seedIfEmpty } = await import('./seed.js');
+const svc = await import('./service.js');
+const auth = await import('./auth.js');
+const providers = await import('./providers/index.js');
+const { AREAS, areaName } = await import('./engine/areas.js');
+const { PERKS, ROLES, t, roleName, LANGS } = await import('./engine/i18n.js');
+const store = await import('./db.js');
+const { AGENCY } = await import('./seed-data.js');
+
+await seedIfEmpty();
+store.purgeExpiredSessions();
+
+const app = express();
+app.disable('x-powered-by');
+app.use(express.json({ limit: '100kb' }));
+app.use(auth.loadAuth);
+
+const wrap = (fn) => (req, res) => {
+  Promise.resolve(fn(req, res)).catch((e) => {
+    const status = e.status || 500;
+    if (status >= 500) console.error(e.message);
+    res.status(status).json({ error: status >= 500 && !e.status ? 'Something went wrong' : e.message });
+  });
+};
+const langOf = (req) => (LANGS.includes(req.query.lang) ? req.query.lang : req.user?.lang || 'hi');
+
+// ------------------------------------------------------------------ public
+
+app.get('/api/status', (req, res) => res.json(providers.status()));
+app.get('/api/agency', (req, res) => res.json(AGENCY));
+app.get('/api/areas', (req, res) => res.json(AREAS.map((a) => ({ key: a.key, en: a.en, hi: a.hi, mr: a.mr })).sort((a, b) => a.en.localeCompare(b.en))));
+app.get('/api/perks', (req, res) => res.json(Object.entries(PERKS).map(([key, label]) => ({ key, ...label }))));
+app.get('/api/roles',(req, res) => res.json(Object.entries(ROLES).map(([key, r]) => ({ key, name: r.name, description: r.description, defaults: r.defaults, questions: r.questions }))));
+
+// ------------------------------------------------------------------ admin login
+
+app.get('/api/auth/admin/me', (req, res) => {
+  const acct = auth.adminAccount();
+  res.json({ admin: req.admin, demoHint: acct.usingDefaults ? { email: acct.email, password: acct.password } : null });
+});
+app.post('/api/auth/admin/login', (req, res) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const locked = auth.adminLockMinutes(ip);
+  if (locked) return res.status(429).json({ error: `Too many wrong attempts. Try again in ${locked} min.` });
+  const ok = auth.checkAdmin(req.body?.email, req.body?.password);
+  const left = auth.recordAdminAttempt(ip, ok);
+  if (!ok) {
+    const msg = left > 0 ? `Wrong email or password. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Too many wrong attempts. Try again in 10 min.';
+    return res.status(left > 0 ? 401 : 429).json({ error: msg });
+  }
+  auth.startSession(res, 'admin', 'admin');
+  res.json({ admin: { email: auth.adminAccount().email } });
+});
+app.post('/api/auth/admin/logout', (req, res) => {
+  auth.endSession(req, res, 'admin');
+  res.json({ ok: true });
+});
+
+// ------------------------------------------------------------------ worker login (mobile number + one-time code)
+
+app.get('/api/auth/user/me', (req, res) => res.json({ user: auth.publicUser(req.user) }));
+app.post('/api/auth/user/start', (req, res) => {
+  const phone = auth.normalizePhone(req.body?.phone);
+  if (!phone) return res.status(400).json({ error: 'bad_phone' });
+  try {
+    // No SMS provider in the prototype: the code is shown on screen as a demo code.
+    res.json({ phone, ...auth.startOtp(phone) });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message, retryIn: e.retryIn });
+  }
+});
+app.get('/api/me', auth.requireUser, (req, res) => {
+  res.json({ user: auth.publicUser(req.user), since: req.user.created_at, jobsPicked: store.listCandidatesForUser(req.user.id).length });
+});
+app.post('/api/auth/user/verify', wrap((req, res) => {
+  const phone = auth.normalizePhone(req.body?.phone);
+  if (!phone) return res.status(400).json({ error: 'bad_phone' });
+  auth.verifyOtp(phone, req.body?.code);
+  const user = auth.loginWorker({ phone, name: req.body?.name, lang: req.body?.lang });
+  auth.startSession(res, 'user', user.id);
+  res.json({ user: auth.publicUser(user) });
+}));
+app.post('/api/auth/user/logout', (req, res) => {
+  auth.endSession(req, res, 'user');
+  res.json({ ok: true });
+});
+app.post('/api/me/lang', auth.requireUser, (req, res) => {
+  if (!LANGS.includes(req.body?.lang)) return res.status(400).json({ error: 'bad_lang' });
+  store.updateUser(req.user.id, { lang: req.body.lang });
+  res.json({ user: auth.publicUser(store.getUser(req.user.id)) });
+});
+
+// ------------------------------------------------------------------ worker app
+
+app.get('/api/w/jobs', auth.requireUser, wrap((req, res) => res.json(svc.workerJobs(req.user, langOf(req)))));
+app.get('/api/w/jobs/:id', auth.requireUser, wrap((req, res) => res.json(svc.workerJob(req.params.id, req.user, langOf(req)))));
+app.post('/api/w/jobs/:id/apply', auth.requireUser, wrap((req, res) => {
+  const id = svc.applyToJob({ jobId: req.params.id, user: req.user, lang: LANGS.includes(req.body?.lang) ? req.body.lang : req.user.lang });
+  res.status(201).json({ sessionId: id });
+}));
+app.get('/api/w/applications', auth.requireUser, wrap((req, res) => res.json(svc.userApplications(req.user, langOf(req)))));
+
+// ------------------------------------------------------------------ the screening call (its worker or the admin)
+
+const callAccess = (req, res, next) => {
+  if (!req.user && !req.admin) return res.status(401).json({ error: 'Please log in' });
+  if (!svc.canAccessCall(req.params.id, req)) return res.status(404).json({ error: 'Call not found' });
+  next();
+};
+app.get('/api/sessions/:id', callAccess, wrap((req, res) => res.json(svc.sessionView(req.params.id))));
+app.post('/api/sessions/:id/answer', callAccess, wrap((req, res) => res.json(svc.answerCall(req.params.id))));
+app.post('/api/sessions/:id/decline', callAccess, wrap((req, res) => res.json(svc.declineCall(req.params.id))));
+app.post('/api/sessions/:id/slot', callAccess, wrap((req, res) => res.json(svc.chooseSlot(req.params.id, Number(req.body?.index)))));
+app.post('/api/sessions/:id/accept', callAccess, wrap((req, res) => res.json(svc.acceptOffer(req.params.id, String(req.body?.jobId || '')))));
+app.post('/api/sessions/:id/turn', callAccess, wrap(async (req, res) => {
+  const b = req.body || {};
+  const input = {
+    text: typeof b.text === 'string' ? b.text.slice(0, 500) : '',
+    text_en: typeof b.text_en === 'string' ? b.text_en.slice(0, 500) : undefined,
+    confidence: typeof b.confidence === 'number' ? b.confidence : undefined,
+    silence: !!b.silence,
+    action: ['yes', 'no', 'human'].includes(b.action) ? b.action : undefined,
+  };
+  const translate = providers.sarvamConfigured() ? providers.translateToEnglish : null;
+  const view = await svc.submitTurn(req.params.id, input, { translate });
+  res.json(view);
+  if (view.done && providers.llmConfigured()) improveSummary(req.params.id);
+}));
+
+/** Optional: let the LLM rewrite the one-line summary after the call. Rules stay as the fallback. */
+async function improveSummary(id) {
+  const c = store.getCandidate(id);
+  if (!c?.scorecard) return;
+  const detail = svc.candidateDetail(id);
+  const text = await providers.writeSummary(c.scorecard, detail.job);
+  if (text) store.updateCandidate(id, { summary: text });
+}
+
+// Voice (Live mode only), for logged-in callers.
+const anyLogin = (req, res, next) => (req.user || req.admin ? next() : res.status(401).json({ error: 'Please log in' }));
+app.post('/api/stt', anyLogin, express.raw({ type: () => true, limit: '8mb' }), wrap(async (req, res) => {
+  if (!providers.sarvamConfigured()) return res.status(503).json({ error: 'Sarvam key not set' });
+  const lang = LANGS.includes(req.query.lang) ? req.query.lang : 'hi';
+  if (!req.body?.length) return res.json({ text: '', text_en: null, confidence: 0 });
+  res.json(await providers.speechToText(req.body, req.headers['content-type'] || 'audio/webm', lang));
+}));
+app.post('/api/tts', anyLogin, wrap(async (req, res) => {
+  if (!providers.sarvamConfigured()) return res.status(503).json({ error: 'Sarvam key not set' });
+  const lang = LANGS.includes(req.body?.lang) ? req.body.lang : 'hi';
+  const audio = await providers.textToSpeech(String(req.body?.text || '').slice(0, 2400), lang);
+  res.set('Content-Type', 'audio/wav').set('Cache-Control', 'no-store').send(audio);
+}));
+
+// ------------------------------------------------------------------ admin (recruiter)
+
+const admin = express.Router();
+admin.use(auth.requireAdmin);
+admin.get('/jobs', wrap((req, res) => res.json(svc.jobsOverview())));
+admin.get('/jobs/:id/dashboard', wrap((req, res) => res.json(svc.jobDashboard(req.params.id))));
+// CSV of every candidate for one job (optionally one status). Opens in Excel with Hindi/Marathi intact.
+admin.get('/jobs/:id/candidates.csv', wrap((req, res) => {
+  const status = ['fit', 'review', 'rematched', 'callback', 'not_fit'].includes(req.query.status) ? req.query.status : null;
+  const csv = svc.jobCandidatesCsv(req.params.id, status);
+  const day = new Date().toISOString().slice(0, 10);
+  res.set('Content-Type', 'text/csv; charset=utf-8')
+    .set('Content-Disposition', `attachment; filename="kaamyab-${req.params.id}${status ? `-${status}` : ''}-candidates-${day}.csv"`)
+    .set('Cache-Control', 'no-store')
+    .send(csv);
+}));
+admin.post('/jobs', wrap(async (req, res) => {
+  const body = req.body || {};
+  // With a Sarvam key, fill in any missing Hindi / Marathi version of the recruiter's note.
+  if (providers.sarvamConfigured() && body.notes && typeof body.notes === 'object' && body.notes.en?.trim()) {
+    for (const l of ['hi', 'mr']) {
+      if (!body.notes[l]?.trim()) body.notes[l] = await providers.translateText(body.notes.en, 'en', l).catch(() => '');
+    }
+  }
+  const job = svc.createJob(body);
+  res.status(201).json({ id: job.id, workerPath: `/jobs/${job.id}` });
+}));
+// "Auto-translate" on the New job screen: English note -> Hindi and Marathi.
+admin.post('/translate', wrap(async (req, res) => {
+  if (!providers.sarvamConfigured()) return res.status(503).json({ error: 'Sarvam key not set' });
+  const text = String(req.body?.text || '').trim().slice(0, 300);
+  if (!text) return res.status(400).json({ error: 'Nothing to translate' });
+  const [hi, mr] = await Promise.all([providers.translateText(text, 'en', 'hi'), providers.translateText(text, 'en', 'mr')]);
+  res.json({ hi, mr });
+}));
+admin.post('/jobs/:id/status', wrap((req, res) => res.json(svc.setJobOpen(req.params.id, !!req.body?.open))));
+admin.get('/candidates/:id', wrap((req, res) => res.json(svc.candidateDetail(req.params.id))));
+admin.post('/candidates/:id/decision', wrap((req, res) => res.json(svc.recruiterDecision(req.params.id, req.body || {}))));
+admin.get('/workers/count', (req, res) => res.json({ count: store.userCount() }));
+// "What candidates hear" preview on the New job screen.
+admin.get('/preview', (req, res) => {
+  const role = ROLES[req.query.role] ? req.query.role : 'picker';
+  const area = AREAS.some((a) => a.key === req.query.area) ? req.query.area : 'hadapsar';
+  const lang = LANGS.includes(req.query.lang) ? req.query.lang : 'hi';
+  const sampleName = { hi: 'रवि', mr: 'रवी', en: 'Ravi' };
+  const vars = (l) => ({ name: sampleName[l], company: AGENCY.name, role: roleName(role, l), area: areaName(area, l) });
+  res.json({ text: t('greet', lang, vars(lang)), text_en: t('greet', 'en', vars('en')), lang });
+});
+app.use('/api/admin', admin);
+
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+
+// ------------------------------------------------------------------ frontend
+
+const dist = join(root, 'web', 'dist');
+if (existsSync(dist)) {
+  app.use(express.static(dist, { index: false, maxAge: '1h' }));
+  app.get('*', (req, res) => res.sendFile(join(dist, 'index.html')));
+} else {
+  app.get('*', (req, res) => res.status(200).type('html').send(
+    '<!doctype html><meta charset="utf-8"><title>Kaamyab</title><body style="font-family:sans-serif;padding:40px">' +
+    '<h1>Kaamyab API is running</h1><p>The web app is not built yet. Run <code>npm run build</code>, or use <code>npm run dev:web</code> for development.</p></body>',
+  ));
+}
+
+const port = Number(process.env.PORT) || 3000;
+app.listen(port, () => {
+  const s = providers.status();
+  const acct = auth.adminAccount();
+  console.log(`Kaamyab running on http://localhost:${port}  (${s.mode === 'live' ? 'Live voice' : 'Demo mode'})`);
+  console.log(`  Workers: http://localhost:${port}/   Admin: http://localhost:${port}/admin${acct.usingDefaults ? `  (demo login ${acct.email} / ${acct.password})` : ''}`);
+});
