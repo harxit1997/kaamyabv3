@@ -221,6 +221,7 @@
   },
   "not_understood": { "hi": "माफ़ कीजिए, समझ नहीं आया।", "mr": "माफ करा, समजलं नाही.", "en": "Sorry, I didn't catch that." },
   "move_on": { "hi": "कोई बात नहीं, आगे बढ़ते हैं।", "mr": "काही हरकत नाही, पुढे जाऊया.", "en": "No problem, let's move on." },
+  "back_on_track": { "hi": "जी, समझ गई। चलिए, इंटरव्यू पूरा कर लेते हैं।", "mr": "बरं, समजलं. चला, मुलाखत पूर्ण करूया.", "en": "I understand. Let's finish the interview first." },
 
   "shift_name_night": { "hi": "नाइट शिफ्ट", "mr": "नाईट शिफ्ट", "en": "night shift" },
   "shift_name_day": { "hi": "डे शिफ्ट", "mr": "डे शिफ्ट", "en": "day shift" },

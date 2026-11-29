@@ -158,7 +158,8 @@ app.post('/api/sessions/:id/turn', callAccess, wrap(async (req, res) => {
     action: ['yes', 'no', 'human'].includes(b.action) ? b.action : undefined,
   };
   const translate = providers.sarvamConfigured() ? providers.translateToEnglish : null;
-  const view = await svc.submitTurn(req.params.id, input, { translate, agent: providers.callAgent() });
+  const interpret = providers.chatConfigured() ? providers.interpret : null;
+  const view = await svc.submitTurn(req.params.id, input, { translate, agent: providers.callAgent(), interpret });
   res.json(view);
   if (view.done && providers.llmConfigured()) improveSummary(req.params.id);
 }));

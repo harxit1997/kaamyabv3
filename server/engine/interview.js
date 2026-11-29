@@ -13,8 +13,13 @@
 //  - Only must-haves can make someone "not fit". Unclear role answers go to a person ("review").
 //  - "Talk to a person" works at any moment. Silence twice ends the call as "call back".
 //  - Accent, grammar and fluency are never scored.
+//
+// Optional conversational assist (input.ai, see assist.js): a chat model's reading of the answer.
+// It is used only where the rules could not tell, it never overrides a "no" the rules heard, and
+// a worker's question in the middle of a step gets the same pre-written answers as at the end.
 
 import { AREA_BY_KEY, areaName, distanceKm } from './areas.js';
+import { JOIN_KEYS } from './assist.js';
 import {
   extractAge, extractArea, extractChoice, extractCorrectionTarget, extractJoinDate, extractPay,
   extractTopics, extractYesNo, wantsHuman, wantsRepeat, normalize, DAY_WORDS,
@@ -27,6 +32,10 @@ const MUST_FOR_STEP = { area: 'distance', shift: 'shift', aadhaar: 'aadhaar', ag
 
 const MAX_KM = 10;
 const LOW_CONFIDENCE = 0.55;
+const AI_CONFIDENCE = 0.7; // a model's reading counts as "fairly sure", never as certain
+const MAX_ASIDES = 3; // worker questions / off-topic turns answered mid-step, per call
+const ASIDE_STEPS = new Set(['area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'pay', 'join', 'offer', 'slot']);
+const SCRIPTED_TOPICS = new Set(['pay', 'timing', 'weekly_off', 'pf']); // topics prompts.json answers from the job
 
 // Progress bar on the call screen has 9 segments.
 const PROGRESS = { consent: 0, area: 1, shift: 2, aadhaar: 3, age: 4, readback: 5, correct: 5, q1: 6, q2: 6, pay: 7, join: 7, questions: 8, offer: 8, slot: 8, end: 9 };
@@ -303,6 +312,53 @@ export function computeOutcome(state) {
   return 'fit';
 }
 
+/** Pre-written answers to the worker's questions (pay, timing, weekly off, PF; the rest are noted). */
+function topicReply(s, ctx, topics) {
+  const job = currentJob(s, ctx);
+  const keys = [];
+  for (const topic of topics) {
+    if (topic !== 'other' && !s.answers.topics.includes(topic)) s.answers.topics.push(topic);
+    const allWeek = workDaysOf(job).length >= 7;
+    const key = topic === 'pf' ? (job.pf ? 'topic_pf_yes' : 'topic_pf_no')
+      : topic === 'weekly_off' ? (allWeek ? 'topic_weekly_off_none' : 'topic_weekly_off')
+        : ['pay', 'timing'].includes(topic) ? `topic_${topic}` : 'topic_other';
+    if (!keys.includes(key)) keys.push(key);
+  }
+  const v = { ...vars(s, ctx, s.lang), __en: vars(s, ctx, 'en') };
+  let msg = bot(s, keys[0] || 'topic_other', v);
+  for (const k of keys.slice(1)) msg = combine(msg, bot(s, k, v));
+  return msg;
+}
+
+/** Re-checks the model's reading (defence in depth: the server already sanitised it). */
+function cleanAi(ai) {
+  if (!ai || typeof ai !== 'object') return null;
+  return {
+    intent: ai.intent || 'unclear',
+    yes_no: ai.yes_no === 'yes' || ai.yes_no === 'no' ? ai.yes_no : 'unclear',
+    area: AREA_BY_KEY[ai.area] ? ai.area : null,
+    number: Number.isInteger(ai.number) ? ai.number : null,
+    join: JOIN_KEYS.includes(ai.join) ? ai.join : null,
+    topics: Array.isArray(ai.topics) ? ai.topics.filter((t) => typeof t === 'string') : [],
+  };
+}
+
+/** Did the rules already find something usable for this step? (Then the answer is not an aside.) */
+function rulesHeardAnswer(s, text, lang) {
+  const yn = extractYesNo(text);
+  const ynHit = yn.value !== null || yn.confidence > 0;
+  if (s.mode === 'yesno') return ynHit;
+  switch (s.step) {
+    case 'area': return !!extractArea(text).value;
+    case 'age': return !!extractAge(text, lang).value;
+    case 'pay': return !!extractPay(text, lang).value;
+    case 'join': return !!extractJoinDate(text).value;
+    case 'slot': return ynHit || extractChoice(text, [[], []]) !== null || !!extractJoinDate(text).value;
+    case 'q1': case 'q2': return false; // free answers: only the model can tell an answer from a question
+    default: return ynHit;
+  }
+}
+
 /** English gloss for a candidate answer when no translation service is available. */
 function gloss(step, extracted, text, lang) {
   if (lang === 'en') return text;
@@ -352,9 +408,11 @@ export function respond(state, input, ctx) {
   s.silences = 0;
 
   const candidate = { speaker: 'candidate', step: s.step, text: text || '(button) talk to a person', text_en: input.text_en ?? null, confidence: +sttConf.toFixed(2) };
+  // The model's reading applies to spoken or typed words only, never to button presses.
+  const ai = text && !input.action ? cleanAi(input.ai) : null;
 
   // ---- talk to a person, any time
-  if (input.action === 'human' || wantsHuman(text)) {
+  if (input.action === 'human' || wantsHuman(text) || ai?.intent === 'human') {
     if (input.action === 'human' && !text) { candidate.text = lang === 'hi' ? 'इंसान से बात' : lang === 'mr' ? 'माणसाशी बोलायचं' : 'Talk to a person'; }
     candidate.text_en = candidate.text_en || 'I want to talk to a person.';
     s.human = true;
@@ -365,14 +423,50 @@ export function respond(state, input, ctx) {
   }
 
   // ---- "repeat that, please"
-  if (wantsRepeat(text) && !(s.step === 'questions' && extractTopics(text).length)) {
+  const aiRepeat = ai?.intent === 'repeat' && !rulesHeardAnswer(s, text, lang);
+  if ((wantsRepeat(text) || aiRepeat) && !(s.step === 'questions' && extractTopics(text).length)) {
     candidate.text_en = candidate.text_en || 'Could you repeat that?';
     if (s.mode === 'ask') s.mode = 'simpler';
     messages.push(promptFor(s, ctx));
     return { state: s, candidate, messages, done: false };
   }
 
+  // ---- the worker asked about the job (or drifted off topic) instead of answering:
+  // answer from the pre-written lines, then ask the same question again. Not counted as a miss.
+  // Questions without a pre-written answer (food, transport...) go to the AI agent instead when it
+  // is available: it answers from the job's facts after the rules mark this turn as missed.
+  const scripted = ai?.topics.filter((tp) => SCRIPTED_TOPICS.has(tp)) || [];
+  const asideOk = ai?.intent === 'offtopic' || (ai?.intent === 'question' && (scripted.length || !input.agentAvailable));
+  if (ai && asideOk && ASIDE_STEPS.has(s.step)
+    && (s.asides || 0) < MAX_ASIDES && !rulesHeardAnswer(s, text, lang)) {
+    s.asides = (s.asides || 0) + 1;
+    let reply;
+    if (ai.intent === 'question') {
+      const topics = ai.topics.filter((tp) => tp !== 'other');
+      if (!topics.length) s.answers.otherQuestions.push(text);
+      reply = topicReply(s, ctx, topics.length ? topics : ['other']);
+      candidate.text_en = candidate.text_en || 'Asked a question about the job.';
+    } else {
+      reply = bot(s, 'back_on_track', {});
+    }
+    messages.push(combine(reply, promptFor(s, ctx)));
+    for (const m of messages) m.progress = PROGRESS[s.step];
+    return { state: s, candidate, messages, done: false };
+  }
+
   const conf = (x) => x.confidence * (0.6 + 0.4 * sttConf);
+  // Rule-based extractors first; the model's reading only fills a gap the rules left.
+  const yesNo = () => {
+    const r = extractYesNo(text);
+    // Any yes/no word the rules heard (including a "yes... no" mix) decides. A "no" stays a "no".
+    if (r.value !== null || r.confidence > 0 || !ai || ai.yes_no === 'unclear') return r;
+    return { value: ai.yes_no === 'yes', confidence: AI_CONFIDENCE, via: 'ai' };
+  };
+  const fromAi = (r, value) => (r.value && conf(r) >= LOW_CONFIDENCE) || value === null ? r : { value, confidence: AI_CONFIDENCE, via: 'ai' };
+  const areaOf = () => fromAi(extractArea(text), ai?.area ?? null);
+  const ageOf = () => fromAi(extractAge(text, lang), ai?.number >= 14 && ai?.number <= 80 ? ai.number : null);
+  const payOf = () => fromAi(extractPay(text, lang), ai?.number >= 1000 && ai?.number <= 200000 ? ai.number : null);
+  const joinOf = () => fromAi(extractJoinDate(text), ai?.join ?? null);
   const job = currentJob(s, ctx);
   let missed = false; // true when the rules could not understand this answer (the AI agent may help)
   const retryOr = (fallback, giveUp) => {
@@ -389,7 +483,7 @@ export function respond(state, input, ctx) {
 
   switch (s.step) {
     case 'consent': {
-      extracted = extractYesNo(text);
+      extracted = yesNo();
       if (extracted.value === true && conf(extracted) >= LOW_CONFIDENCE) {
         goTo(s, firstMustStep(job));
       } else if (extracted.value === false && conf(extracted) >= LOW_CONFIDENCE) {
@@ -404,14 +498,14 @@ export function respond(state, input, ctx) {
 
     case 'area': {
       if (s.mode === 'yesno') {
-        extracted = extractYesNo(text);
+        extracted = yesNo();
         if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
           s.answers.area = { key: null, near: extracted.value, text };
           nextAfterMust(s, ctx);
           break;
         }
       } else {
-        extracted = extractArea(text);
+        extracted = areaOf();
         if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
           s.answers.area = { key: extracted.value, near: null, text, km: distanceKm(AREA_BY_KEY[extracted.value], AREA_BY_KEY[job.area_key]) };
           nextAfterMust(s, ctx);
@@ -428,7 +522,7 @@ export function respond(state, input, ctx) {
 
     case 'shift':
     case 'aadhaar': {
-      extracted = extractYesNo(text);
+      extracted = yesNo();
       const field = s.step === 'shift' ? 'ok' : 'has';
       if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
         s.answers[s.step] = { [field]: extracted.value, text };
@@ -445,14 +539,14 @@ export function respond(state, input, ctx) {
 
     case 'age': {
       if (s.mode === 'yesno') {
-        extracted = extractYesNo(text);
+        extracted = yesNo();
         if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
           s.answers.age = { value: null, adult: extracted.value, text };
           nextAfterMust(s, ctx);
           break;
         }
       } else {
-        extracted = extractAge(text, lang);
+        extracted = ageOf();
         if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
           s.answers.age = { value: extracted.value, adult: extracted.value >= 18, text };
           nextAfterMust(s, ctx);
@@ -468,7 +562,7 @@ export function respond(state, input, ctx) {
     }
 
     case 'readback': {
-      extracted = extractYesNo(text);
+      extracted = yesNo();
       if (extracted.value === true && conf(extracted) >= LOW_CONFIDENCE) {
         s.answers.readbackConfirmed = true;
         const { failed } = evaluateMustHaves(s, job);
@@ -561,7 +655,7 @@ export function respond(state, input, ctx) {
     }
 
     case 'pay': {
-      extracted = extractPay(text, lang);
+      extracted = payOf();
       if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
         s.answers.pay = { value: extracted.value, text };
         goTo(s, 'join');
@@ -577,7 +671,7 @@ export function respond(state, input, ctx) {
 
     case 'join': {
       if (s.mode === 'yesno') {
-        extracted = extractYesNo(text);
+        extracted = yesNo();
         if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
           s.answers.join = { key: extracted.value ? 'thisweek' : 'notthisweek', text };
           extracted = { value: s.answers.join.key, confidence: extracted.confidence };
@@ -585,7 +679,7 @@ export function respond(state, input, ctx) {
           break;
         }
       } else {
-        extracted = extractJoinDate(text);
+        extracted = joinOf();
         if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
           s.answers.join = { key: extracted.value, text };
           goTo(s, 'questions');
@@ -600,29 +694,21 @@ export function respond(state, input, ctx) {
     }
 
     case 'questions': {
-      const topics = extractTopics(text);
-      const yn = extractYesNo(text);
+      let topics = extractTopics(text);
+      if (!topics.length && ai?.intent === 'question') topics = ai.topics.filter((tp) => tp !== 'other');
+      const yn = yesNo();
       const words = normalize(text).split(' ').filter(Boolean).length;
+      // "That's all I wanted to ask": the model says it is not a question.
+      const aiNoQuestions = ai && ai.intent === 'answer' && !extractTopics(text).length;
       if (topics.length) {
-        const replies = [];
-        for (const topic of topics) {
-          if (!s.answers.topics.includes(topic)) s.answers.topics.push(topic);
-          const allWeek = workDaysOf(job).length >= 7;
-          const key = topic === 'pf' ? (job.pf ? 'topic_pf_yes' : 'topic_pf_no')
-            : topic === 'weekly_off' ? (allWeek ? 'topic_weekly_off_none' : 'topic_weekly_off')
-              : ['pay', 'timing'].includes(topic) ? `topic_${topic}` : 'topic_other';
-          if (!replies.includes(key)) replies.push(key);
-        }
         s.questionRounds += 1;
-        const v = { ...vars(s, ctx, lang), __en: vars(s, ctx, 'en') };
-        let msg = bot(s, replies[0], v);
-        for (const k of replies.slice(1)) msg = combine(msg, bot(s, k, v));
+        const msg = topicReply(s, ctx, topics);
         if (s.questionRounds < 2) {
           messages.push(combine(msg, promptFor(s, ctx)));
           break;
         }
         messages.push(msg);
-      } else if (yn.value === false || (yn.value === true && words <= 2) || words === 0) {
+      } else if (yn.value === false || (yn.value === true && words <= 2) || words === 0 || aiNoQuestions) {
         // "No questions" (or a bare "ok"): move to the outcome.
       } else {
         s.answers.otherQuestions.push(text);
@@ -648,7 +734,7 @@ export function respond(state, input, ctx) {
     }
 
     case 'offer': {
-      extracted = extractYesNo(text);
+      extracted = yesNo();
       if (extracted.value === true && conf(extracted) >= LOW_CONFIDENCE) {
         const altId = s.offers[s.offerIdx];
         const accepted = offerMessage(s, ctx, 'offer_accepted');
@@ -687,7 +773,7 @@ export function respond(state, input, ctx) {
       const dayHits = dayWords.map((words, i) => (words.some((w) => ` ${norm} `.includes(` ${w} `)) ? i : -1)).filter((i) => i >= 0);
       const byDay = dayHits.length === 1 ? dayHits[0] : null;
       const byOrder = extractChoice(text, [[], []]); // "first" / "second"
-      extracted = extractYesNo(text);
+      extracted = yesNo();
       let picked = null;
       if (byDay !== null) picked = byDay;
       else if (byOrder !== null && byOrder < slots.length) picked = byOrder;

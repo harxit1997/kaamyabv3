@@ -24,7 +24,8 @@ sees a scorecard. Hackathon prototype (Scaler × Wispr Flow, Build for Bharat).
 - `server/seed-data.js` holds scripted candidates that `seed.js` plays through the real engine. If you change prompts or extraction, delete `data/` and check the seeded outcomes (9 fit, 2 rematched, 2 review, 2 callback, 1 not fit).
 - `web/src/voice.js` is the Demo (Web Speech) and record-mode (MediaRecorder + `/api/stt`, `/api/tts`) voice layer.
 - `web/src/realtime.js` + `server/realtime.js` are the Sarvam realtime agent: mic PCM over WS `/api/sessions/:id/live` to Saaras realtime STT, Bulbul via `/api/tts/stream`, barge-in. Same interface as `createVoice`.
-- `server/providers/sarvam-agent.js` (sarvam-105b-conversations via the `sarvamai` SDK) runs only when the engine sets `missed`; its canonical answer is replayed through `respond()`. The agent never decides outcomes.
+- `server/providers/sarvam-agent.js` (sarvam-105b-conversations via the `sarvamai` SDK) runs only when the engine sets `missed`; its canonical answer is replayed through `respond()`. The agent never decides outcomes, and its "yes" is dropped when the rules heard a no-word.
+- `server/engine/assist.js` (pure) + `server/providers/sarvamChat.js` (network) are the optional conversational assist (`SARVAM_CHAT=on`). It reads every answer *before* the agent: the model only fills gaps the rules left (`input.ai` in `respond`) and adds a checked acknowledgement; it must never override a rule-heard "no" or decide an outcome. Guardrail tests: `server/tests/assist.test.js`.
 - `server/phone.js` + `providers/sarvam-phone.js`: Sarvam Voice Agents outbound calls; the webhook's variables are replayed through the engine. Off unless all `SARVAM_VA_*` + `PUBLIC_URL` are set. See `docs/sarvam-voice-agent.md`.
 - `web/src/i18n.js` holds the candidate UI strings. Recruiter screens are English.
 

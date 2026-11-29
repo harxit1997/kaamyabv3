@@ -7,6 +7,9 @@
 //  - Streaming TTS:  wss /text-to-speech/ws (bulbul, MP3 chunks as they are generated)
 // The language is fixed per call (hi-IN / mr-IN / en-IN); we never ask the model to guess it.
 
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import WebSocket from 'ws';
 
 const BASE = 'https://api.sarvam.ai';
@@ -64,6 +67,32 @@ export async function speechToText(audio, mimeType, lang) {
   };
 }
 
+// Spoken lines are cached on disk (DATA_DIR/tts-cache), so a line that was already spoken once
+// (greetings, questions, job read-outs) costs no credit the next time. Delete the folder to clear it.
+const CACHE_DIR = join(resolve(process.env.DATA_DIR || './data'), 'tts-cache');
+const CACHE_MAX_FILES = 2000;
+
+function cachePath(body) {
+  const id = createHash('sha256').update(JSON.stringify([body.model, body.speaker, body.language_code, body.pace, body.text])).digest('hex').slice(0, 32);
+  return join(CACHE_DIR, `${id}.wav`);
+}
+
+async function readCache(file) {
+  try {
+    return await readFile(file);
+  } catch {
+    return null;
+  }
+}
+
+async function writeCache(file, buf) {
+  try {
+    await mkdir(CACHE_DIR, { recursive: true });
+    if ((await readdir(CACHE_DIR)).length >= CACHE_MAX_FILES) return;
+    await writeFile(file, buf);
+  } catch { /* a cache miss next time is fine */ }
+}
+
 /** Speaks a prompt. Returns a WAV buffer. */
 export async function textToSpeech(text, lang) {
   const body = {
@@ -73,10 +102,15 @@ export async function textToSpeech(text, lang) {
     speaker: process.env.SARVAM_TTS_SPEAKER || 'priya',
     pace: 0.95,
   };
+  const file = cachePath(body);
+  const cached = await readCache(file);
+  if (cached?.length) return cached;
   const json = await call('/text-to-speech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const b64 = (json.audios || []).join('');
   if (!b64) throw err('Sarvam returned no audio');
-  return Buffer.from(b64, 'base64');
+  const buf = Buffer.from(b64, 'base64');
+  await writeCache(file, buf);
+  return buf;
 }
 
 /** Translates text between hi / mr / en (mayura:v1). */
@@ -98,6 +132,30 @@ export function translateToEnglish(text, lang) {
 // ------------------------------------------------------------------ streaming (WebSocket) APIs
 
 const WS_BASE = 'wss://api.sarvam.ai';
+
+/**
+ * streamSpeech with the same disk cache as textToSpeech: a line already spoken once is sent from
+ * data/tts-cache straight away (no credit, no wait). Only complete clips are saved; a clip cut short
+ * by an interruption is not.
+ */
+export async function streamSpeechCached(text, lang, onChunk, signal) {
+  const body = {
+    text: String(text).slice(0, 2400),
+    language_code: LANG_CODE[lang] || 'hi-IN',
+    model: process.env.SARVAM_TTS_MODEL || 'bulbul:v3',
+    speaker: process.env.SARVAM_TTS_SPEAKER || 'priya',
+    pace: 0.95,
+  };
+  const file = cachePath(body).replace(/\.wav$/, '.mp3');
+  const cached = await readCache(file);
+  if (cached?.length) {
+    onChunk(cached);
+    return;
+  }
+  const parts = [];
+  await streamSpeech(text, lang, (chunk) => { parts.push(chunk); onChunk(chunk); }, signal);
+  if (!signal?.aborted && parts.length) await writeCache(file, Buffer.concat(parts));
+}
 
 /**
  * Streams speech for one prompt (Bulbul over WebSocket). Calls onChunk(Buffer) with MP3 audio as it

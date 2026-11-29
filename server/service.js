@@ -8,6 +8,8 @@ import { AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
 import { DAY_KEYS, PERKS, ROLES, roleName, shiftText, slotText, slotShort, LANGS, offDaysText, workDaysOf } from './engine/i18n.js';
 import { createState, findOffers, PROGRESS_STEPS, progressOf, promptFor, respond, start } from './engine/interview.js';
 import { buildScorecard, summarize } from './engine/scorecard.js';
+import { withAcknowledgement } from './engine/assist.js';
+import { extractYesNo } from './engine/extract.js';
 
 // ------------------------------------------------------------------ jobs
 
@@ -263,7 +265,7 @@ async function respondWithAgent(c, input, ctx, agent) {
     if (state.step === 'questions') {
       const reply = await agent.answerQuestion({ lang: state.lang, question: input.text, job });
       if (!reply) return first;
-      const r = respond(state, { ...input, agentReply: reply }, ctx);
+      const r = respond(state, { ...input, ai: undefined, agentReply: reply }, ctx);
       if (r.candidate) r.candidate.agent = { type: 'asked' };
       if (r.messages[0]) r.messages[0].agent = { type: 'answer' };
       return r;
@@ -271,7 +273,14 @@ async function respondWithAgent(c, input, ctx, agent) {
     const lastBot = [...store.listTurns(c.id)].reverse().find((t) => t.speaker === 'bot');
     const a = await agent.interpret({ step: state.step, mode: state.mode, lang: state.lang, question: lastBot?.text || '', reply: input.text, job });
     if (a?.type === 'answer') {
-      const r = respond(state, { ...input, text: a.value, confidence: Math.min(input.confidence ?? 1, 0.9) }, ctx);
+      // Safety rule: a "no" never becomes a "yes". If the rules heard any no-word (a "haan... nahi"
+      // mix is why they missed), the agent's "yes" is not used.
+      if (a.value === 'yes') {
+        const heard = extractYesNo(input.text);
+        if (heard.value === false || (heard.value === null && heard.confidence > 0)) return first;
+      }
+      // The replay uses the agent's clean answer; the conversational-assist reading is not reused.
+      const r = respond(state, { ...input, ai: undefined, text: a.value, confidence: Math.min(input.confidence ?? 1, 0.9) }, ctx);
       if (r.missed) return first;
       // Keep what the candidate actually said; remember what the agent understood.
       if (r.candidate) {
@@ -296,13 +305,24 @@ async function respondWithAgent(c, input, ctx, agent) {
 
 /**
  * One candidate turn. `translate` (optional) fills the English gloss of free answers when a
- * translation service is configured; `agent` (optional) is the Sarvam AI agent.
+ * translation service is configured; `agent` (optional) is the Sarvam AI agent, which runs only
+ * when the rules could not understand the answer. `interpret` (optional conversational assist,
+ * SARVAM_CHAT=on) reads every answer first: the engine uses that reading only where its rules
+ * could not tell, and a short checked acknowledgement is added before the next question when both
+ * agree. If the answer is still not understood after that, the agent gets its turn as usual.
  */
-export async function submitTurn(id, input, { now = Date.now(), translate = null, agent = null } = {}) {
+export async function submitTurn(id, input, { now = Date.now(), translate = null, agent = null, interpret = null } = {}) {
   const c = requireCandidate(id);
   if (c.status !== 'on_call') throw httpError(409, 'This call is not active');
   const ctx = ctxFor(c.job_id);
-  const result = await respondWithAgent(c, input, ctx, agent);
+  let assist = null;
+  if (interpret && input.text?.trim() && !input.action && !input.silence) {
+    const lastBot = [...store.listTurns(id)].reverse().find((t) => t.speaker === 'bot');
+    assist = await interpret({ lang: c.lang, step: c.state.step, botLine: lastBot?.text || '', answer: input.text }).catch(() => null);
+  }
+  const turnInput = assist ? { ...input, ai: assist.ai, agentAvailable: !!agent } : input;
+  const result = await respondWithAgent(c, turnInput, ctx, agent);
+  if (assist) result.messages = withAcknowledgement(c.state, result, assist);
   if (result.candidate) {
     if (!result.candidate.text_en && translate && c.lang !== 'en') {
       result.candidate.text_en = await translate(result.candidate.text, c.lang).catch(() => null);
