@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import WebSocket from 'ws';
+import { markCreditsExhausted } from '../limits.js';
 
 const BASE = 'https://api.sarvam.ai';
 const LANG_CODE = { hi: 'hi-IN', mr: 'mr-IN', en: 'en-IN' };
@@ -30,6 +31,7 @@ async function call(path, init) {
     signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) {
+    if (res.status === 402) markCreditsExhausted();
     let detail = '';
     try {
       const body = await res.json();
@@ -189,7 +191,10 @@ export function streamSpeech(text, lang, onChunk, signal) {
       else if (m.type === 'event' && m.data?.event_type === 'final') done();
       else if (m.type === 'error') done(err(`Sarvam TTS stream: ${m.data?.message || 'error'}`));
     });
-    ws.on('unexpected-response', (_req, res) => done(err(`Sarvam TTS stream refused (${res.statusCode})`)));
+    ws.on('unexpected-response', (_req, res) => {
+      if (res.statusCode === 402) markCreditsExhausted();
+      done(err(`Sarvam TTS stream refused (${res.statusCode})`));
+    });
     ws.on('error', (e) => done(err(`Sarvam TTS stream: ${e.message}`)));
     ws.on('close', () => done());
   });
@@ -233,7 +238,10 @@ export function openRealtimeStt(lang, onEvent) {
       default: break;
     }
   });
-  ws.on('unexpected-response', (_req, res) => onEvent({ type: 'error', message: `Sarvam STT stream refused (${res.statusCode})`, fatal: true }));
+  ws.on('unexpected-response', (_req, res) => {
+    if (res.statusCode === 402) markCreditsExhausted();
+    onEvent({ type: 'error', message: `Sarvam STT stream refused (${res.statusCode})`, fatal: true });
+  });
   ws.on('error', (e) => onEvent({ type: 'error', message: e.message, fatal: true }));
   ws.on('close', () => onEvent({ type: 'closed' }));
   return {

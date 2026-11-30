@@ -223,11 +223,12 @@ function requireCandidate(id) {
 }
 
 /** The candidate picked up: save the greeting. */
-export function answerCall(id, now = Date.now()) {
+export function answerCall(id, now = Date.now(), { demo = null } = {}) {
   const c = requireCandidate(id);
   if (c.status !== 'calling') return sessionView(id);
   const ctx = ctxFor(c.job_id);
-  const { state, messages } = start(c.state, ctx);
+  // demo: why this call runs in Demo mode ('ip_limit', 'daily_limit', 'credit_used_up'), or null.
+  const { state, messages } = start(demo ? { ...c.state, demo } : c.state, ctx);
   for (const m of messages) store.insertTurn(id, m, now);
   store.updateCandidate(id, { status: 'on_call', called_at: now, state, note: `Called ${Math.max(1, Math.round((now - c.applied_at) / 60000))} min after applying` });
   return sessionView(id);
@@ -468,6 +469,7 @@ export function sessionView(id) {
     lastBot: lastBot ? { text: lastBot.text, text_en: lastBot.text_en, kind: lastBot.kind, step: lastBot.step } : null,
     turns: turns.map((t) => ({ id: t.id, speaker: t.speaker, text: t.text, text_en: t.text_en, kind: t.kind, step: t.step, confidence: t.confidence, agent: t.agent || null })),
     startedAt: c.called_at,
+    demo: state.demo || null, // this call runs in Demo mode (browser speech, rules)
   };
 }
 

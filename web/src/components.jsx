@@ -14,11 +14,12 @@ export function Logo({ to = '/' }) {
   );
 }
 
-export function ModeBadge() {
+/** "Live voice" or "Demo mode". `demo` forces Demo mode (a call over the usage limits). */
+export function ModeBadge({ demo = false }) {
   const s = useStatus();
-  const live = s.mode === 'live';
+  const live = s.mode === 'live' && !demo;
   return (
-    <span className={`mode-badge ${live ? 'live' : ''}`} title={live ? 'Sarvam speech is configured' : 'No keys set: browser speech is used'}>
+    <span className={`mode-badge ${live ? 'live' : ''}`} title={live ? 'Sarvam speech is configured' : demo ? 'Usage limit reached: this call uses browser speech' : 'No keys set: browser speech is used'}>
       <span className="dot" aria-hidden="true" />
       {live ? 'Live voice' : 'Demo mode'}
     </span>

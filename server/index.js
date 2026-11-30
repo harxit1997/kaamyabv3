@@ -36,6 +36,12 @@ store.purgeExpiredSessions();
 
 const app = express();
 app.disable('x-powered-by');
+// Behind Render's proxy the worker's real IP is in X-Forwarded-For: trust exactly one proxy hop
+// there (or when TRUST_PROXY=1). Locally it stays off, so nobody can fake an IP to dodge the limits.
+const trustHops = Number.parseInt(process.env.TRUST_PROXY ?? (process.env.RENDER ? '1' : '0'), 10);
+if (trustHops > 0) app.set('trust proxy', trustHops);
+const { createLimiter } = await import('./limits.js');
+const callLimiter = createLimiter();
 app.use(express.json({ limit: '1mb' })); // webhook transcripts can be long
 app.use(auth.loadAuth);
 
@@ -132,7 +138,16 @@ const callAccess = (req, res, next) => {
   next();
 };
 app.get('/api/sessions/:id', callAccess, wrap((req, res) => res.json(svc.sessionView(req.params.id))));
-app.post('/api/sessions/:id/answer', callAccess, wrap((req, res) => res.json(svc.answerCall(req.params.id))));
+// Answering the call decides once whether it is a live (Sarvam) call or a Demo-mode call: over the
+// per-IP or daily limit, or with the Sarvam credit used up, it runs in Demo mode instead of failing.
+app.post('/api/sessions/:id/answer', callAccess, wrap((req, res) => {
+  const c = store.getCandidate(req.params.id);
+  let demo = null;
+  if (c?.status === 'calling' && providers.sarvamConfigured()) {
+    demo = providers.liveAvailable() ? callLimiter.take(req.ip || req.socket.remoteAddress || 'unknown') : 'credit_used_up';
+  }
+  res.json(svc.answerCall(req.params.id, Date.now(), { demo }));
+}));
 app.post('/api/sessions/:id/decline', callAccess, wrap((req, res) => res.json(svc.declineCall(req.params.id))));
 app.post('/api/sessions/:id/slot', callAccess, wrap((req, res) => res.json(svc.chooseSlot(req.params.id, Number(req.body?.index)))));
 app.post('/api/sessions/:id/accept', callAccess, wrap((req, res) => res.json(svc.acceptOffer(req.params.id, String(req.body?.jobId || '')))));
@@ -157,10 +172,13 @@ app.post('/api/sessions/:id/turn', callAccess, wrap(async (req, res) => {
     silence: !!b.silence,
     action: ['yes', 'no', 'human'].includes(b.action) ? b.action : undefined,
   };
-  const translate = providers.sarvamConfigured() ? providers.translateToEnglish : null;
+  // A Demo-mode call (over a limit, or the credit ran out) uses the rules and templates only: no Sarvam calls.
+  const live = providers.liveAvailable() && !store.getCandidate(req.params.id)?.state?.demo;
+  const translate = live ? providers.translateToEnglish : null;
   // LLM mode: one Sarvam chat call per turn, the engine decides. Rules mode: rules + the AI agent on a miss.
-  const llm = providers.conversationMode() === 'llm';
-  const view = await svc.submitTurn(req.params.id, input, llm ? { translate, converse: providers.converseTurn } : { translate, agent: providers.callAgent() });
+  const llm = live && providers.conversationMode() === 'llm';
+  const opts = !live ? {} : llm ? { translate, converse: providers.converseTurn } : { translate, agent: providers.callAgent() };
+  const view = await svc.submitTurn(req.params.id, input, opts);
   res.json(view);
   if (view.done && providers.llmConfigured()) improveSummary(req.params.id);
 }));
@@ -177,14 +195,14 @@ async function improveSummary(id) {
 // Voice (Live mode only), for logged-in callers.
 const anyLogin = (req, res, next) => (req.user || req.admin ? next() : res.status(401).json({ error: 'Please log in' }));
 app.post('/api/stt', anyLogin, express.raw({ type: () => true, limit: '8mb' }), wrap(async (req, res) => {
-  if (!providers.sarvamConfigured()) return res.status(503).json({ error: 'Sarvam key not set' });
+  if (!providers.liveAvailable()) return res.status(503).json({ error: 'Sarvam voice not available' });
   const lang = LANGS.includes(req.query.lang) ? req.query.lang : 'hi';
   if (!req.body?.length) return res.json({ text: '', text_en: null, confidence: 0 });
   res.json(await providers.speechToText(req.body, req.headers['content-type'] || 'audio/webm', lang));
 }));
 // Streaming voice: MP3 starts playing while Bulbul is still generating (an <audio> element plays it progressively).
 app.get('/api/tts/stream', anyLogin, async (req, res) => {
-  if (!providers.sarvamConfigured()) return res.status(503).json({ error: 'Sarvam key not set' });
+  if (!providers.liveAvailable()) return res.status(503).json({ error: 'Sarvam voice not available' });
   const lang = LANGS.includes(req.query.lang) ? req.query.lang : 'hi';
   const text = String(req.query.text || '').slice(0, 2400).trim();
   if (!text) return res.status(400).json({ error: 'Nothing to say' });
@@ -200,7 +218,7 @@ app.get('/api/tts/stream', anyLogin, async (req, res) => {
   }
 });
 app.post('/api/tts', anyLogin, wrap(async (req, res) => {
-  if (!providers.sarvamConfigured()) return res.status(503).json({ error: 'Sarvam key not set' });
+  if (!providers.liveAvailable()) return res.status(503).json({ error: 'Sarvam voice not available' });
   const lang = LANGS.includes(req.body?.lang) ? req.body.lang : 'hi';
   const audio = await providers.textToSpeech(String(req.body?.text || '').slice(0, 2400), lang);
   res.set('Content-Type', 'audio/wav').set('Cache-Control', 'no-store').send(audio);
@@ -225,7 +243,7 @@ admin.get('/jobs/:id/candidates.csv', wrap((req, res) => {
 admin.post('/jobs', wrap(async (req, res) => {
   const body = req.body || {};
   // With a Sarvam key, fill in any missing Hindi / Marathi version of the recruiter's note.
-  if (providers.sarvamConfigured() && body.notes && typeof body.notes === 'object' && body.notes.en?.trim()) {
+  if (providers.liveAvailable() && body.notes && typeof body.notes === 'object' && body.notes.en?.trim()) {
     for (const l of ['hi', 'mr']) {
       if (!body.notes[l]?.trim()) body.notes[l] = await providers.translateText(body.notes.en, 'en', l).catch(() => '');
     }
@@ -235,7 +253,7 @@ admin.post('/jobs', wrap(async (req, res) => {
 }));
 // "Auto-translate" on the New job screen: English note -> Hindi and Marathi.
 admin.post('/translate', wrap(async (req, res) => {
-  if (!providers.sarvamConfigured()) return res.status(503).json({ error: 'Sarvam key not set' });
+  if (!providers.liveAvailable()) return res.status(503).json({ error: 'Sarvam voice not available' });
   const text = String(req.body?.text || '').trim().slice(0, 300);
   if (!text) return res.status(400).json({ error: 'Nothing to translate' });
   const [hi, mr] = await Promise.all([providers.translateText(text, 'en', 'hi'), providers.translateText(text, 'en', 'mr')]);

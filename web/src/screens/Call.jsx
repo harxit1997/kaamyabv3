@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Keyboard, Mic, SendHorizontal, Sparkles } from 'lucide-react';
 import { api } from '../api.js';
-import { Waveform } from '../components.jsx';
+import { ModeBadge, Waveform } from '../components.jsx';
 import { createVoice } from '../voice.js';
 import { createRealtimeVoice } from '../realtime.js';
 import { useStatus } from '../status.jsx';
@@ -121,7 +121,7 @@ export default function Call() {
         if (v.done) return goDone();
         langRef.current = v.lang;
         setView(v);
-        if (status.realtime) {
+        if (status.realtime && !v.demo) {
           // Sarvam realtime agent: streaming ears and voice, and the worker can interrupt.
           const rt = createRealtimeVoice({ sessionId: id, lang: v.lang });
           voiceRef.current = rt;
@@ -130,7 +130,8 @@ export default function Call() {
           if (!aliveRef.current) return;
           setRealtime(ok);
         } else {
-          voiceRef.current = createVoice({ lang: v.lang, live: status.mode === 'live' });
+          // A Demo-mode call (usage limit reached, or no Sarvam) uses the browser's own speech.
+          voiceRef.current = createVoice({ lang: v.lang, live: status.mode === 'live' && !v.demo });
         }
         if (v.lastBot) await speakThenListen(v.lastBot.text, false);
       } catch (e) {
@@ -191,6 +192,7 @@ export default function Call() {
               <h1 lang="en">{view ? `${view.job.roleEn} interview` : 'Interview'}</h1>
               <p>{view ? `${view.agency} · ${LANG_LABEL[L]}` : ''}</p>
             </div>
+            {view?.demo && <ModeBadge demo />}
             <span className="timer" aria-label="Call time">{mm}:{ss}</span>
           </div>
           <div className="progress" style={{ gridTemplateColumns: `repeat(${view?.progressSteps || 9}, 1fr)` }} role="progressbar" aria-valuemin={0} aria-valuemax={view?.progressSteps || 9} aria-valuenow={view?.progress || 0}>

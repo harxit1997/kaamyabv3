@@ -9,13 +9,18 @@ import * as llm from './llm.js';
 import * as agent from './sarvam-agent.js';
 import * as phone from './sarvam-phone.js';
 import * as converse from './sarvam-converse.js';
+import { creditsAvailable, limitsConfig } from '../limits.js';
+
+/** Sarvam can be used right now: a key is set and the credit is not used up. */
+export const liveAvailable = () => sarvam.configured() && creditsAvailable();
 
 export function status() {
-  const sarvamOn = sarvam.configured();
+  const sarvamOn = liveAvailable();
   const convMode = converse.mode();
   const llmProvider = llm.provider();
   return {
     mode: sarvamOn ? 'live' : 'demo',
+    limits: { ...limitsConfig(), creditPaused: sarvam.configured() && !creditsAvailable() },
     conversation: convMode,
     realtime: sarvamOn && process.env.SARVAM_REALTIME !== 'off',
     phone: phone.configured(),

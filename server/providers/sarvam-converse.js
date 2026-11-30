@@ -6,6 +6,7 @@
 
 import { configured as sarvamConfigured } from './sarvam.js';
 import { TURN_SCHEMA, systemPrompt, userMessage } from '../engine/conversation.js';
+import { creditsAvailable, markCreditsExhausted } from '../limits.js';
 
 const URL = 'https://api.sarvam.ai/v1/chat/completions';
 export const MODEL = 'sarvam-105b-conversations';
@@ -15,7 +16,7 @@ const TIMEOUT_MS = 5000;
 export function mode() {
   const m = (process.env.CONVERSATION_MODE || '').trim().toLowerCase();
   if (m === 'rules') return 'rules';
-  return sarvamConfigured() ? 'llm' : 'rules';
+  return sarvamConfigured() && creditsAvailable() ? 'llm' : 'rules';
 }
 
 let lastWarn = 0;
@@ -57,7 +58,10 @@ export async function converse(context, transcript) {
   } catch (e) {
     return fail(e?.name === 'TimeoutError' ? 'timeout' : 'network error');
   }
-  if (res.status === 402) return fail('credits used up (402)');
+  if (res.status === 402) {
+    markCreditsExhausted();
+    return fail('credits used up (402)');
+  }
   if (!res.ok) return fail(`HTTP ${res.status}`);
   let content;
   try {

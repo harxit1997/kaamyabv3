@@ -29,8 +29,10 @@ export function attachRealtime(server, { auth, svc, store, providers }) {
     }
     auth.loadAuth(req, null, () => {});
     if (!svc.canAccessCall(m[1], req)) return refuse(401, 'Unauthorized');
-    if (!providers.sarvamConfigured()) return refuse(503, 'Service Unavailable');
+    if (!providers.liveAvailable()) return refuse(503, 'Service Unavailable');
     const cand = store.getCandidate(m[1]);
+    // A Demo-mode call (over a limit, or the credit ran out) uses browser speech, not Sarvam.
+    if (cand?.state?.demo) return refuse(503, 'Service Unavailable');
     wss.handleUpgrade(req, socket, head, (ws) => bridge(ws, cand.lang, providers));
   });
 }
