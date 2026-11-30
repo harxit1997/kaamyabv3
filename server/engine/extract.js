@@ -69,6 +69,14 @@ const SOFT_YES = new Set([
   'चालेल', 'बरोबर', 'जमेल', 'नक्की', 'आहे', 'आहेत', 'ठीकाय', 'ओके', 'ओके।', 'येस', 'शुअर',
 ]);
 const HONORIFIC = new Set(['ji', 'jee', 'जी', 'sir', 'madam', 'saheb', 'साहेब', 'भाऊ', 'bhau']);
+const AMBIGUOUS_YES = new Set(['ho', 'हो']);
+const QUESTION_WORDS = new Set([
+  'kya', 'kyaa', 'kitna', 'kitni', 'kitne', 'kab', 'kahan', 'kahaan', 'kaun', 'kaise', 'kaisa', 'kyon', 'kyun',
+  'kay', 'kaay', 'kiti', 'kadhi', 'kuthe', 'kon', 'kasa', 'kashi',
+  'what', 'how', 'when', 'where', 'which', 'who', 'why',
+  'क्या', 'कितना', 'कितनी', 'कितने', 'कब', 'कहाँ', 'कहां', 'कौन', 'कैसे', 'कैसा', 'क्यों',
+  'काय', 'किती', 'कधी', 'कुठे', 'कोण', 'कसा', 'कशी',
+]);
 
 /**
  * Yes / no detection.
@@ -98,6 +106,12 @@ export function extractYesNo(text) {
     if (strong || yesPhrase) return { value: null, confidence: 0.3 }; // "haan... nahi" -> ask again
     return { value: false, confidence: soft ? 0.8 : 0.92 };
   }
+  // "काम क्या है?" (what is the work?) and "aap robot ho kya?" are questions, not a "yes": a soft
+  // word like "है", or "ho" (yes in Marathi, but "are" in Hindi), inside a question does not count.
+  // A clear "haan" / "होय" still does.
+  const question = toks.some((t) => QUESTION_WORDS.has(t));
+  const onlyAmbiguous = strong && toks.filter((t) => STRONG_YES.has(t)).every((t) => AMBIGUOUS_YES.has(t));
+  if (question && (onlyAmbiguous || (!strong && !yesPhrase && soft))) return { value: null, confidence: 0 };
   if (strong) return { value: true, confidence: 0.92 };
   if (yesPhrase) return { value: true, confidence: 0.88 };
   if (soft) return { value: true, confidence: 0.75 };
@@ -355,6 +369,9 @@ const TOPICS = [
   { key: 'food', words: ['food', 'canteen', 'khana', 'jevan', 'खाना', 'जेवण', 'कैंटीन', 'कॅन्टीन', 'meal', 'nashta', 'नाश्ता'] },
   { key: 'uniform', words: ['uniform', 'dress', 'वर्दी', 'यूनिफॉर्म', 'युनिफॉर्म', 'ड्रेस', 'shoes', 'जूते'] },
   { key: 'overtime', words: ['overtime', 'ot', 'ओवरटाइम', 'ओव्हरटाइम', 'extra'] },
+  { key: 'work', words: ['kaam kya', 'kya kaam', 'kaam kaisa', 'काम क्या', 'क्या काम', 'काम कैसा', 'काम काय', 'काय काम', 'what work', 'what is the work', 'what job', 'which work', 'duty kya', 'ड्यूटी क्या'] },
+  { key: 'location', words: ['kahan hai', 'kahaan hai', 'कहाँ है', 'कहां है', 'कुठे आहे', 'address', 'पता क्या', 'पत्ता', 'location', 'where is'] },
+  { key: 'documents', words: ['document', 'documents', 'कागज़', 'कागज', 'कागदपत्र', 'डॉक्यूमेंट', 'डॉक्युमेंट', 'kya lana', 'क्या लाना', 'काय आणायचं'] },
 ];
 export function extractTopics(text) {
   const norm = normalize(text);

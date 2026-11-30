@@ -145,6 +145,10 @@
   "topic_weekly_off": { "hi": "हफ्ते में {workCount} दिन काम है, छुट्टी {offDays} को।", "mr": "आठवड्यात {workCount} दिवस काम, सुट्टी {offDays}ला.", "en": "It is {workCount} working days a week, with {offDays} off." },
   "topic_weekly_off_none": { "hi": "यह हफ्ते के सातों दिन का काम है।", "mr": "हे आठवड्याचे सातही दिवस काम आहे.", "en": "This job is all 7 days of the week." },
   "topic_timing": { "hi": "टाइमिंग है: {shift}।", "mr": "वेळ आहे: {shift}.", "en": "The timing is {shift}." },
+  "topic_work": { "hi": "काम यह है: {duties}", "mr": "काम असं आहे: {duties}", "en": "The work is: {duties}" },
+  "topic_location": { "hi": "काम की जगह: {address}।", "mr": "कामाचं ठिकाण: {address}.", "en": "The workplace is {address}." },
+  "topic_documents": { "hi": "इंटरव्यू पर अपना आधार कार्ड साथ लाना है।", "mr": "मुलाखतीला तुमचं आधार कार्ड सोबत आणायचं आहे.", "en": "Please bring your Aadhaar card to the interview." },
+  "filler": { "hi": "जी, एक सेकंड।", "mr": "हो, एक सेकंद.", "en": "One second, please." },
   "topic_other": {
     "hi": "यह सवाल मैंने नोट कर लिया है, इंटरव्यू में {company} की टीम बताएगी।",
     "mr": "हा प्रश्न मी नोंदवला आहे, मुलाखतीत {company}ची टीम सांगेल.",

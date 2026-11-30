@@ -14,17 +14,20 @@
 //  - "Talk to a person" works at any moment. Silence twice ends the call as "call back".
 //  - Accent, grammar and fluency are never scored.
 //
-// Optional conversational assist (input.ai, see assist.js): a chat model's reading of the answer.
-// It is used only where the rules could not tell, it never overrides a "no" the rules heard, and
-// a worker's question in the middle of a step gets the same pre-written answers as at the end.
+// LLM conversation mode (input.turn, already validated by conversation.js): the model's reading of
+// the answer is used only where the rules could not tell and never overrides a "no" the rules
+// heard. Details given ahead of time ("Hadapsar, and night shift is fine") are kept in
+// state.pending and filled in when the interview reaches them; every must-have is still read back.
+// A worker's question in the middle of a step gets an answer, then the same question again.
 
 import { AREA_BY_KEY, areaName, distanceKm } from './areas.js';
-import { JOIN_KEYS } from './assist.js';
 import {
   extractAge, extractArea, extractChoice, extractCorrectionTarget, extractJoinDate, extractPay,
   extractTopics, extractYesNo, wantsHuman, wantsRepeat, normalize, DAY_WORDS,
 } from './extract.js';
-import { jobVars, joinText, roleName, shiftText, slotText, t, workDaysOf } from './i18n.js';
+import { ROLES, jobVars, joinText, roleName, shiftText, slotText, t, workDaysOf } from './i18n.js';
+
+const JOIN_KEYS = ['today', 'tomorrow', 'dayafter', 'immediately', 'nextweek', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
 export const MUST_HAVES = ['distance', 'shift', 'aadhaar', 'age'];
 const STEP_FOR_MUST = { distance: 'area', shift: 'shift', aadhaar: 'aadhaar', age: 'age' };
@@ -35,7 +38,13 @@ const LOW_CONFIDENCE = 0.55;
 const AI_CONFIDENCE = 0.7; // a model's reading counts as "fairly sure", never as certain
 const MAX_ASIDES = 3; // worker questions / off-topic turns answered mid-step, per call
 const ASIDE_STEPS = new Set(['area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'pay', 'join', 'offer', 'slot']);
-const SCRIPTED_TOPICS = new Set(['pay', 'timing', 'weekly_off', 'pf']); // topics prompts.json answers from the job
+const SCRIPTED_TOPICS = new Set(['pay', 'timing', 'weekly_off', 'pf', 'work', 'location', 'documents']); // answered from the job by prompts.json
+// LLM TurnResult names -> the engine's own names.
+const INTENT_OF = { ANSWER: 'answer', JOB_QUESTION: 'question', REPEAT_REQUEST: 'repeat', CLARIFICATION_NEEDED: 'unclear', HUMAN_REQUEST: 'human', OFF_TOPIC: 'offtopic', UNCLEAR: 'unclear' };
+const TOPIC_OF = { work: 'work', pay: 'pay', shift: 'timing', location: 'location', pf: 'pf', documents: 'documents', other: 'other' };
+const STEP_OF_SLOT = { area: 'area', shift_ok: 'shift', aadhaar: 'aadhaar', age: 'age', expected_pay: 'pay', joining_date: 'join', role_q1: 'q1', role_q2: 'q2' };
+const STEP_ORDER = ['consent', 'area', 'shift', 'aadhaar', 'age', 'readback', 'q1', 'q2', 'pay', 'join', 'questions', 'slot'];
+const COLLECT_STEPS = new Set(['consent', 'area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'pay', 'join']);
 
 // Progress bar on the call screen has 9 segments.
 const PROGRESS = { consent: 0, area: 1, shift: 2, aadhaar: 3, age: 4, readback: 5, correct: 5, q1: 6, q2: 6, pay: 7, join: 7, questions: 8, offer: 8, slot: 8, end: 9 };
@@ -321,10 +330,11 @@ function topicReply(s, ctx, topics) {
     const allWeek = workDaysOf(job).length >= 7;
     const key = topic === 'pf' ? (job.pf ? 'topic_pf_yes' : 'topic_pf_no')
       : topic === 'weekly_off' ? (allWeek ? 'topic_weekly_off_none' : 'topic_weekly_off')
-        : ['pay', 'timing'].includes(topic) ? `topic_${topic}` : 'topic_other';
+        : ['pay', 'timing', 'work', 'location', 'documents'].includes(topic) ? `topic_${topic}` : 'topic_other';
     if (!keys.includes(key)) keys.push(key);
   }
-  const v = { ...vars(s, ctx, s.lang), __en: vars(s, ctx, 'en') };
+  const duties = (l) => ROLES[job.role_key]?.description?.[l] || ROLES[job.role_key]?.description?.en || '';
+  const v = { ...vars(s, ctx, s.lang), duties: duties(s.lang), __en: { ...vars(s, ctx, 'en'), duties: duties('en') } };
   let msg = bot(s, keys[0] || 'topic_other', v);
   for (const k of keys.slice(1)) msg = combine(msg, bot(s, k, v));
   return msg;
@@ -341,6 +351,64 @@ function cleanAi(ai) {
     join: JOIN_KEYS.includes(ai.join) ? ai.join : null,
     topics: Array.isArray(ai.topics) ? ai.topics.filter((t) => typeof t === 'string') : [],
   };
+}
+
+/** The LLM TurnResult's reading of the *current* step, in the same shape as input.ai. */
+function aiFromTurn(turn, step) {
+  const sl = turn.slots || {};
+  const ai = {
+    intent: INTENT_OF[turn.intent] || 'unclear',
+    yes_no: 'unclear', area: null, number: null, join: null,
+    topics: turn.intent === 'JOB_QUESTION' ? [TOPIC_OF[turn.topic] || 'other'] : [],
+  };
+  if (step === 'shift' && sl.shift_ok) ai.yes_no = sl.shift_ok.ok ? 'yes' : 'no';
+  if (step === 'aadhaar' && sl.aadhaar) ai.yes_no = sl.aadhaar.has ? 'yes' : 'no';
+  if (step === 'area' && AREA_BY_KEY[sl.area?.key]) ai.area = sl.area.key;
+  if (step === 'age' && Number.isInteger(sl.age?.value)) ai.number = sl.age.value;
+  if (step === 'pay' && Number.isInteger(sl.expected_pay?.value)) ai.number = sl.expected_pay.value;
+  if (step === 'join' && JOIN_KEYS.includes(sl.joining_date?.key)) ai.join = sl.joining_date.key;
+  return ai;
+}
+
+/** Keeps details the worker gave ahead of time, for steps the interview has not reached yet. */
+function rememberAhead(s, turn, job) {
+  if (!COLLECT_STEPS.has(s.step)) return;
+  const here = STEP_ORDER.indexOf(s.step);
+  for (const [name, value] of Object.entries(turn.slots || {})) {
+    const step = STEP_OF_SLOT[name];
+    if (!step || STEP_ORDER.indexOf(step) <= here || s.answers[step]) continue;
+    if (MUST_FOR_STEP[step] && !enabledMust(job).includes(MUST_FOR_STEP[step])) continue;
+    s.pending = { ...(s.pending || {}), [step]: value };
+  }
+}
+
+/** Fills in steps the worker already answered ahead of time, without asking again. */
+function applyPending(s, ctx) {
+  const job = currentJob(s, ctx);
+  for (let guard = 0; guard < 8 && !s.done && s.mode === 'ask'; guard++) {
+    const p = s.pending?.[s.step];
+    if (!p) return;
+    delete s.pending[s.step];
+    switch (s.step) {
+      case 'area':
+        s.answers.area = { key: p.key, near: null, text: p.text, km: distanceKm(AREA_BY_KEY[p.key], AREA_BY_KEY[job.area_key]) };
+        nextAfterMust(s, ctx);
+        break;
+      case 'shift': s.answers.shift = { ok: p.ok, text: p.text }; nextAfterMust(s, ctx); break;
+      case 'aadhaar': s.answers.aadhaar = { has: p.has, text: p.text }; nextAfterMust(s, ctx); break;
+      case 'age': s.answers.age = { value: p.value, adult: p.value >= 18, text: p.text }; nextAfterMust(s, ctx); break;
+      case 'q1':
+      case 'q2': {
+        const q = job.questions[s.step === 'q1' ? 0 : 1];
+        s.answers[s.step] = { text: p.text, text_en: p.text_en, unclear: false, label: q.label };
+        goTo(s, s.step === 'q1' && job.questions.length > 1 ? 'q2' : 'pay');
+        break;
+      }
+      case 'pay': s.answers.pay = { value: p.value, text: p.text }; goTo(s, 'join'); break;
+      case 'join': s.answers.join = { key: p.key, text: p.text }; goTo(s, 'questions'); break;
+      default: return;
+    }
+  }
 }
 
 /** Did the rules already find something usable for this step? (Then the answer is not an aside.) */
@@ -409,10 +477,15 @@ export function respond(state, input, ctx) {
 
   const candidate = { speaker: 'candidate', step: s.step, text: text || '(button) talk to a person', text_en: input.text_en ?? null, confidence: +sttConf.toFixed(2) };
   // The model's reading applies to spoken or typed words only, never to button presses.
-  const ai = text && !input.action ? cleanAi(input.ai) : null;
+  const turn = text && !input.action && input.turn ? input.turn : null;
+  const ai = turn ? aiFromTurn(turn, s.step) : text && !input.action ? cleanAi(input.ai) : null;
+  if (turn) rememberAhead(s, turn, currentJob(s, ctx));
 
   // ---- talk to a person, any time
-  if (input.action === 'human' || wantsHuman(text) || ai?.intent === 'human') {
+  // The model's "wants a person" ends the call only if the words are about a person ("aap robot
+  // ho kya?" is a question about Kaamyab, not a request to hand over).
+  const personWords = /insaa?n|इंसान|इन्सान|aadmi|आदमी|vyakti|व्यक्ति|माणूस|manus|person|human|manager|मैनेजर|recruiter|रिक्रूटर|किसी से बात|kisi se baat|कोणाशी/i;
+  if (input.action === 'human' || wantsHuman(text) || (ai?.intent === 'human' && personWords.test(text))) {
     if (input.action === 'human' && !text) { candidate.text = lang === 'hi' ? 'इंसान से बात' : lang === 'mr' ? 'माणसाशी बोलायचं' : 'Talk to a person'; }
     candidate.text_en = candidate.text_en || 'I want to talk to a person.';
     s.human = true;
@@ -436,13 +509,18 @@ export function respond(state, input, ctx) {
   // Questions without a pre-written answer (food, transport...) go to the AI agent instead when it
   // is available: it answers from the job's facts after the rules mark this turn as missed.
   const scripted = ai?.topics.filter((tp) => SCRIPTED_TOPICS.has(tp)) || [];
-  const asideOk = ai?.intent === 'offtopic' || (ai?.intent === 'question' && (scripted.length || !input.agentAvailable));
+  // "kaam kya hai?" / "kahan hai?" / "kaunse documents?" are questions even if the model called
+  // the turn an answer (LLM mode only; these phrases are always questions).
+  const phraseQuestion = !!turn && extractTopics(text).some((tp) => ['work', 'location', 'documents'].includes(tp));
+  const asideOk = ai?.intent === 'offtopic' || phraseQuestion || (ai?.intent === 'question' && (scripted.length || !input.agentAvailable));
   if (ai && asideOk && ASIDE_STEPS.has(s.step)
     && (s.asides || 0) < MAX_ASIDES && !rulesHeardAnswer(s, text, lang)) {
     s.asides = (s.asides || 0) + 1;
     let reply;
-    if (ai.intent === 'question') {
-      const topics = ai.topics.filter((tp) => tp !== 'other');
+    if (ai.intent === 'question' || phraseQuestion) {
+      // The rules' reading of the topic wins over the model's ("kaam kya hai?" is about the work).
+      const ruleTopics = extractTopics(text);
+      const topics = (ruleTopics.length ? ruleTopics : ai.topics).filter((tp) => tp !== 'other');
       if (!topics.length) s.answers.otherQuestions.push(text);
       reply = topicReply(s, ctx, topics.length ? topics : ['other']);
       candidate.text_en = candidate.text_en || 'Asked a question about the job.';
@@ -458,6 +536,9 @@ export function respond(state, input, ctx) {
   // Rule-based extractors first; the model's reading only fills a gap the rules left.
   const yesNo = () => {
     const r = extractYesNo(text);
+    // The LLM says this turn was not an answer (a question, "repeat", off-topic, unclear): a weak
+    // rule "yes" (a soft word like "theek") is not taken as consent. A clear "haan" still is.
+    if (turn && r.value === true && r.confidence < 0.9 && turn.intent !== 'ANSWER') return { value: null, confidence: 0 };
     // Any yes/no word the rules heard (including a "yes... no" mix) decides. A "no" stays a "no".
     if (r.value !== null || r.confidence > 0 || !ai || ai.yes_no === 'unclear') return r;
     return { value: ai.yes_no === 'yes', confidence: AI_CONFIDENCE, via: 'ai' };
@@ -811,6 +892,9 @@ export function respond(state, input, ctx) {
       break;
   }
 
+  // Steps the worker already answered ahead of time are filled in now, unless this turn already
+  // asked the new step's question.
+  if (!s.done && !messages.some((m) => m.step === s.step && m.expect)) applyPending(s, ctx);
   if (!candidate.text_en) candidate.text_en = gloss(candidate.step, extracted, text, lang);
   candidate.extracted = extracted && extracted.value !== undefined ? { value: extracted.value, confidence: extracted.confidence ?? null } : null;
 

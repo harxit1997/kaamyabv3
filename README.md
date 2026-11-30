@@ -81,13 +81,13 @@ To reset the demo data, stop the app and delete the `data/` folder.
 |---|---|---|
 | Listening | Browser speech recognition in the call's language (`hi-IN`, `mr-IN`, `en-IN`). Use **Chrome**. | The mic streams continuously (16 kHz PCM over a WebSocket, relayed by the server) to Sarvam **Saaras v4 realtime STT**. Sarvam's voice activity detection ends each answer; partial transcripts show live |
 | Speaking | Browser speech synthesis. If there is no Marathi voice, Marathi is read with the Hindi voice (same script) | Sarvam **Bulbul** streaming TTS: audio starts in about 0.3 s. The worker can **interrupt**; Kaamyab stops and listens |
-| Understanding | Rule-based extraction | Rules first. When they can't parse a reply ("हडसन, गाडीतळ के पास", "पंद्रह सोलह हजार") **sarvam-105b-conversations** turns it into a clear answer, and the same rules decide. Questions from the worker ("PF मिलेगा?") get an answer from the job's facts, then the question is asked again |
+| Understanding | Rule-based extraction | **LLM conversation** (default): one **sarvam-105b-conversations** call per turn understands the answer in context, answers job questions and phrases the reply; the engine checks it and decides (see below). With `CONVERSATION_MODE=rules`: rules first, and the AI agent only when they can't parse a reply |
 | English gloss in transcript | For structured answers (area, age, pay, dates, yes/no); free answers stay in the original language | Sarvam translate for every answer |
 | Fallbacks | Yes/No buttons, "Talk to a person" button, and typing are always available | Same; if the realtime socket fails the call falls back to record-then-transcribe |
 
-The AI agent never decides fit or not fit. It only turns free speech into an answer the rules can read,
+The AI never decides fit or not fit. It only turns free speech into answers the rules can check,
 and every must-have is still read back for confirmation. The recruiter's transcript marks each turn
-the agent helped with ("AI understood: Hadapsar").
+the AI helped with ("AI understood: hadapsar", "AI answer from job facts").
 
 **Real phone calls (Sarvam Voice Agents).** When the `SARVAM_VA_*` settings are present, the ringing
 screen offers **Call my phone instead**. Sarvam rings the worker's number, and the end-of-call
@@ -96,23 +96,46 @@ webhook is replayed through the same engine. Setup, the agent prompt and the var
 
 The badge in the top-right corner shows which mode is active. `GET /api/status` reports which services are configured.
 
-Spoken lines (streamed and non-streamed) are cached in `data/tts-cache`, so a line Kaamyab has said once costs no Sarvam credit the next time.
+Spoken lines (streamed and non-streamed) are cached in `data/tts-cache`, so a line Kaamyab has said
+once costs no Sarvam credit the next time. The short "one second" filler is cached at start-up;
+`npm run tts:warm` caches every fixed template line in all three languages (about ₹10 of credit once).
 
-### Conversational assist (`SARVAM_CHAT=on`)
+### LLM conversation: "the LLM converses, the engine decides"
 
-The AI agent above only steps in after the rules miss an answer. With `SARVAM_CHAT=on`, every
-spoken or typed answer is also read *first* by Sarvam chat (`sarvam-105b-conversations`), which makes
-the call feel less like a form. If the answer is still not understood after the assist, the agent
-gets its turn exactly as before. The rules stay in charge:
+With a Sarvam key, `CONVERSATION_MODE` defaults to `llm`. Each candidate turn:
 
-- **Understanding messy answers.** "बस डिपो के पीछे, हडपसर की तरफ" or "रात की ड्यूटी कर लूंगा" are understood even when the keyword rules miss them, without a retry. The model's reading is used only when the rules found nothing, and it is checked: areas must be one of the 44 known keys, ages 14–80, pay ₹1,000–₹2,00,000.
-- **"No" stays "no".** If the rules hear any no-word (or a yes/no mix), the model's opinion is ignored, for the assist and for the agent. Buttons are never sent to the model.
-- **Questions mid-call.** "पगार कितना मिलेगा?" during the shift question gets the pre-written answer from the job's details (pay, timing, weekly off, PF), then the question is asked again, without counting as a missed answer (at most 3 per call). Other questions (food, transport...) go to the agent, which answers from the job's facts.
-- **Short acknowledgements.** "अच्छा, मुंढवा से हैं।" before the next scripted question, only when the engine understood the answer and agrees with the model about it. Acknowledgements are checked: right script, at most 12 words, no numbers, no questions, no praise, nothing that sounds like a hiring decision. Never after role answers (the recruiter judges those), and never on the read-back, the outcome or the slot booking.
-- **Off-topic talk** gets a polite "let's finish the interview first" and the same question again.
-- **Fallback.** Any error, a reply slower than `SARVAM_CHAT_TIMEOUT_MS`, or used-up credit: the turn runs on the rules alone, exactly as without the assist.
+1. Speech-to-text gives the transcript.
+2. The engine builds a turn context: language, current step, missing and filled slots, the job's
+   facts (role, duties, location, shift, pay, PF, documents, working days, perks), the last 8 turns
+   and the retry count. The system prompt is `server/prompts/interviewer_system.md`.
+3. One call to `POST https://api.sarvam.ai/v1/chat/completions` (`sarvam-105b-conversations`,
+   non-thinking, temperature 0.3, max 400 tokens, 5 s timeout, strict `json_schema`) returns a
+   TurnResult: intent, job question topic, slots with confidence and evidence, and the reply.
+4. The engine checks it (`server/engine/conversation.js`):
+   - A slot counts only if its type is valid (yes/no, age 14–80, pay ₹1,000–₹2,00,000, a known Pune
+     area via the fuzzy area table, a parseable date), its confidence is at least 0.75 and its
+     evidence really appears in the transcript. A "yes" is dropped if that part of the answer has a
+     no-word: "nahi" never becomes "yes". Details given ahead of time ("Hadapsar, and night shift is
+     fine") are kept and filled in when the interview reaches them.
+   - Must-haves, the read-back, the outcome (fit, not fit + rematch, needs review) and the slot
+     booking are decided only by the engine's existing rules.
+   - The reply must be at most 2 sentences with at most one question; any pay, hours, place, job or
+     PF fact must match the job; no promise of a job, no rejection wording, no questions about
+     religion, caste, family or marriage, no judging the answer. Otherwise the engine's template is
+     spoken. If the reply's question is not about the pending step, its statements are kept and the
+     engine's own question is asked. Role questions are always asked word for word.
+5. Text-to-speech speaks the result. While waiting, the screen shows "Thinking…"; after 1.5 s a short
+   cached filler ("जी, एक सेकंड।") plays.
 
-The model never sees phone numbers and never decides fit or not fit. Tests for these guardrails are in `server/tests/assist.test.js`.
+On an API error, a timeout, invalid JSON or HTTP 402 (credits used up) the turn runs on the
+rule-based classifier and templates, silently. (One narrow repair is tried first: about 1 turn in 10
+the model stops right after a complete value and pads with whitespace; closing the object is then
+enough, and the result still goes through every check.) `CONVERSATION_MODE=rules` keeps the earlier
+behaviour (rules, plus the AI agent when they miss). With no key the app is always in rules mode.
+
+Tests: `server/tests/conversation.test.js`. Live evaluation against the real model:
+`npm run eval:conversation` (needs `SARVAM_API_KEY` in `.env`; about ₹0.20 a run), and
+`npm run eval:conversation -- --sample` for a full Hindi sample interview.
 
 ## Environment variables
 
@@ -124,8 +147,7 @@ Copy `.env.example` to `.env` and fill in only what you have. Never commit `.env
 | `SARVAM_STT_MODEL`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER`, `SARVAM_AGENT_MODEL` | Optional overrides (defaults `saaras:v4`, `bulbul:v3`, `priya`, `sarvam-105b-conversations`) |
 | `SARVAM_VAD_SILENCE_MS` | Silence that ends an answer (default 700 ms) |
 | `SARVAM_REALTIME=off`, `SARVAM_AGENT=off` | Turn off the realtime socket (record-then-transcribe) or the AI agent (rules only) |
-| `SARVAM_CHAT` | `on` adds the conversational assist on top of the agent (needs `SARVAM_API_KEY`). Off by default |
-| `SARVAM_CHAT_MODEL`, `SARVAM_CHAT_TIMEOUT_MS` | Optional (defaults `sarvam-105b-conversations`, `4000`) |
+| `CONVERSATION_MODE` | `llm` (default with a key: one Sarvam chat call per turn, the engine decides) or `rules` |
 | `SARVAM_VA_*`, `PUBLIC_URL` | Real phone calls through Sarvam Voice Agents. See [docs/sarvam-voice-agent.md](docs/sarvam-voice-agent.md) |
 | `LLM_PROVIDER` | `anthropic` to let Claude write the one-line scorecard summary. Leave empty to use rules |
 | `ANTHROPIC_API_KEY` | Used when `LLM_PROVIDER=anthropic` |

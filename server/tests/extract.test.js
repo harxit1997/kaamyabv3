@@ -103,3 +103,14 @@ test('candidate question topics and read-back corrections', () => {
   assert.equal(extractCorrectionTarget('उम्र गलत है'), 'age');
   assert.equal(extractCorrectionTarget('शिफ्ट चुकीची आहे'), 'shift');
 });
+
+test('a question about the job is not a "yes" (soft words like "है" inside a question)', () => {
+  for (const q of ['काम क्या है?', 'kaam kya hai', 'पगार किती आहे?', 'what is the timing, okay?']) {
+    assert.equal(extractYesNo(q).value, null, q);
+  }
+  assert.equal(extractYesNo('हाँ, काम क्या है?').value, true, 'a clear haan still counts');
+  for (const q of ['aap robot ho kya?', 'आप कैसे हो?', 'kaise ho']) assert.equal(extractYesNo(q).value, null, q);
+  assert.equal(extractYesNo('हो').value, true, 'Marathi "ho" alone is yes');
+  assert.equal(extractYesNo('हो, आहे').value, true);
+  assert.equal(extractYesNo('ठीक है').value, true);
+});

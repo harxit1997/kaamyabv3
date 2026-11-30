@@ -6,7 +6,7 @@ import { AREA_BY_KEY, areaName, distanceKm } from './areas.js';
 import { evaluateMustHaves } from './interview.js';
 import { joinText, roleName } from './i18n.js';
 
-const TOPIC_LABELS = { pf: 'PF', pay: 'Pay', weekly_off: 'Weekly off', timing: 'Timings', transport: 'Transport', food: 'Food', uniform: 'Uniform', overtime: 'Overtime' };
+const TOPIC_LABELS = { pf: 'PF', pay: 'Pay', weekly_off: 'Weekly off', timing: 'Timings', transport: 'Transport', food: 'Food', uniform: 'Uniform', overtime: 'Overtime', work: 'The work', location: 'Location', documents: 'Documents' };
 
 export function buildScorecard(state, job, jobs) {
   const probe = structuredClone(state);

@@ -8,7 +8,7 @@ import { AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
 import { DAY_KEYS, PERKS, ROLES, roleName, shiftText, slotText, slotShort, LANGS, offDaysText, workDaysOf } from './engine/i18n.js';
 import { createState, findOffers, PROGRESS_STEPS, progressOf, promptFor, respond, start } from './engine/interview.js';
 import { buildScorecard, summarize } from './engine/scorecard.js';
-import { withAcknowledgement } from './engine/assist.js';
+import { STEP_OF_SLOT, buildTurnContext, composeReply, validateTurn } from './engine/conversation.js';
 import { extractYesNo } from './engine/extract.js';
 
 // ------------------------------------------------------------------ jobs
@@ -265,7 +265,7 @@ async function respondWithAgent(c, input, ctx, agent) {
     if (state.step === 'questions') {
       const reply = await agent.answerQuestion({ lang: state.lang, question: input.text, job });
       if (!reply) return first;
-      const r = respond(state, { ...input, ai: undefined, agentReply: reply }, ctx);
+      const r = respond(state, { ...input, agentReply: reply }, ctx);
       if (r.candidate) r.candidate.agent = { type: 'asked' };
       if (r.messages[0]) r.messages[0].agent = { type: 'answer' };
       return r;
@@ -279,8 +279,7 @@ async function respondWithAgent(c, input, ctx, agent) {
         const heard = extractYesNo(input.text);
         if (heard.value === false || (heard.value === null && heard.confidence > 0)) return first;
       }
-      // The replay uses the agent's clean answer; the conversational-assist reading is not reused.
-      const r = respond(state, { ...input, ai: undefined, text: a.value, confidence: Math.min(input.confidence ?? 1, 0.9) }, ctx);
+      const r = respond(state, { ...input, text: a.value, confidence: Math.min(input.confidence ?? 1, 0.9) }, ctx);
       if (r.missed) return first;
       // Keep what the candidate actually said; remember what the agent understood.
       if (r.candidate) {
@@ -304,25 +303,48 @@ async function respondWithAgent(c, input, ctx, agent) {
 }
 
 /**
- * One candidate turn. `translate` (optional) fills the English gloss of free answers when a
- * translation service is configured; `agent` (optional) is the Sarvam AI agent, which runs only
- * when the rules could not understand the answer. `interpret` (optional conversational assist,
- * SARVAM_CHAT=on) reads every answer first: the engine uses that reading only where its rules
- * could not tell, and a short checked acknowledgement is added before the next question when both
- * agree. If the answer is still not understood after that, the agent gets its turn as usual.
+ * LLM conversation mode ("LLM converses, engine decides"): one Sarvam chat call reads the answer in
+ * context and proposes slots and a reply; conversation.js checks them; the engine decides. On any
+ * failure the turn runs on the rules and templates alone.
+ * @returns {{ result, llm }} llm describes what happened (for logs and the eval script)
  */
-export async function submitTurn(id, input, { now = Date.now(), translate = null, agent = null, interpret = null } = {}) {
+async function respondWithLlm(c, input, ctx, converse) {
+  if (!input.text?.trim() || input.action || input.silence) return { result: respond(c.state, input, ctx), llm: null };
+  const context = buildTurnContext(c.state, ctx, store.listTurns(c.id));
+  const res = await converse(context, input.text).catch((e) => ({ ok: false, reason: e?.message || 'error', ms: 0 }));
+  if (!res.ok) return { result: respond(c.state, input, ctx), llm: { fallback: res.reason, ms: res.ms, sample: res.sample } };
+  const turn = validateTurn(res.data, { state: c.state, ctx, transcript: input.text });
+  if (!turn) return { result: respond(c.state, input, ctx), llm: { fallback: 'invalid TurnResult', ms: res.ms } };
+  const result = respond(c.state, { ...input, turn }, ctx);
+  const spoken = composeReply(c.state, result, turn, ctx);
+  result.messages = spoken.messages;
+  // What the recruiter's transcript shows ("AI understood: Hadapsar", "AI answer from job facts").
+  const stepSlot = Object.entries(STEP_OF_SLOT).find(([, step]) => step === c.state.step)?.[0];
+  const used = stepSlot && turn.slots[stepSlot] && result.candidate?.extracted?.value != null && result.state.step !== c.state.step;
+  if (used && result.candidate) result.candidate.agent = { type: 'understood', value: String(result.candidate.extracted.value) };
+  if (turn.intent === 'JOB_QUESTION' && spoken.used && result.messages[0]) result.messages[0].agent = { type: 'answer' };
+  return { result, llm: { ms: res.ms, intent: turn.intent, topic: turn.topic, slots: turn.slots, rejected: turn.rejected, replyIssues: turn.replyIssues, spoken: spoken.used, raw: res.data } };
+}
+
+/**
+ * One candidate turn. `translate` (optional) fills the English gloss of free answers when a
+ * translation service is configured. With `converse` (CONVERSATION_MODE=llm) one Sarvam chat call
+ * per turn drives the conversation and the engine decides. Otherwise the rules run, and `agent`
+ * (optional, the Sarvam AI agent) helps only when they could not understand the answer.
+ * `onLlm` (optional) receives what the LLM did on this turn.
+ */
+export async function submitTurn(id, input, { now = Date.now(), translate = null, agent = null, converse = null, onLlm = null } = {}) {
   const c = requireCandidate(id);
   if (c.status !== 'on_call') throw httpError(409, 'This call is not active');
   const ctx = ctxFor(c.job_id);
-  let assist = null;
-  if (interpret && input.text?.trim() && !input.action && !input.silence) {
-    const lastBot = [...store.listTurns(id)].reverse().find((t) => t.speaker === 'bot');
-    assist = await interpret({ lang: c.lang, step: c.state.step, botLine: lastBot?.text || '', answer: input.text }).catch(() => null);
+  let result;
+  if (converse) {
+    const out = await respondWithLlm(c, input, ctx, converse);
+    result = out.result;
+    onLlm?.(out.llm);
+  } else {
+    result = await respondWithAgent(c, input, ctx, agent);
   }
-  const turnInput = assist ? { ...input, ai: assist.ai, agentAvailable: !!agent } : input;
-  const result = await respondWithAgent(c, turnInput, ctx, agent);
-  if (assist) result.messages = withAcknowledgement(c.state, result, assist);
   if (result.candidate) {
     if (!result.candidate.text_en && translate && c.lang !== 'en') {
       result.candidate.text_en = await translate(result.candidate.text, c.lang).catch(() => null);

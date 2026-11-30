@@ -113,6 +113,8 @@ const S = {
   aiAnswer: { hi: 'AI जवाब', mr: 'AI उत्तर', en: 'AI answer' },
   listening: { hi: 'सुन रहे हैं… बोलिए · Listening', mr: 'ऐकत आहोत… बोला · Listening', en: 'Listening… speak now' },
   thinking: { hi: 'समझ रहे हैं… · Thinking', mr: 'समजून घेत आहोत… · Thinking', en: 'Thinking…' },
+  // Spoken when a reply takes over 1.5 s. Same text as "filler" in server/prompts.json (its voice is pre-cached).
+  filler: { hi: 'जी, एक सेकंड।', mr: 'हो, एक सेकंद.', en: 'One second, please.' },
   speaking: { hi: 'Kaamyab बोल रही है · Speaking', mr: 'Kaamyab बोलत आहे · Speaking', en: 'Kaamyab is speaking' },
   tapToSpeak: { hi: 'बोलने के लिए दबाएँ', mr: 'बोलण्यासाठी दाबा', en: 'Tap to speak' },
   human: { hi: 'इंसान से बात', mr: 'माणसाशी बोला', en: 'Talk to a person' },

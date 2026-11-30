@@ -86,8 +86,14 @@ export default function Call() {
     voiceRef.current?.cancel();
     setPhase('thinking');
     setInterim('');
+    // A slow reply (the AI is thinking): after 1.5 s say a short, pre-cached filler so the line
+    // doesn't feel dead. The real reply cuts it off when it arrives.
+    const filler = setTimeout(() => {
+      if (aliveRef.current && busyRef.current) voiceRef.current?.speak(tr('filler', langRef.current));
+    }, 1500);
     try {
       const v = await api.post(`/sessions/${id}/turn`, input);
+      clearTimeout(filler);
       if (!aliveRef.current) return;
       setView(v);
       busyRef.current = false;
@@ -96,6 +102,7 @@ export default function Call() {
       else if (v.done) goDone();
       else setPhase('idle');
     } catch (e) {
+      clearTimeout(filler);
       busyRef.current = false;
       if (e.status === 409) return goDone();
       setNotice(e.message);

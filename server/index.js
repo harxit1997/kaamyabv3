@@ -158,8 +158,9 @@ app.post('/api/sessions/:id/turn', callAccess, wrap(async (req, res) => {
     action: ['yes', 'no', 'human'].includes(b.action) ? b.action : undefined,
   };
   const translate = providers.sarvamConfigured() ? providers.translateToEnglish : null;
-  const interpret = providers.chatConfigured() ? providers.interpret : null;
-  const view = await svc.submitTurn(req.params.id, input, { translate, agent: providers.callAgent(), interpret });
+  // LLM mode: one Sarvam chat call per turn, the engine decides. Rules mode: rules + the AI agent on a miss.
+  const llm = providers.conversationMode() === 'llm';
+  const view = await svc.submitTurn(req.params.id, input, llm ? { translate, converse: providers.converseTurn } : { translate, agent: providers.callAgent() });
   res.json(view);
   if (view.done && providers.llmConfigured()) improveSummary(req.params.id);
 }));
@@ -278,3 +279,5 @@ const server = app.listen(port, () => {
   console.log(`  Workers: http://localhost:${port}/   Admin: http://localhost:${port}/admin${acct.usingDefaults ? `  (demo login ${acct.email} / ${acct.password})` : ''}`);
 });
 attachRealtime(server, { auth, svc, store, providers });
+// Cache the "one second" filler voice in the background (a no-op once cached, or with no key).
+import('./tts-warm.js').then((m) => m.warmTts(providers)).catch(() => {});
