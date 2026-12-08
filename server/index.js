@@ -34,7 +34,30 @@ const line = await import('./voice-line.js');
 const agency = await import('./agency.js');
 const net = await import('./network.js');
 
+// Hosted Postgres (DATABASE_URL): load the saved copy before seeding, so a redeploy keeps its data.
+const { createPgStore, pgConfigured } = await import('./pg-store.js');
+const pgStore = pgConfigured() ? createPgStore({ db: store.db }) : null;
+if (pgStore) {
+  try {
+    const had = await pgStore.restore();
+    console.log(had ? `Database: loaded ${pgStore.status().restoredRows} rows from Postgres.` : 'Database: Postgres is empty; the first save will copy this data there.');
+  } catch (e) {
+    console.error(`[db] ${e.message}`);
+    console.error('[db] Not starting, so nothing can overwrite the saved data. Check DATABASE_URL, or unset it to use SQLite only.');
+    process.exit(1);
+  }
+}
 await seedIfEmpty();
+if (pgStore) {
+  await pgStore.save();
+  pgStore.start();
+  const shutdown = async (sig) => {
+    console.log(`[db] ${sig}: saving to Postgres before exit`);
+    try { await Promise.race([pgStore.close(), new Promise((r) => setTimeout(r, 8000))]); } finally { process.exit(0); }
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
+}
 store.purgeExpiredSessions();
 
 const app = express();
@@ -65,6 +88,7 @@ app.get('/api/status', (req, res) => {
   const ready = line.inboundReady();
   s.inbound = ready;
   s.services.inbound = { configured: ready, label: ready ? 'Hiring line (Sarvam number, inbound calls)' : 'not set up', missing: line.inboundMissing(), uses: "Workers call the agency's number; Sarvam's agent relays Kaamyab's engine turn by turn" };
+  s.services.database = pgStore ? { configured: true, label: 'Hosted Postgres (SQLite working copy)', ...pgStore.status() } : { configured: false, label: 'SQLite file in DATA_DIR', uses: 'Set DATABASE_URL to keep data in hosted Postgres across restarts' };
   res.json(s);
 });
 app.get('/api/agency', (req, res) => res.json(AGENCY));

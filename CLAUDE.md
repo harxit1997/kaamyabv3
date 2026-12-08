@@ -162,7 +162,7 @@ Fill these in from the repo on first run and keep them current:
 
 `docs/current-state.md` is the full map. The short version:
 
-- **Stack:** Node 24, Express, React with Vite, built-in `node:sqlite` (no native build). Postgres is not wired up yet; see current-state.
+- **Stack:** Node 24, Express, React with Vite, built-in `node:sqlite` (no native build) as the working copy. With `DATABASE_URL`, `server/pg-store.js` loads the saved copy from hosted Postgres at start and saves changes every 5 seconds and on shutdown; it refuses to start if Postgres is unreachable. Tests: `server/tests/pg-store.test.js`.
 - **Engine:** `server/engine/interview.js` is the call state machine (pure `createState`, `start`, `respond`). `extract.js` holds the rule extractors; a "no" must never become "yes". `scorecard.js` and `scores.js` compute must-haves, fit and intent. Bot lines are in `server/prompts.json`, role questions in `server/roles.json`, all in hi, mr and en.
 - **LLM converses, engine decides:** `CONVERSATION_MODE=llm` (default with a key) runs one sarvam-105b call per turn (`server/engine/conversation.js`, `providers/sarvam-converse.js`, `server/prompts/interviewer_system.md`). Its slots are validated and replayed through `respond()`; failures fall back to the rules.
 - **Hiring line (real inbound calls):** `server/voice-line.js`. A Sarvam Voice Agent on the agency number calls our tools `POST /api/voice/sarvam/start` and `/turn` (header `X-Kaamyab-Key`), so every turn runs through the engine. The end-of-call webhook is `/api/webhooks/sarvam-inbound`. Setup: `docs/sarvam-inbound.md`. Outbound (call-me, soft-lead calls): `server/phone.js`, `providers/sarvam-phone.js`.

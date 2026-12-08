@@ -8,7 +8,7 @@ A map of the repo as of v3 (December 2026). Read `CLAUDE.md` first; this file sa
 |---|---|
 | Docker | `docker compose up --build` → http://localhost:3000 (no `.env` and no keys needed) |
 | Local | `npm install`, `npm run build`, `npm start` (Node 22.13 or later; Docker uses Node 24) |
-| Tests | `npm test` (98 tests, no network) |
+| Tests | `npm test` (106 tests, no network) |
 | Live LLM eval | `npm run eval:conversation` (needs `SARVAM_API_KEY`) |
 | Fresh demo data | stop the app, delete `data/`, start again |
 
@@ -28,6 +28,7 @@ Logins:
 | LLM conversation (sarvam-105b) | `SARVAM_API_KEY`, `CONVERSATION_MODE` = `llm` (the default when a key is set) | Rule-based replies |
 | **Inbound hiring line** (real calls to the agency number) | `SARVAM_VA_TOOL_KEY`, `SARVAM_VA_AGENT_NUMBER`, `PUBLIC_URL`, plus the agent set up in the Sarvam console (`docs/sarvam-inbound.md`) | The number is shown; calls run in the browser |
 | Outbound calls (Call me, soft-lead calls) | All `SARVAM_VA_*` and `PUBLIC_URL` | "Play the call (demo)" runs it in the browser |
+| Durable data across redeploys | `DATABASE_URL` (hosted Postgres) | SQLite file in `DATA_DIR` only |
 | Call recordings | `SARVAM_VA_API_KEY`, `SARVAM_VA_ORG_ID`, `SARVAM_VA_WORKSPACE_ID` | Transcript only |
 
 ## Server (`server/`)
@@ -44,6 +45,7 @@ Logins:
 | `agency.js` | Agency screens: Today, paste-a-listing parser, share kit (WhatsApp text in 3 languages, job link), candidates by tab, scorecard, job link, call request |
 | `network.js` | Soft leads: eligible masked leads, lead requests, contact reveal only after a yes, billing log (record only) |
 | `service.js` | Jobs, sessions, workers, placements, per-call tokens |
+| `pg-store.js` | Hosted Postgres (`DATABASE_URL`): loads the saved copy into SQLite at start (before seeding), saves the whole database as one row every 5 s when something changed and on SIGTERM/SIGINT, refuses to start if Postgres is unreachable, and stops saving if a newer instance takes over |
 | `db.js` | `node:sqlite` schema: `jobs`, `candidates`, `turns`, `users`, `sessions`, `agencies`, `workers`, `placements`, `lead_requests`, `billing_events`, `line_stats` |
 | `auth.js`, `limits.js` | Logins; usage limits for a public link (over a limit, the call runs in Demo mode) |
 | `realtime.js`, `providers/` | Sarvam realtime STT/TTS over WebSocket, the 105b chat calls, the rules-mode agent |
@@ -101,7 +103,7 @@ Inbound phone line:
 
 ## Not done yet
 
-- **Hosted Postgres.** CLAUDE.md asks for it because Render's free tier wipes SQLite on every restart. The app still uses `node:sqlite` in `DATA_DIR`. Docker and local runs keep data in `./data`.
+- **Tables in Postgres.** With `DATABASE_URL`, Postgres keeps a whole copy of the database in one row (checked against a real Postgres: data survives a crash and an empty disk, an unreachable Postgres stops the start, a second instance takes over). That suits a pilot. For a large deployment, move the tables themselves to Postgres.
 - **Exotel + Gemini Live (Option B).** Not built; Sarvam is the only phone provider.
 - **Check-in calls on day 7.** Placements are recorded and can be checked in by hand; no automatic call is placed.
 - **Billing.** Record only, by design: lead-pack and on-joining events are logged, and nothing is charged.

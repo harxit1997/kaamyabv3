@@ -20,6 +20,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "express": "^4.21.2",
+    "pg": "^8.23.1",
     "sarvamai": "^1.1.23",
     "ws": "^8.23.1"
   },

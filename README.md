@@ -197,6 +197,19 @@ is optional.
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Recruiter login (demo account when unset; set a real password on a public link) |
 | `COOKIE_SECURE` | `true` when served over HTTPS |
 | `PORT`, `DATA_DIR`, `DB_FILE` | Server port (3000), database folder (`./data`) and optional database file path |
+| `DATABASE_URL` | Hosted Postgres that keeps the data across restarts and redeploys (see below) |
+
+### Hosted Postgres
+
+Set `DATABASE_URL` (for example Render Postgres, Neon or Supabase; add `?sslmode=require` for hosted
+ones) to keep data across restarts. SQLite stays the fast working copy: at start the saved copy is
+loaded from Postgres before any seeding, changes are saved every 5 seconds and on shutdown, and
+`/api/status` shows the last save under `services.database`. If `DATABASE_URL` is set but Postgres
+cannot be reached, the app refuses to start rather than run on empty data and save it over the real
+copy. Run one instance at a time: when a new instance starts it takes over the saved copy, and the
+older one stops saving. The whole database is saved as one row, which suits a pilot (thousands of
+calls); a larger deployment should move the tables themselves to Postgres. Render's free Postgres
+expires after 30 days, so it is for a demo window only.
 
 Voice lines are cached in `data/tts-cache` so a repeated line costs no credit; `npm run tts:warm`
 caches every fixed line once (about ₹10).
@@ -256,6 +269,7 @@ server/
   auth.js             admin password login, worker mobile + code login, cookie sessions
   service.js          apply / call lifecycle / LLM turn / views
   db.js               SQLite (node:sqlite) schema and queries
+  pg-store.js         hosted Postgres copy (DATABASE_URL): load at start, save on change and on exit
   seed.js, seed-data.js   QuickStaff Pune jobs + 16 scripted candidates (played through the real engine)
   prompts.json        every line Kaamyab says, in hi / mr / en
   prompts/interviewer_system.md   system prompt for the LLM conversation
@@ -292,8 +306,8 @@ opens correctly in Excel, including Hindi and Marathi, and cells that look like 
   The guardrails are word lists and rules: they catch the cases we tested, not every possible wording.
 - Hindi, Marathi and English only, and Pune areas only. Other languages (for example Kannada) are
   not understood as answers.
-- Usage counters are kept in memory and reset when the server restarts. Data is in SQLite, so on a
-  free host like Render it resets on each redeploy; hosted Postgres is planned, not built.
+- Usage counters are kept in memory and reset when the server restarts. Data is in SQLite unless
+  `DATABASE_URL` is set; without it, a free host like Render resets the data on each redeploy.
 - Billing for soft leads is record-only: lead packs and unlocks are logged, nothing is charged.
 - The day-7 check-in is recorded by hand on Placements; no automatic call is placed yet.
 - Worker login codes are shown on screen (no SMS gateway). Plug one in at `server/auth.js` (`startOtp`).
