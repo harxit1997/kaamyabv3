@@ -1,37 +1,175 @@
-# Kaamyab: notes for Claude Code
+# CLAUDE.md: Kaamyab
 
-Voice-first AI interviewer for blue-collar hiring. Candidate applies with name + number, gets a
-simulated call, does a spoken screening interview, gets an Interview pass or a rematch. Recruiter
-sees a scorecard. Hackathon prototype (Scaler × Wispr Flow, Build for Bharat).
+Read this file before every task. If anything older in the repo disagrees with it, this file wins.
 
-## Decisions that override the original brief
-- Languages: **Hindi (hi), Marathi (mr), English (en) only.** No Kannada, no Tamil, no "coming soon" chips.
-- City: **Pune** (agency QuickStaff · Pune, recruiter Priya S). Area table in `server/engine/areas.js`.
-- Database: built-in `node:sqlite` instead of better-sqlite3 (no native build). Needs Node ≥ 22.13; Docker uses node:24-alpine.
+## What Kaamyab is
 
-- Two logins. **Worker app** at `/` (choose language → mobile number + 4-digit code → name the first time; browse jobs, opt in, take the call, My jobs). **Admin** at `/admin` (email + password from `ADMIN_EMAIL` / `ADMIN_PASSWORD`, demo defaults when unset). Server guards: `/api/w/*` worker, `/api/admin/*` admin, `/api/sessions/:id/*` that call's worker or admin. Auth lives in `server/auth.js`, the UI guards in `web/src/auth.jsx`.
-- The worker UI must stay usable for people who can't read well: big touch targets, icons on every fact, Listen buttons, and every string in hi/mr/en (`web/src/i18n.js`).
+Kaamyab gives a small staffing agency one phone number that interviews every caller by voice, in Marathi, Hindi or English, any time of day. Each call becomes a reusable worker profile.
 
-## Hard requirements
-- `docker compose up` → app on port 3000. Must start with NO `.env` and NO keys (Demo mode).
-- `.env.example` lists every variable; `.env` is git-ignored. Never log or commit keys.
-- Voice-first; text and buttons are fallbacks only.
+- **Customer:** small agencies filling their own clients' jobs (security guards, housekeeping, facility staff, factory and warehouse helpers), starting in Pune.
+- **End user:** a blue-collar worker who may have only a keypad phone and may not read English. The whole journey must work on one phone call. Nothing may require typing, an app or WhatsApp.
+- **Not our model:** a marketplace that takes big-brand mandates and pays agencies per placement (that is Vahan). Never build towards it.
 
-## Layout
-- `server/engine/interview.js` is the core state machine: pure functions `createState`, `start`, `respond`.
-- `server/engine/extract.js` holds the rule-based extractors. Safety rule: a "no" must never become "yes".
-- `server/prompts.json` (bot lines) and `server/roles.json` (role questions) hold all three languages.
-- `server/seed-data.js` holds scripted candidates that `seed.js` plays through the real engine. If you change prompts or extraction, delete `data/` and check the seeded outcomes (9 fit, 2 rematched, 2 review, 2 callback, 1 not fit).
-- `web/src/voice.js` is the Demo (Web Speech) and record-mode (MediaRecorder + `/api/stt`, `/api/tts`) voice layer.
-- `web/src/realtime.js` + `server/realtime.js` are the Sarvam realtime agent: mic PCM over WS `/api/sessions/:id/live` to Saaras realtime STT, Bulbul via `/api/tts/stream`, barge-in. Same interface as `createVoice`.
-- `server/providers/sarvam-agent.js` (sarvam-105b-conversations via the `sarvamai` SDK) runs only when the engine sets `missed`; its canonical answer is replayed through `respond()`. The agent never decides outcomes, and its "yes" is dropped when the rules heard a no-word.
-- `CONVERSATION_MODE=llm` (default with a key): "LLM converses, engine decides". `server/engine/conversation.js` (pure: turn context, TurnResult schema, slot + reply validation, what gets spoken) + `server/providers/sarvam-converse.js` (one chat call per turn) + `server/prompts/interviewer_system.md`. Validated slots reach `respond()` as `input.turn`; slots for later steps wait in `state.pending`. The model must never override a rule-heard "no" or decide an outcome; failures fall back to rules silently. The agent above is used only in `rules` mode. Tests: `server/tests/conversation.test.js`; live eval: `npm run eval:conversation`.
-- `server/limits.js`: usage limits for a public link, checked once when a call is answered (`CALLS_PER_IP_PER_DAY` default 20, `DAILY_SESSION_CAP` default 200, and Demo mode for 30 min after any Sarvam HTTP 402). A limited call is marked `state.demo` and runs fully in Demo mode (browser speech, rules, no Sarvam calls). Tests: `server/tests/limits.test.js`.
-- `server/phone.js` + `providers/sarvam-phone.js`: Sarvam Voice Agents outbound calls; the webhook's variables are replayed through the engine. Off unless all `SARVAM_VA_*` + `PUBLIC_URL` are set. See `docs/sarvam-voice-agent.md`.
-- `web/src/i18n.js` holds the candidate UI strings. Recruiter screens are English.
+## Before you change anything
 
-## Design
-Purple and white. Tokens are on `:root` in `web/src/styles.css`. Inter + Noto Sans Devanagari. Cards have a 20–26px radius and pill buttons, with dark call screens (#140B26 / #241640). No emoji. Respect reduced motion.
+1. Read the repo: routes, the interview engine, voice adapters, the database layer and seed data. Write a short map to `docs/current-state.md` if it does not exist yet.
+2. Keep the current stack unless a task below says to change it.
+3. Make small steps. Run the app after each step and fix errors before moving on. Commit after each working step.
 
-## Working style
-Run `npm test` after engine changes. Run `npm run build` and then `npm start` to check the UI at http://localhost:3000.
+## Hard rules (the hackathon fails without these)
+
+- `docker compose up` starts the app on port 3000 and shows the main screen.
+- It starts with **no `.env` and no API keys**. Features that need a key show "key not set" and fall back to the browser-simulated call.
+- `.env.example` lists every variable with placeholders. `.env` is in `.gitignore`. Never print, log or commit a key.
+- The demo must work with keys (real phone call) and without keys (simulated call).
+
+## Architecture rule: the LLM converses, the engine decides
+
+- A model talks to the worker and extracts answers into a fixed JSON shape.
+- Plain code decides everything that matters: must-have pass or fail, fit %, intent %, outcome, profile status and who appears in soft leads. Never let a model output a decision directly.
+- Every decision has a unit test.
+
+## The call (the product)
+
+Steps, in order. One short question per turn.
+
+1. **Greeting and trust.** The agent's name and the agency, for example "Namaste, main Riya, QuickStaff ki taraf se, Kaamyab se baat kar rahi hoon". Then say the call is recorded, and that **Kaamyab never asks for any money, not a single rupee**.
+2. **Language.** Marathi, Hindi or English. It stays fixed for the rest of the call.
+3. **Job pick.** There is no job ID to remember. Ask where they live and what work they want, then read up to 3 matching open jobs of this agency (role, area, pay) and let them choose by voice. A spoken 3-digit job number is also accepted, and "any job" is allowed.
+4. **Must-haves** for that job (for example age, night shift, distance, Aadhaar).
+5. **Role questions**, then expected pay and earliest join date.
+6. **Generic intent questions,** asked on every call:
+   - "Would you also do security, housekeeping or warehouse work?"
+   - "How far can you travel?"
+   - "When can you start?"
+7. **Worker's questions.** Answer only from the job record. Otherwise say "I will ask the agency" and flag it.
+8. **Read-back.** Read pay, shift, days and "no fee" word for word from the job record. Save the worker's yes with a timestamp.
+9. **Consent:** "Can we call you about other jobs? We stop once you get a job."
+10. **Outcome:**
+    - Fit → offer an interview slot.
+    - Not fit → offer other open jobs that fit.
+    - Unclear → needs review.
+    - "Talk to a person" works at any step.
+
+Never score accent, grammar or fluency. Low confidence means ask again in simpler words, then fall back to a yes/no question.
+
+## Voice stack
+
+- **Option A: Sarvam Voice Agents.**
+  - Phone number at ₹59 per 30 days.
+  - About ₹3.50 a minute, plus telephony.
+  - Use the sarvam-docs MCP server (`https://docs.sarvam.ai/_mcp/server`) for exact APIs.
+- **Option B: Exotel AgentStream + Gemini Live.**
+  - Exotel's Voicebot applet streams call audio over a WebSocket to our server, which talks to the Gemini Live API.
+  - Gemini Live does not return structured JSON, so run a separate extraction call for the engine.
+- **Fallback (no keys):** the existing browser-simulated call (Web Speech API).
+- All providers sit behind adapters. `GET /api/status` reports which are configured.
+
+## Data
+
+Use hosted Postgres. Render's free tier loses local files, including SQLite, on every restart or redeploy. Its free Postgres expires after 30 days, so it is for the demo window only.
+
+Core tables (adapt names to the repo):
+
+- `agencies`: name, city, hiring number.
+- `jobs`: agency, client, role, area, pay, shift, days, openings, must-haves, 3-digit job number, status.
+- `workers`: one row per phone number.
+  - Name, language, area.
+  - Roles interested in, years of experience, documents, expected pay, join date.
+  - Consent for other jobs, with call ID and time.
+  - Status: `available`, `interviewing`, `placed`, `not_looking`.
+  - Last active date and source channel.
+- `calls`: worker, job, language, recording path, transcript (speaker, original, English, confidence, time), outcome.
+- `screenings`:
+  - Must-have results with evidence.
+  - Fit %, intent %, and the reasons for each score.
+  - Read-back time.
+  - Questions the worker asked.
+
+Rules:
+
+- A second call from the same number updates the same worker.
+- When a worker joins a job, set status `placed` in the same transaction. Placed workers never appear in soft leads for any agency.
+- A worker becomes `available` again only when they call and ask for work, or a check-in call finds they have left.
+- Never show a worker's phone number in soft leads until they agree to the new job on a call.
+
+## Soft leads from the Kaamyab network (paid feature)
+
+An agency with a new job can request leads from workers who first called other agencies.
+
+- **Eligible:** consent for other jobs is yes and not withdrawn; status is `available`; active in the last 30 days; no open placement anywhere.
+- **Shown:** first name and last initial, area and distance, roles, experience, languages, fit % and intent % for the new job. No phone number.
+- **Unlock:** the agency picks workers and Kaamyab calls each one about the new job. The phone number and scorecard unlock only if the worker says yes on that call.
+- **Billing:** record only for now. Log requests and unlocks so both a lead pack (for example ₹1,000 for 200 leads) and a fee on joining can be tested.
+- **Code:** one tested function returns eligible, masked leads. A separate function reveals contact details, and only after the worker has accepted.
+
+## Scores (computed by code)
+
+- **Fit %** = must-haves met ÷ total must-haves.
+- **Intent %** = rule-based signals from the answers:
+  - wants this job;
+  - can start within 7 days;
+  - accepts the pay;
+  - asked a question about the job;
+  - finished the call;
+  - open to similar roles.
+  - Store each signal so the dashboard can show why.
+- Label both as estimates in the UI.
+
+## Screens
+
+Agency (laptop):
+
+- **Today:** calls, interviews, shortlisted, joined, needs-you list.
+- **New job:** paste a listing; the fields fill themselves.
+- **Get candidates:** the hiring number, ready-to-forward WhatsApp text, referral text.
+  - One screen only.
+  - No poster or QR designer.
+- **Candidates and scorecard:** per job, with recording and transcript.
+- **Soft leads:** ranked by fit, then intent; placed workers hidden.
+
+Worker:
+
+- The phone call itself.
+- An optional job link page with "Give a missed call" and "Call me".
+
+Design follows the unslop rules:
+
+- Quiet greys, one marigold accent (`#e9a21b`), dark text on the accent.
+- Instrument Sans, Mukta for Devanagari, IBM Plex Mono for numbers.
+- No purple, no gradients or glows, no emoji, no exclamation marks.
+- Touch targets of at least 48px on worker screens.
+
+## Commands
+
+Fill these in from the repo on first run and keep them current:
+
+- Run: `docker compose up --build` (or `npm install`, `npm run build`, `npm start`; app on http://localhost:3000)
+- Tests: `npm test` (node:test, no network)
+- Lint: none set up; `npm run build` catches JSX errors
+- Live LLM check (needs a key): `npm run eval:conversation`
+- Fresh demo data: stop the app, delete `data/`, start again (seed runs on an empty database)
+
+## Do not
+
+- Do not fine-tune models.
+- Do not add a marketplace, brand mandates or per-placement payouts to agencies.
+- Do not ask a worker for money, card details or OTPs, and do not let the agent promise anything that is not in the job record.
+- Do not build poster generation.
+- Do not commit secrets, real worker phone numbers or call recordings.
+
+## Repo notes (how this codebase does the above)
+
+`docs/current-state.md` is the full map. The short version:
+
+- **Stack:** Node 24, Express, React with Vite, built-in `node:sqlite` (no native build). Postgres is not wired up yet; see current-state.
+- **Engine:** `server/engine/interview.js` is the call state machine (pure `createState`, `start`, `respond`). `extract.js` holds the rule extractors; a "no" must never become "yes". `scorecard.js` and `scores.js` compute must-haves, fit and intent. Bot lines are in `server/prompts.json`, role questions in `server/roles.json`, all in hi, mr and en.
+- **LLM converses, engine decides:** `CONVERSATION_MODE=llm` (default with a key) runs one sarvam-105b call per turn (`server/engine/conversation.js`, `providers/sarvam-converse.js`, `server/prompts/interviewer_system.md`). Its slots are validated and replayed through `respond()`; failures fall back to the rules.
+- **Hiring line (real inbound calls):** `server/voice-line.js`. A Sarvam Voice Agent on the agency number calls our tools `POST /api/voice/sarvam/start` and `/turn` (header `X-Kaamyab-Key`), so every turn runs through the engine. The end-of-call webhook is `/api/webhooks/sarvam-inbound`. Setup: `docs/sarvam-inbound.md`. Outbound (call-me, soft-lead calls): `server/phone.js`, `providers/sarvam-phone.js`.
+- **Agency side:** `server/agency.js` (Today, paste-a-listing parser, share kit, candidates, scorecard, soft leads, placements, billing log). Screens are in `web/src/screens/agency/`. One admin login = one agency (`ADMIN_AGENCY`).
+- **Worker side:** the call screen `web/src/screens/Call.jsx` at `/line/:id` (hiring line) and `/call/:id` (worker app), the job link `web/src/screens/JobLink.jsx` at `/j/:agency/:num`, and the result `Done.jsx`. Job-link callers have no login; they get a per-call token (`web/src/callAuth.js`, `callToken` in `server/service.js`). Worker strings are in `web/src/i18n.js` (hi, mr, en). Agency screens are English.
+- **Voice in the browser:** `web/src/voice.js` (Demo: Web Speech; record mode: `/api/stt`, `/api/tts`) and `web/src/realtime.js` + `server/realtime.js` (Sarvam realtime STT/TTS with barge-in).
+- **Limits for a public link:** `server/limits.js`. Over a limit, a call runs fully in Demo mode.
+- **Seed:** `server/seed.js` plays `seed-data.js` through the real engine; `seed-v3.js` adds agencies, workers, soft leads and placements. After changing prompts or extraction, delete `data/` and check the seeded outcomes.
+- **Design tokens:** `:root` in `web/src/styles.css`; v3 layouts in `web/src/v3.css`.
+- **City and languages:** Pune (areas in `server/engine/areas.js`); Hindi, Marathi and English only.

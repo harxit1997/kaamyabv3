@@ -1,12 +1,19 @@
 # Kaamyab
 
-**Bolo, aur kaam pao.** Kaamyab is a voice-first AI interviewer for blue-collar hiring in India.
-Workers register with only their name and mobile number, choose **Hindi, Marathi or English**,
-browse jobs with clear pay, hours and location, and tap the one they want. Kaamyab then "calls"
-them, runs a five-minute spoken screening interview in their language, reads the key answers back
-for confirmation, then books an interview slot or offers another open job on the same call.
-The recruiter gets a scorecard with a two-language transcript. **A person always makes the final
+**Bolo, aur kaam pao.** Kaamyab gives a small staffing agency **one phone number that interviews
+every caller by voice**, in **Marathi, Hindi or English**, any time of day. A worker with only a
+keypad phone calls (or gives a missed call), says where they live and what work they want, picks
+one of up to three matching jobs, answers the must-haves and role questions, hears the pay, shift
+and "no fee" line read back, and gets an interview slot or another open job on the same call.
+Each call becomes a reusable worker profile.
+
+The agency gets a scorecard with a two-language transcript, fit % and intent % (computed by code
+and labelled as estimates), and, as a paid feature, **soft leads** from workers who first called
+other agencies (masked until the worker says yes on a call). **A person always makes the final
 decision.**
+
+The same engine also runs the original worker app: register with name and mobile number, browse
+jobs and take a simulated call in the browser.
 
 The demo agency is **QuickStaff, Pune**, hiring dark-store pickers, packers, security guards,
 delivery riders and housekeeping staff. Languages: Hindi, Marathi and English. City: Pune.
@@ -53,9 +60,24 @@ delete the `data/` folder.
 The badge in the corner shows **Live voice** or **Demo mode**. On a public link, a call over the
 usage limits (below) or with the Sarvam credit used up runs in Demo mode instead of failing.
 
-**Real phone calls (Sarvam Voice Agents)** are wired in and switch on with the `SARVAM_VA_*`
-settings: the ringing screen then offers **Call my phone instead**, and the end-of-call webhook is
-replayed through the same engine. See [docs/sarvam-voice-agent.md](docs/sarvam-voice-agent.md).
+## The hiring line (real inbound calls)
+
+The agency's Sarvam number is the product. A Sarvam Voice Agent answers it, but it does not run the
+interview itself: on every turn it calls two Kaamyab tools, so the engine asks every question and
+decides every outcome.
+
+| Step | What happens |
+|---|---|
+| Call starts | Agent → `POST /api/voice/sarvam/start` with the caller's number → Kaamyab opens a call and returns the first line (greeting, "this call is recorded", "Kaamyab never asks for money") |
+| Each turn | Agent → `POST /api/voice/sarvam/turn` with what the worker said → Kaamyab returns the next line, the language and whether the call is done |
+| Call ends | Sarvam → `POST /api/webhooks/sarvam-inbound` → transcript and duration are saved; a call cut off mid-way becomes a call back |
+
+Set `SARVAM_VA_TOOL_KEY`, `SARVAM_VA_AGENT_NUMBER` and `PUBLIC_URL`, then follow
+[docs/sarvam-inbound.md](docs/sarvam-inbound.md) to paste the agent prompt and tools into the
+Sarvam console. **Admin → Get candidates** shows whether the line is live. Outbound calls (Call me
+on a job link, soft-lead calls) use the other `SARVAM_VA_*` settings
+([docs/sarvam-voice-agent.md](docs/sarvam-voice-agent.md)). With no phone settings, every call
+runs in the browser instead.
 
 ## How it works: the LLM converses, the engine decides
 
@@ -164,12 +186,16 @@ is optional.
 | `SARVAM_STT_MODEL`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER`, `SARVAM_AGENT_MODEL` | Optional overrides (defaults `saaras:v4`, `bulbul:v3`, `priya`, `sarvam-105b-conversations`) |
 | `SARVAM_VAD_SILENCE_MS` | Silence that ends an answer (default 700 ms) |
 | `SARVAM_REALTIME=off`, `SARVAM_AGENT=off` | Turn off the realtime socket (record-then-transcribe) or the AI agent in rules mode |
-| `SARVAM_VA_*`, `PUBLIC_URL` | Real phone calls through Sarvam Voice Agents ([docs](docs/sarvam-voice-agent.md)) |
+| `SARVAM_VA_TOOL_KEY`, `SARVAM_VA_AGENT_NUMBER`, `PUBLIC_URL` | The inbound hiring line ([docs](docs/sarvam-inbound.md)) |
+| `SARVAM_VA_WEBHOOK_SIGNING_SECRET` | Optional: checks the `Sarvam-Signature` header on the inbound webhook |
+| Other `SARVAM_VA_*` | Outbound phone calls and recordings through Sarvam Voice Agents ([docs](docs/sarvam-voice-agent.md)) |
+| `ADMIN_AGENCY` | Which agency the admin login runs (default `quickstaff`) |
+| `CALL_TOKEN_SECRET` | Signs the per-call token for job-link callers (random at each start when unset) |
 | `LLM_PROVIDER`, `ANTHROPIC_API_KEY` | Optional: `anthropic` lets Claude write the one-line scorecard summary |
 | `OPENAI_API_KEY` | Reserved; not used |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Recruiter login (demo account when unset; set a real password on a public link) |
 | `COOKIE_SECURE` | `true` when served over HTTPS |
-| `PORT`, `DATA_DIR` | Server port (3000) and database folder (`./data`) |
+| `PORT`, `DATA_DIR`, `DB_FILE` | Server port (3000), database folder (`./data`) and optional database file path |
 
 Voice lines are cached in `data/tts-cache` so a repeated line costs no credit; `npm run tts:warm`
 caches every fixed line once (about ₹10).
@@ -179,7 +205,8 @@ caches every fixed line once (about ₹10).
 | | Who | How they log in | What they can do |
 |---|---|---|---|
 | **Worker app** `/` | Job seekers, phone-sized | Pick a language → mobile number → 4-digit code (name the first time). No password | See open jobs in their language (work, pay, hours, days off, location, openings), **Listen** to a job, opt in with **I want this job**, take the screening call, see **My jobs** and their interview pass |
-| **Admin** `/admin` | Recruiter, laptop | Email + password | Post, close and reopen jobs; see each job's candidates with contact details, filters and scorecards; export to CSV |
+| **Admin** `/admin` | Agency recruiter, laptop | Email + password | Today, jobs (paste a listing), get candidates, scorecards, soft leads, placements; export to CSV |
+| **Job link** `/j/:agency/:num` | Anyone with the link | No login | Hear the job, give a missed call or ask for a call; the call runs at `/line/:id` |
 
 | Route | Who | Screen |
 |---|---|---|
@@ -187,10 +214,13 @@ caches every fixed line once (about ₹10).
 | `/login` | Logged out | Worker login: language → mobile number → code (+ name the first time) |
 | `/jobs`, `/jobs/:id`, `/my`, `/account` | Worker | Job list, job details and "I want this job", My jobs, Account |
 | `/call/:id/ringing`, `/call/:id`, `/call/:id/done` | That worker (or admin) | Incoming call, live interview, outcome |
-| `/admin/jobs` (also `/admin`) | Admin | Jobs home: Open / Closed tabs, search, filters, sort |
-| `/admin/jobs/:id` | Admin | One job's candidates: Fit / Review / Rematched / Call back / Not fit filters, phone, Call and WhatsApp buttons, **Export CSV** |
-| `/admin/jobs/new` | Admin | Post a job: role, area, shift, working days, pay, perks, notes, must-haves, role questions, 1–4 interview slots, languages |
-| `/admin/candidates/:id` | Admin | Scorecard: contact card, must-haves, answers, transcript, confirm / not fit |
+| `/admin` (also `/admin/today`) | Admin | Today: calls, interviews, shortlisted, joined, calls by hour, needs-you list, jobs table |
+| `/admin/jobs`, `/admin/jobs/new` | Admin | Jobs; new job from a pasted listing (fields fill themselves), with what callers will hear |
+| `/admin/jobs/:id/share` | Admin | Get candidates: hiring number, job link, WhatsApp text in 3 languages, referral text, portals, soft-lead count |
+| `/admin/jobs/:id/candidates` | Admin | Candidates by tab (Shortlisted, Needs review, Call back, Not fit) with the scorecard: must-haves with evidence, fit and intent, read-back, recording, transcript |
+| `/admin/leads`, `/admin/jobs/:id/lead-requests` | Admin | Soft leads (masked, ranked by fit then intent) and what happened on each lead call |
+| `/admin/placements` | Admin | Joiners, day-7 check-in, referral bonus due, lead packs used |
+| `/admin/jobs/:id/dashboard` | Admin | The older per-job dashboard with filters and **Export CSV** |
 
 Workers can change their language at any time. Sessions last 60 days for workers and 7 days for the
 admin; five wrong admin passwords lock admin login from that IP for 10 minutes.
@@ -232,14 +262,20 @@ server/
   engine/             interview.js (state machine), conversation.js (LLM turn checks), extract.js,
                       scorecard.js, areas.js, i18n.js
   realtime.js         WebSocket bridge: browser mic -> Sarvam Saaras realtime STT
-  phone.js            real phone calls (Sarvam Voice Agents) and the webhook replay
+  voice-line.js       the inbound hiring line: Sarvam agent tools, webhook, recordings, agent prompt
+  agency.js           agency screens: Today, listing parser, share kit, candidates, scorecard, job link
+  network.js          soft leads, lead requests, contact reveal after a yes, billing log
+  seed-v3.js          agencies, worker pool, soft leads and placements for the demo
+  phone.js            outbound phone calls (Sarvam Voice Agents) and the webhook replay
   tts-warm.js         voice cache warm-up
   providers/          sarvam.js (STT/TTS, streaming), sarvam-converse.js (LLM turn), sarvam-agent.js
                       (rules-mode agent), sarvam-phone.js (Voice Agents), llm.js (optional Claude summaries)
   tests/              node:test unit tests
 scripts/              eval-conversation.mjs, tts-warm.mjs, sarvam-check.mjs
-web/src/              main.jsx (routes), auth.jsx, worker.jsx, voice.js (Demo + record mode),
-                      realtime.js (Sarvam realtime voice), i18n.js (hi / mr / en), screens/*
+web/src/              main.jsx (routes), auth.jsx, worker.jsx, callAuth.js (per-call token),
+                      voice.js (Demo + record mode), realtime.js (Sarvam realtime voice),
+                      i18n.js (hi / mr / en), styles.css + v3.css, screens/*, screens/agency/*
+docs/                 current-state.md (repo map), sarvam-inbound.md, sarvam-voice-agent.md
 ```
 
 **CSV export** on a job dashboard downloads one row per candidate with everything captured (contact,
@@ -255,12 +291,15 @@ opens correctly in Excel, including Hindi and Marathi, and cells that look like 
   The guardrails are word lists and rules: they catch the cases we tested, not every possible wording.
 - Hindi, Marathi and English only, and Pune areas only. Other languages (for example Kannada) are
   not understood as answers.
-- Usage counters are kept in memory and reset when the server restarts. Data on a free host like
-  Render also resets on each redeploy.
+- Usage counters are kept in memory and reset when the server restarts. Data is in SQLite, so on a
+  free host like Render it resets on each redeploy; hosted Postgres is planned, not built.
+- Billing for soft leads is record-only: lead packs and unlocks are logged, nothing is charged.
+- The day-7 check-in is recorded by hand on Placements; no automatic call is placed yet.
 - Worker login codes are shown on screen (no SMS gateway). Plug one in at `server/auth.js` (`startOtp`).
 - One admin account, set through environment variables.
 - The call happens in the browser unless the `SARVAM_VA_*` phone settings are set; the
-  "Sent on WhatsApp" row is a mock-up.
+  "Sent on WhatsApp" row is a mock-up. The inbound line is tested with simulated Sarvam requests;
+  make one real test call after setting it up.
 - Demo mode depends on the browser: Chrome supports the three languages (online); Firefox has no
   speech recognition, so it falls back to typing and buttons.
 - The scorecard's call recording is a synthesised replay of the transcript; audio is not stored.
