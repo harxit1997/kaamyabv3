@@ -260,7 +260,7 @@ async function improveSummary(id) {
 
 // Voice (Live mode only), for logged-in callers.
 // A job-link caller has no login but holds a token for their call (X-Call-Id + X-Call-Token).
-const anyLogin = (req, res, next) => (req.user || req.admin || svc.callTokenOk(String(req.get('x-call-id') || ''), req.get('x-call-token')) ? next() : res.status(401).json({ error: 'Please log in' }));
+const anyLogin = (req, res, next) => (req.user || req.admin || svc.callTokenOk(String(req.get('x-call-id') || req.query.cid || ''), req.get('x-call-token') || req.query.t) ? next() : res.status(401).json({ error: 'Please log in' }));
 app.post('/api/stt', anyLogin, express.raw({ type: () => true, limit: '8mb' }), wrap(async (req, res) => {
   if (!providers.liveAvailable()) return res.status(503).json({ error: 'Sarvam voice not available' });
   const lang = LANGS.includes(req.query.lang) ? req.query.lang : 'hi';

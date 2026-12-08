@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { Keyboard, Mic, SendHorizontal, Sparkles } from 'lucide-react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Keyboard, Lock, Mic, SendHorizontal, Sparkles } from 'lucide-react';
 import { api } from '../api.js';
 import { ModeBadge, Waveform } from '../components.jsx';
 import { createVoice } from '../voice.js';
@@ -16,6 +16,9 @@ import { LANG_LABEL, tr } from '../i18n.js';
 export default function Call() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  // A hiring-line call from a job link lives under /line (no login); the app's calls under /call.
+  const base = location.pathname.startsWith('/line') ? '/line' : '/call';
   const status = useStatus();
   const [view, setView] = useState(null);
   const [phase, setPhase] = useState('connecting'); // connecting | speaking | listening | thinking | idle | ended
@@ -38,7 +41,7 @@ export default function Call() {
   const langRef = useRef('hi');
   langRef.current = L;
 
-  const goDone = useCallback(() => navigate(`/call/${id}/done`, { replace: true }), [id, navigate]);
+  const goDone = useCallback(() => navigate(`${base}/${id}/done`, { replace: true }), [id, navigate, base]);
 
   const listenOnce = useCallback(async () => {
     const voice = voiceRef.current;
@@ -189,8 +192,17 @@ export default function Call() {
         <header className="call-head">
           <div className="call-title">
             <div>
-              <h1 lang="en">{view ? `${view.job.roleEn} interview` : 'Interview'}</h1>
-              <p>{view ? `${view.agency} · ${LANG_LABEL[L]}` : ''}</p>
+              {view?.flow === 'job' || !view ? (
+                <>
+                  <h1 lang="en">{view ? `${view.job.roleEn} interview` : 'Interview'}</h1>
+                  <p>{view ? `${view.agency} · ${LANG_LABEL[L]}` : ''}</p>
+                </>
+              ) : (
+                <>
+                  <h1>{view.flow === 'invite' ? 'Kaamyab' : view.job ? `${view.agency} · ${view.job.role}` : tr('lineTitle', L, { agency: view.agency })}</h1>
+                  <p>{view.flow === 'invite' ? tr('newJobCall', L) : tr('recording', L)}</p>
+                </>
+              )}
             </div>
             {view?.demo && <ModeBadge demo />}
             <span className="timer" aria-label="Call time">{mm}:{ss}</span>
@@ -216,7 +228,7 @@ export default function Call() {
                   <div key={t.id} className={`bubble readback ${last && phase === 'speaking' ? 'speaking-now' : ''}`}>
                     <div className="rb-label">READ-BACK{L !== 'en' ? ` · ${tr('readback', L)}` : ''}</div>
                     <div>{t.text}</div>
-                    {L !== 'en' && t.text_en && <div className="gloss" style={{ color: 'var(--lilac)' }}>{t.text_en}</div>}
+                    {L !== 'en' && t.text_en && <div className="gloss">{t.text_en}</div>}
                   </div>
                 );
               }
@@ -230,6 +242,26 @@ export default function Call() {
             })}
             {phase === 'listening' && interim && <div className="bubble me interim">{interim}</div>}
           </div>
+          {view?.flow !== 'job' && view?.step === 'language' && (
+            <div className="trust"><Lock size={20} /><div><div>{tr('trust', L)}</div>{L !== 'en' && <div className="g" lang="en">{tr('trust', 'en')}</div>}</div></div>
+          )}
+          {view?.step === 'terms' && view.target && (
+            <div className="slip" aria-label="Job terms">
+              <div className="slip-head"><b>{tr('jobNo', L, { n: view.target.number || '' })}</b><span>{view.target.client ? `${view.target.client}, ` : ''}{view.target.area}</span></div>
+              <div className="slip-row"><span className="k">{tr('pay', L)}</span><span>₹{Number(view.target.pay).toLocaleString('en-IN')} {tr('aMonth', L)}</span></div>
+              <div className="slip-row"><span className="k">{tr('time', L)}</span><span>{view.target.shift}</span></div>
+              <div className="slip-row"><span className="k">{tr('daysLabel', L)}</span><span>{view.target.days}</span></div>
+              <div className="slip-row"><span className="k">{tr('fee', L)}</span><span>{tr('noFee', L)}</span></div>
+            </div>
+          )}
+          {view?.flow === 'invite' && view?.step === 'consent' && view.target && (
+            <div className="slip" aria-label="The new job">
+              <div className="slip-head"><b>{view.target.role}</b><span>{view.agency}</span></div>
+              <div className="slip-row"><span className="k">{tr('time', L)}</span><span>{view.target.shift}</span></div>
+              <div className="slip-row"><span className="k">{tr('pay', L)}</span><span>₹{Number(view.target.pay).toLocaleString('en-IN')} {tr('aMonth', L)}</span></div>
+              <div className="slip-row"><span className="k">{tr('where', L)}</span><span>{view.target.area}</span></div>
+            </div>
+          )}
         </div>
 
         <footer className="call-foot">
@@ -247,6 +279,30 @@ export default function Call() {
             {phase === 'ended' && <Waveform active={false} />}
           </div>
 
+          {phase !== 'ended' && view?.step === 'language' && (
+            <>
+              <div className="choice-list" role="group" aria-label="Language">
+                {[['mr', 'मराठी'], ['hi', 'हिंदी'], ['en', 'English']].map(([k, l], i) => (
+                  <button key={k} lang={k} className={`choice ${i === 0 ? 'first' : ''}`} style={{ justifyContent: 'center' }} disabled={phase === 'thinking'} onClick={() => send({ text: l, confidence: 1 })}>{l}</button>
+                ))}
+              </div>
+              <p className="call-hint" lang={L}>{tr('keypadHint', L)}</p>
+            </>
+          )}
+          {phase !== 'ended' && view?.step === 'pick' && view.picks?.length > 1 && (
+            <>
+              <div className="choice-list" role="group" aria-label="Jobs">
+                {view.picks.map((j, i) => (
+                  <button key={j.id} className={`choice ${i === 0 ? 'first' : ''}`} disabled={phase === 'thinking'} onClick={() => send({ text: String(i + 1), confidence: 1 })}>
+                    <span className="n">{i + 1}</span>
+                    <span>{j.role}<span className="sub">{j.area} · ₹{Number(j.pay).toLocaleString('en-IN')} · {j.shiftType === 'night' ? tr('night', L) : tr('day', L)}</span></span>
+                  </button>
+                ))}
+              </div>
+              <p className="call-hint">{tr('pickHint', L)}</p>
+            </>
+          )}
+          {phase !== 'ended' && view?.flow === 'invite' && view?.step === 'consent' && <p className="call-hint">{tr('numberUnlock', L)}</p>}
           {phase !== 'ended' && (
             <div className={`call-actions ${yesno ? 'three' : ''}`}>
               <button className="btn-call-ghost" onClick={() => send({ action: 'human' })} disabled={!view}>{tr('human', L)}</button>

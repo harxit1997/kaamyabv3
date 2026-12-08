@@ -178,8 +178,10 @@ export function parseListing(text) {
   if (km) hit('max_km', Number(km[1]));
   const openings = t.match(/(\d{1,3})\s*(?:openings|posts|vacanc|positions|जागा|पद)/i) || t.match(/(?:openings|vacancies|posts)\D{0,4}(\d{1,3})/i);
   if (openings) hit('openings', Number(openings[1]));
-  const client = t.match(/(?:for|at)\s+(?:a\s+)?([A-Z][\w&.]*(?:\s+[A-Z][\w&.]*){0,3})/);
-  if (client && !AREA_BY_KEY[client[1].toLowerCase()]) hit('client', client[1].trim());
+  const named = t.match(/\b(?:client|company|site)\s*[:\-]\s*([^.,\n]{2,40})/i);
+  const client = t.match(/(?:for|at)\s+(?:a\s+|an\s+)?([A-Z][\w&.]*(?:\s+[A-Z][\w&.]*){0,3})/);
+  if (named) hit('client', named[1].trim());
+  else if (client && client[1].length > 3 && !AREA_BY_KEY[client[1].toLowerCase()]) hit('client', client[1].trim());
   if (/residential society|housing society|society/i.test(t) && !out.client) hit('client', 'Residential society');
   out.must = {
     age: out.age_min ? `Age ${out.age_min}${out.age_max ? ` to ${out.age_max}` : '+'}` : null,

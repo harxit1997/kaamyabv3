@@ -1,18 +1,25 @@
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import './styles.css';
+import './v3.css';
 import { StatusProvider } from './status.jsx';
 import { AuthProvider, GuestOnly, RequireAdmin, RequireAnyLogin, RequireUser } from './auth.jsx';
-// Admin (recruiter)
+// Agency (admin, laptop)
 import AdminLogin from './screens/AdminLogin.jsx';
 import { AdminLogout, WorkerLogout } from './screens/Logout.jsx';
+import Today from './screens/agency/Today.jsx';
+import AgJobs from './screens/agency/AgJobs.jsx';
+import NewJobV3 from './screens/agency/NewJobV3.jsx';
+import GetCandidates from './screens/agency/GetCandidates.jsx';
+import Candidates, { CandidatesIndex } from './screens/agency/Candidates.jsx';
+import SoftLeads from './screens/agency/SoftLeads.jsx';
+import LeadRequests from './screens/agency/LeadRequests.jsx';
+import Placements from './screens/agency/Placements.jsx';
+import JobDashboard from './screens/JobDashboard.jsx';
+import Scorecard from './screens/Scorecard.jsx';
+// Worker
 import Welcome from './screens/Welcome.jsx';
 import Account from './screens/Account.jsx';
-import JobDashboard from './screens/JobDashboard.jsx';
-import Jobs from './screens/Jobs.jsx';
-import NewJob from './screens/NewJob.jsx';
-import Scorecard from './screens/Scorecard.jsx';
-// Worker (end user)
 import WorkerLogin from './screens/WorkerLogin.jsx';
 import JobList from './screens/JobList.jsx';
 import JobDetail from './screens/JobDetail.jsx';
@@ -20,11 +27,16 @@ import MyJobs from './screens/MyJobs.jsx';
 import Ringing from './screens/Ringing.jsx';
 import Call from './screens/Call.jsx';
 import Done from './screens/Done.jsx';
+import JobLink from './screens/JobLink.jsx';
 
 // Old share links (/apply/:jobId) open the job in the worker app.
 function ApplyRedirect() {
   const { jobId } = useParams();
   return <Navigate to={`/jobs/${jobId}`} replace />;
+}
+function JobRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/admin/jobs/${id}/candidates`} replace />;
 }
 
 const admin = (el) => <RequireAdmin>{el}</RequireAdmin>;
@@ -51,15 +63,29 @@ createRoot(document.getElementById('root')).render(
           <Route path="/call/:id" element={caller(<Call />)} />
           <Route path="/call/:id/done" element={caller(<Done />)} />
 
-          {/* Admin (recruiter, laptop) */}
-          <Route path="/admin/login" element={<GuestOnly kind="admin" to="/admin"><AdminLogin /></GuestOnly>} />
+          {/* Hiring line: the job link page and its call (no login; the call carries a token) */}
+          <Route path="/j/:slug/:num" element={<JobLink />} />
+          <Route path="/line/:id" element={<Call />} />
+          <Route path="/line/:id/done" element={<Done />} />
+
+          {/* Agency (laptop) */}
+          <Route path="/admin/login" element={<GuestOnly kind="admin" to="/admin/today"><AdminLogin /></GuestOnly>} />
           <Route path="/admin/logout" element={<AdminLogout />} />
-          <Route path="/admin" element={<Navigate to="/admin/jobs" replace />} />
-          <Route path="/admin/reviews" element={<Navigate to="/admin/jobs" replace />} />
-          <Route path="/admin/jobs" element={admin(<Jobs />)} />
-          <Route path="/admin/jobs/new" element={admin(<NewJob />)} />
-          <Route path="/admin/jobs/:id" element={admin(<JobDashboard />)} />
+          <Route path="/admin" element={<Navigate to="/admin/today" replace />} />
+          <Route path="/admin/reviews" element={<Navigate to="/admin/today" replace />} />
+          <Route path="/admin/today" element={admin(<Today />)} />
+          <Route path="/admin/jobs" element={admin(<AgJobs />)} />
+          <Route path="/admin/jobs/new" element={admin(<NewJobV3 />)} />
+          <Route path="/admin/jobs/:id" element={admin(<JobRedirect />)} />
+          <Route path="/admin/jobs/:id/share" element={admin(<GetCandidates />)} />
+          <Route path="/admin/jobs/:id/candidates" element={admin(<Candidates />)} />
+          <Route path="/admin/jobs/:id/candidates/:cid" element={admin(<Candidates />)} />
+          <Route path="/admin/jobs/:id/lead-requests" element={admin(<LeadRequests />)} />
+          <Route path="/admin/jobs/:id/dashboard" element={admin(<JobDashboard />)} />
+          <Route path="/admin/candidates" element={admin(<CandidatesIndex />)} />
           <Route path="/admin/candidates/:id" element={admin(<Scorecard />)} />
+          <Route path="/admin/leads" element={admin(<SoftLeads />)} />
+          <Route path="/admin/placements" element={admin(<Placements />)} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

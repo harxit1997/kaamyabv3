@@ -11,6 +11,7 @@
 // Same interface as createVoice() in voice.js, so the call screen drives both the same way.
 
 import { createVoice } from './voice.js';
+import { callQuery } from './callAuth.js';
 
 const SILENCE_MS = 7000; // no speech at all after a question -> report silence
 const MAX_ANSWER_MS = 25000;
@@ -177,7 +178,7 @@ export function createRealtimeVoice({ sessionId, lang, onBargeIn, onState }) {
       if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
       await new Promise((resolve, reject) => {
         const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-        const sock = new WebSocket(`${proto}://${location.host}/api/sessions/${encodeURIComponent(sessionId)}/live`);
+        const sock = new WebSocket(`${proto}://${location.host}/api/sessions/${encodeURIComponent(sessionId)}/live${callQuery() ? `?${callQuery()}` : ''}`);
         const t = setTimeout(() => { sock.close(); reject(new Error('timeout')); }, 8000);
         sock.onmessage = (ev) => {
           let m;
@@ -227,7 +228,7 @@ export function createRealtimeVoice({ sessionId, lang, onBargeIn, onState }) {
       setState('speaking');
       return new Promise((resolve) => {
         speaking = { text, resolve };
-        const a = new Audio(`/api/tts/stream?lang=${lang}&text=${encodeURIComponent(text)}`);
+        const a = new Audio(`/api/tts/stream?lang=${lang}&text=${encodeURIComponent(text)}${callQuery() ? `&${callQuery()}` : ''}`);
         audio = a;
         a.onended = () => { if (audio === a) finishSpeak({ spoken: true }); };
         a.onerror = async () => {

@@ -5,12 +5,14 @@ import { api } from '../api.js';
 import { createVoice } from '../voice.js';
 import { useStatus } from '../status.jsx';
 import { useAuth } from '../auth.jsx';
+import { getCallAuth } from '../callAuth.js';
 import { tr } from '../i18n.js';
 
 export default function Done() {
   const { id } = useParams();
   const status = useStatus();
-  const { user } = useAuth();
+  const { user, admin } = useAuth();
+  const lineCaller = !user && !admin && getCallAuth()?.id === id;
   const [v, setV] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -70,7 +72,7 @@ export default function Done() {
             )}
             {v.status === 'review' && (
               <>
-                <h1>{tr('thanks', L, { name: v.firstName })}</h1>
+                <h1>{v.flow === 'job' ? tr('thanks', L, { name: v.firstName }) : tr('thanksName', L, { name: v.firstName })}</h1>
                 <p className="sub">{tr('reviewSub', L, { agency: v.agency })}</p>
               </>
             )}
@@ -129,7 +131,7 @@ export default function Done() {
               <>
                 <h1>{tr('notFitTitle', L)}</h1>
                 <div style={{ height: 14 }} />
-                <div className="reason">{tr(`reason_${v.failed || 'distance'}`, L)}</div>
+                {v.failed && <div className="reason">{tr(`reason_${v.failed}`, L, { km: v.job?.maxKm || 10, range: v.job?.ageMax ? `${v.job.ageMin} – ${v.job.ageMax}` : `${v.job?.ageMin || 18}+` })}</div>}
                 {v.offers.length > 0 ? (
                   <>
                     <div className="group-label" style={{ margin: '4px 2px 10px' }}>{tr('offersTitle', L)}</div>
@@ -149,19 +151,34 @@ export default function Done() {
               </>
             )}
 
-            {v.status === 'fit' && (
+            {v.flow !== 'job' && v.pool && (
+              <section className="pool-card" aria-label={tr('poolTitle', L)}>
+                <div className="row"><b>{tr('poolTitle', L)}</b><span className={v.pool.consent ? 'on' : ''}>{v.pool.consent ? tr('poolOn', L) : tr('poolOff', L)}</span></div>
+                <p>{v.pool.consent ? tr('poolOnSub', L) : tr('poolOffSub', L)}</p>
+              </section>
+            )}
+            {v.flow !== 'job' && booked && v.referral?.code && v.referral.bonus > 0 && v.agencySlug && v.target?.number && (
+              <section className="ref-card">
+                <b>{tr('referTitle', L)}</b>
+                <p>{tr('referSub', L, { agency: v.agency, bonus: v.referral.bonus.toLocaleString('en-IN') })}</p>
+                <a className="btn btn-black btn-lg btn-block" target="_blank" rel="noreferrer"
+                  href={`https://wa.me/?text=${encodeURIComponent(`${v.target.role}, ${v.target.area}. ₹${Number(v.target.pay).toLocaleString('en-IN')}. ${v.hiringNumber || ''} ${window.location.origin}/j/${v.agencySlug}/${v.target.number}?ref=${v.referral.code}&lang=${L}`)}`}>{tr('referSend', L)}</a>
+              </section>
+            )}
+
+            {v.status === 'fit' && v.flow === 'job' && (
               <div className="explain" style={{ marginTop: 'auto' }}>
                 <b>{tr('wrongTurn', L)}</b>
                 <p>{tr('wrongTurnBody', L)}</p>
               </div>
             )}
-            {user ? (
+            {lineCaller ? null : user ? (
               <div className="done-nav">
                 <Link className="btn btn-outline btn-lg" to="/my">{tr('navMy', L)}</Link>
                 <Link className="btn btn-soft btn-lg" to="/jobs">{tr('allJobs', L)}</Link>
               </div>
             ) : (
-              <div className="done-nav"><Link className="btn btn-outline btn-lg" to="/admin/jobs">Back to jobs</Link></div>
+              <div className="done-nav"><Link className="btn btn-outline btn-lg" to="/admin/today">Back to the agency screens</Link></div>
             )}
           </div>
         )}

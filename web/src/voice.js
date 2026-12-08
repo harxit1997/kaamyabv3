@@ -7,6 +7,7 @@
 // In both modes 6 seconds of silence is reported as { silence: true }.
 
 import { SPEECH_LANG } from './i18n.js';
+import { callHeaders } from './callAuth.js';
 
 const SILENCE_MS = 6000;
 const Recognition = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
@@ -81,7 +82,7 @@ function speakBrowser(text, lang, signal) {
 }
 
 async function speakLive(text, lang, signal) {
-  const res = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang }), signal });
+  const res = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json', ...callHeaders() }, body: JSON.stringify({ text, lang }), signal });
   if (!res.ok) throw new Error('tts failed');
   const url = URL.createObjectURL(await res.blob());
   const audio = new Audio(url);
@@ -212,7 +213,7 @@ async function listenLive(lang, { onLevel, signal }) {
   if (outcome === 'silence') return { silence: true };
   const blob = new Blob(parts, { type: recorder.mimeType || 'audio/webm' });
   try {
-    const res = await fetch(`/api/stt?lang=${lang}`, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob, signal });
+    const res = await fetch(`/api/stt?lang=${lang}`, { method: 'POST', headers: { 'Content-Type': blob.type, ...callHeaders() }, body: blob, signal });
     if (!res.ok) throw new Error('stt failed');
     const json = await res.json();
     return json.text ? json : { text: '', confidence: 0 };
