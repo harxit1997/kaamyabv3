@@ -147,7 +147,12 @@ export function endPhone(payload, now = Date.now()) {
     replayVariables(c, payload?.final_agent_variables || {}, now);
     c = store.getCandidate(id);
   }
-  store.updateCandidate(c.id, { phone_call: { ...(c.phone_call || {}), interaction_id: interaction || c.phone_call?.interaction_id || null, status: 'ended', duration, ended_at: now, transcript } });
+  // Sarvam's start tool cannot send the caller's number, so it arrives here: save it on the call.
+  const callerPhone = digits(payload?.user_phone_number);
+  const learnedPhone = !c.phone && callerPhone ? callerPhone : null;
+  store.updateCandidate(c.id, { ...(learnedPhone ? { phone: learnedPhone } : {}), phone_call: { ...(c.phone_call || {}), interaction_id: interaction || c.phone_call?.interaction_id || null, status: 'ended', duration, ended_at: now, transcript } });
+  // The interview already finished without a number: build the worker profile now.
+  if (learnedPhone && c.status !== 'on_call') net.recordWorker(c.id, now);
   if (c.status === 'on_call') {
     // Line dropped mid-interview: the engine treats it as silence (call back).
     let state = c.state;

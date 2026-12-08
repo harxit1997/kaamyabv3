@@ -43,20 +43,31 @@ still missing and the exact prompt, tool URLs and webhook URL to paste into Sarv
 
 ## 2. The agent in Sarvam's platform
 
-1. **Language and voice.** Allow Hindi, Marathi and English. Pick a female voice (the agent is called Riya).
-2. **Prompt.** Paste the prompt from `/api/admin/phone-line` (it's also `AGENT_PROMPT` in `server/voice-line.js`).
-3. **Variables.** Add the input variables `call_id`, `first_message` and `language`. Add the output variables
-   from the setup JSON too; they are used only as the fallback.
-4. **First message.** Set it to `{{first_message}}`.
-5. **Tool `kaamyab_start`.** Lifecycle *on start*, `POST {PUBLIC_URL}/api/voice/sarvam/start`.
-   - Auth: API key, header `X-Kaamyab-Key`, value your `SARVAM_VA_TOOL_KEY`.
-   - Body: `caller` = call context **User Identifier**, `interaction_id` = **Interaction ID**, `call_id` = `{{call_id}}`.
-   - Save the response fields `call_id`, `first_message` and `language` into the variables of the same name.
-   - Max wait: 10 s.
-6. **Tool `kaamyab_turn`.** Lifecycle *run*, `POST {PUBLIC_URL}/api/voice/sarvam/turn`, with the same auth.
-   - Body: `call_id` = `{{call_id}}`, `said` = the caller's exact words.
-   - Tell the agent to say `say` word for word, and to end the call when `done` is true.
-   - Max wait: 10 s. Turns usually take under 3 s with the LLM on, and well under a second with rules only.
+The console is at indus.sarvam.ai → Voice Agents → Agents → Create from scratch.
+
+1. **Settings.** Languages allowed: Hindi, Marathi and English only. Starting language: Marathi (the
+   engine greets in the agency's language). A female voice (the agent is called Riya), speed 1.0,
+   model temperature at the lowest ("Compliant").
+2. **Instructions.** Paste the prompt from `/api/admin/phone-line` (it's also `AGENT_PROMPT` in `server/voice-line.js`).
+   Name the built-in tools in it: *Change Output Language* when the tool's language changes, *End
+   Interaction* when `done` is true.
+3. **Variables.** Add the input variables `call_id` (no default), `first_message` (a short fallback
+   greeting) and `language` (default Hindi). Output variables are only a fallback.
+4. **Greeting.** Set it to `{{first_message}}`, and open **Translations** and set every language
+   (male and female) to `{{first_message}}` too. Otherwise the console speaks its own stale translation.
+5. **Tool `kaamyab_start`.** API Tool, *When the call starts*, `POST {PUBLIC_URL}/api/voice/sarvam/start`.
+   - Auth: Api Key, header `X-Kaamyab-Key`, value a secret holding your `SARVAM_VA_TOOL_KEY`.
+   - Body: `call_id` = agent variable `call_id`. (The on-start tool cannot send the caller's number;
+     the end-of-call webhook brings it, and the server saves it then.)
+   - Advanced → Save reply into variables: `call_id`, `first_message` and `language` into the variables of the same name.
+6. **Tool `kaamyab_turn`.** API Tool, *During the conversation*, `POST {PUBLIC_URL}/api/voice/sarvam/turn`, same auth.
+   - Body: `call_id` = agent variable `call_id`; `said` = *Let the agent decide*, described as the caller's exact words.
+   - Click **Send** once (with a real `call_id` in Test inputs) so the response fields appear, then set
+     "Send fields from the API response to the agent" to: Say exactly this, word for word, without
+     changing or translating it: `@say` End the call after saying it if this is true: `@done` Language: `@language`.
+     Left empty, the agent only hears "Request completed successfully".
+   - Max wait: 15 s. Turns usually take under 3 s with the LLM on, and well under a second with rules only.
+   - Test it in **Test agent → Chat** before deploying, then **Commit** a version.
 7. **Webhook.** `{PUBLIC_URL}/api/webhooks/sarvam-inbound?key={SARVAM_VA_TOOL_KEY}`. If you use a stored
    webhook config instead, put its signing secret in `SARVAM_VA_WEBHOOK_SIGNING_SECRET`; the
    `Sarvam-Signature` header is then checked and `?key=` isn't needed.

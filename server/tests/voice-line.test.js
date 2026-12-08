@@ -125,3 +125,18 @@ test('setup text names the tools and never contains the key', () => {
   delete process.env.PUBLIC_URL;
   assert.ok(inboundMissing().includes('PUBLIC_URL'));
 });
+
+test('a call started without the caller number gets it from the end-of-call webhook, with a worker profile', async () => {
+  // Sarvam's on-start tool cannot send the caller's number; the webhook carries user_phone_number.
+  const s = startPhone({});
+  for (const said of SCRIPT) if ((await phoneTurn({ call_id: s.call_id, said })).done) break;
+  let c = store.getCandidate(s.call_id);
+  assert.equal(c.phone, '');
+  assert.equal(c.worker_id ?? null, null, 'no profile without a number');
+  endPhone({ interaction_id: 'int-nophone', user_phone_number: '+919822077001', duration: 180, final_agent_variables: { call_id: s.call_id } });
+  c = store.getCandidate(s.call_id);
+  assert.equal(c.phone, '9822077001');
+  assert.ok(c.worker_id, 'worker profile created from the webhook number');
+  assert.equal(store.db.prepare('SELECT phone FROM workers WHERE id = ?').get(c.worker_id).phone, '9822077001');
+  assert.equal(c.status, 'fit');
+});
