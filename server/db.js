@@ -73,6 +73,100 @@ db.exec('CREATE INDEX IF NOT EXISTS candidates_by_user ON candidates(user_id)');
 try { db.exec('ALTER TABLE turns ADD COLUMN agent TEXT'); } catch { /* column already exists */ }
 try { db.exec('ALTER TABLE candidates ADD COLUMN phone_call TEXT'); } catch { /* column already exists */ }
 
+// v3: agencies with one hiring line each, a worker profile per phone number, placements, network
+// lead requests and a billing log (record only, nothing is charged).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS agencies (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    city TEXT NOT NULL,
+    hiring_number TEXT NOT NULL,
+    recruiter TEXT,
+    mobile TEXT,
+    data TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS workers (
+    id TEXT PRIMARY KEY,
+    phone TEXT NOT NULL UNIQUE,
+    name TEXT,
+    lang TEXT,
+    area_key TEXT,
+    roles TEXT,
+    experience_years REAL,
+    age INTEGER,
+    aadhaar INTEGER,
+    night_ok INTEGER,
+    expected_pay INTEGER,
+    join_key TEXT,
+    travel_km INTEGER,
+    consent INTEGER,
+    consent_call_id TEXT,
+    consent_at INTEGER,
+    status TEXT NOT NULL DEFAULT 'available',
+    intent_pct INTEGER,
+    intent TEXT,
+    last_active_at INTEGER,
+    source TEXT,
+    first_agency_id TEXT,
+    referral_code TEXT UNIQUE,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS placements (
+    id TEXT PRIMARY KEY,
+    worker_id TEXT NOT NULL,
+    candidate_id TEXT,
+    job_id TEXT NOT NULL,
+    agency_id TEXT NOT NULL,
+    source TEXT,
+    referred_by TEXT,
+    lead_request_id TEXT,
+    status TEXT NOT NULL DEFAULT 'working',
+    joined_at INTEGER NOT NULL,
+    day7_status TEXT,
+    day7_at INTEGER,
+    left_at INTEGER,
+    note TEXT
+  );
+  CREATE INDEX IF NOT EXISTS placements_by_worker ON placements(worker_id, status);
+  CREATE TABLE IF NOT EXISTS lead_requests (
+    id TEXT PRIMARY KEY,
+    agency_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    worker_id TEXT NOT NULL,
+    candidate_id TEXT,
+    network INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL,
+    tries INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS billing_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agency_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    ref TEXT,
+    amount INTEGER NOT NULL DEFAULT 0,
+    at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS line_stats (
+    agency_id TEXT NOT NULL,
+    job_id TEXT,
+    day TEXT NOT NULL,
+    hour INTEGER NOT NULL,
+    channel TEXT NOT NULL,
+    calls INTEGER NOT NULL DEFAULT 0,
+    finished INTEGER NOT NULL DEFAULT 0,
+    shortlisted INTEGER NOT NULL DEFAULT 0,
+    joined INTEGER NOT NULL DEFAULT 0
+  );
+`);
+for (const col of ['worker_id TEXT', 'agency_id TEXT', 'channel TEXT', 'referred_by TEXT', 'lead_request_id TEXT', 'fit_pct INTEGER', 'intent_pct INTEGER']) {
+  try { db.exec(`ALTER TABLE candidates ADD COLUMN ${col}`); } catch { /* column already exists */ }
+}
+db.exec('CREATE INDEX IF NOT EXISTS candidates_by_worker ON candidates(worker_id)');
+
 const parse = (s) => (s ? JSON.parse(s) : null);
 
 // ------------------------------------------------------------------ jobs
@@ -100,7 +194,7 @@ export function jobCount() {
 
 // ------------------------------------------------------------------ candidates
 
-const CAND_COLS = ['user_id', 'name', 'phone', 'lang', 'job_id', 'status', 'slot', 'rematch_job_id', 'summary', 'note', 'retry_at', 'human_callback', 'decision', 'decision_reason', 'applied_at', 'called_at', 'ended_at', 'state', 'scorecard', 'phone_call'];
+const CAND_COLS = ['user_id', 'name', 'phone', 'lang', 'job_id', 'status', 'slot', 'rematch_job_id', 'summary', 'note', 'retry_at', 'human_callback', 'decision', 'decision_reason', 'applied_at', 'called_at', 'ended_at', 'state', 'scorecard', 'phone_call', 'worker_id', 'agency_id', 'channel', 'referred_by', 'lead_request_id', 'fit_pct', 'intent_pct'];
 
 export function insertCandidate(c) {
   const cols = ['id', ...CAND_COLS];

@@ -5,11 +5,13 @@ import { randomUUID } from 'node:crypto';
 import * as store from './db.js';
 import { AGENCY } from './seed-data.js';
 import { AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
-import { DAY_KEYS, PERKS, ROLES, roleName, shiftText, slotText, slotShort, LANGS, offDaysText, workDaysOf } from './engine/i18n.js';
+import { DAY_KEYS, PERKS, ROLES, roleName, shiftText, slotText, slotShort, LANGS, offDaysText, workDaysOf, daysText } from './engine/i18n.js';
 import { createState, findOffers, PROGRESS_STEPS, progressOf, promptFor, respond, start } from './engine/interview.js';
 import { buildScorecard, summarize } from './engine/scorecard.js';
 import { STEP_OF_SLOT, buildTurnContext, composeReply, validateTurn } from './engine/conversation.js';
-import { extractYesNo } from './engine/extract.js';
+import { extractName, extractYesNo } from './engine/extract.js';
+import { fitScore, intentScore } from './engine/scores.js';
+import * as net from './network.js';
 
 // ------------------------------------------------------------------ jobs
 
@@ -30,9 +32,14 @@ export function findJob(id) {
   return hydrateJob(store.getJob(id));
 }
 
-export function ctxFor(jobId) {
-  const jobs = allJobs();
-  return { job: jobs.find((j) => j.id === jobId), jobs, agency: AGENCY };
+/** Engine context: the job, the agency's open and closed jobs (other agencies' jobs are never offered). */
+export function ctxFor(jobId, agencyId = null) {
+  const every = allJobs();
+  const job = every.find((j) => j.id === jobId);
+  const agency = agencyId || job?.agency_id || 'quickstaff';
+  const jobs = every.filter((j) => (j.agency_id || 'quickstaff') === agency);
+  const a = net.getAgency(agency);
+  return { job, jobs, agency: a ? { ...AGENCY, name: a.name, city: a.city, phone: a.hiring_number } : AGENCY };
 }
 
 /**
@@ -72,6 +79,16 @@ export function jobSummary(job, lang = 'en', homeKey = null) {
     offDays: offDaysText(job, lang),
     openings: job.openings || null,
     status: job.status,
+    number: job.number || null,
+    client: job.client || null,
+    agencyId: job.agency_id || 'quickstaff',
+    interviewAt: job.interview_at || job.address,
+    days: daysText(job, lang),
+    daysEn: daysText(job, 'en'),
+    maxKm: job.max_km || 10,
+    ageMin: job.age_min || 18,
+    ageMax: job.age_max || null,
+    referralBonus: job.referral_bonus || 0,
   };
 }
 
@@ -226,7 +243,7 @@ function requireCandidate(id) {
 export function answerCall(id, now = Date.now(), { demo = null } = {}) {
   const c = requireCandidate(id);
   if (c.status !== 'calling') return sessionView(id);
-  const ctx = ctxFor(c.job_id);
+  const ctx = ctxFor(c.job_id, c.agency_id);
   // demo: why this call runs in Demo mode ('ip_limit', 'daily_limit', 'credit_used_up'), or null.
   const { state, messages } = start(demo ? { ...c.state, demo } : c.state, ctx);
   for (const m of messages) store.insertTurn(id, m, now);
@@ -337,7 +354,7 @@ async function respondWithLlm(c, input, ctx, converse) {
 export async function submitTurn(id, input, { now = Date.now(), translate = null, agent = null, converse = null, onLlm = null } = {}) {
   const c = requireCandidate(id);
   if (c.status !== 'on_call') throw httpError(409, 'This call is not active');
-  const ctx = ctxFor(c.job_id);
+  const ctx = ctxFor(c.job_id, c.agency_id);
   let result;
   if (converse) {
     const out = await respondWithLlm(c, input, ctx, converse);
@@ -356,10 +373,20 @@ export async function submitTurn(id, input, { now = Date.now(), translate = null
       }
     }
     store.insertTurn(id, result.candidate, now);
+    const nm = result.state.answers?.name;
+    if (result.candidate.step === 'name' && nm && nm.value === nm.local && /^[ -~]+$/.test(result.candidate.text_en || '')) {
+      nm.value = extractName(result.candidate.text_en) || nm.value;
+    }
   }
   let t = now + 1;
   for (const m of result.messages) store.insertTurn(id, m, t++);
-  store.updateCandidate(id, { state: result.state });
+  const patch = { state: result.state };
+  if (result.state.flow === 'line') {
+    if (!c.job_id && result.state.originalJobId) patch.job_id = result.state.originalJobId;
+    if (result.state.answers?.name?.value && (!c.name || c.name === 'Caller')) patch.name = result.state.answers.name.value;
+    if (result.state.lang !== c.lang) patch.lang = result.state.lang;
+  }
+  store.updateCandidate(id, patch);
   if (result.done) finalize(id, result.state, now);
   return { ...sessionView(id), newMessages: result.messages, candidateTurn: result.candidate };
 }
@@ -368,15 +395,24 @@ export async function submitTurn(id, input, { now = Date.now(), translate = null
 export function finalize(id, state, now = Date.now()) {
   const c = store.getCandidate(id);
   const jobs = allJobs();
-  const job = jobs.find((j) => j.id === c.job_id);
-  const sc = buildScorecard(state, job, jobs);
+  const job = jobs.find((j) => j.id === (c.job_id || state.originalJobId));
+  const sc = job ? buildScorecard(state, job, jobs) : { must: [], met: 0, total: 0, answers: [], asked: [], otherQuestions: state.answers?.otherQuestions || [], outcome: state.outcome, endReason: state.endReason, review: state.review, slot: null, rematch: null, readbackConfirmed: false };
+  // v3: scores computed by code, the terms read-back and the consent, for the scorecard.
+  const target = jobs.find((j) => j.id === (state.rematchJobId || c.job_id || state.originalJobId));
+  sc.fit = fitScore(state, target || job);
+  sc.intent = intentScore(state, target || job);
+  sc.terms = state.answers?.terms || null;
+  sc.pool = state.answers?.pool || null;
+  sc.travel = state.answers?.travel || null;
+  sc.otherRoles = state.answers?.otherRoles || null;
+  sc.work = state.answers?.work || null;
   const patch = {
     status: state.outcome,
     slot: state.slot,
     rematch_job_id: state.rematchJobId,
     ended_at: now,
     scorecard: sc,
-    summary: summarize(sc, job),
+    summary: job ? summarize(sc, job) : state.endReason === 'human' ? 'Asked for a person before picking a job.' : state.endReason === 'opt_out' ? 'Asked not to be called again.' : 'No open job matched what they want.',
     human_callback: state.human ? 1 : 0,
   };
   if (state.human) patch.note = 'Asked for a person';
@@ -385,7 +421,40 @@ export function finalize(id, state, now = Date.now()) {
     patch.retry_at = `${String(retry.getHours()).padStart(2, '0')}:${String(retry.getMinutes()).padStart(2, '0')}`;
     patch.note = state.endReason === 'declined' ? 'Asked to be called later' : 'Line went silent';
   }
+  if (state.endReason === 'opt_out') patch.summary = 'Asked not to be called again.';
+  if (state.endReason === 'declined' && state.flow === 'invite') patch.summary = 'Not interested in this job. Still open to other jobs.';
+  if (!c.job_id && state.originalJobId) patch.job_id = state.originalJobId;
   store.updateCandidate(id, patch);
+  // The worker profile (one per phone number) and any network-lead request this call answered.
+  try {
+    net.recordWorker(id, now);
+    net.applyLeadResult(id, now);
+  } catch (e) {
+    console.error('Could not update the worker profile:', e.message);
+  }
+}
+
+/**
+ * A call to an agency's hiring line: in the browser (demo), from a job's link page, or a real
+ * inbound phone call. The call picks the job unless a job number came with it.
+ */
+export function startLineCall({ agencyId = 'quickstaff', lang = null, phone = '', name = '', jobId = null, channel = 'inbound_call', ref = null }, now = Date.now()) {
+  const agency = net.getAgency(agencyId);
+  if (!agency) throw httpError(404, 'Agency not found');
+  const known = phone ? net.workerByPhone(phone) : null;
+  const preset = jobId ? findJob(jobId) : null;
+  const presetOk = preset && preset.status === 'open' && (preset.agency_id || 'quickstaff') === agencyId ? preset : null;
+  const hint = ['hi', 'mr', 'en'].includes(lang) ? lang : known?.lang || agency.languages?.[0] || 'mr';
+  const callerName = String(name || known?.name || '').trim().slice(0, 60);
+  const referrer = ref ? net.workerByReferral(ref) : null;
+  const id = randomUUID().slice(0, 8);
+  store.insertCandidate({
+    id, name: callerName || 'Caller', phone: String(phone || '').replace(/\D/g, '').slice(-10), lang: hint,
+    job_id: presetOk?.id || '', status: 'calling', applied_at: now,
+    state: createState({ job: null, lang: hint, name: callerName, flow: 'line', presetJobId: presetOk?.id || null }),
+    agency_id: agencyId, channel: referrer ? 'referral' : channel, referred_by: referrer?.id || null, worker_id: known?.id || null,
+  });
+  return id;
 }
 
 /** Candidate changes their interview slot on the outcome screen. */
@@ -404,7 +473,7 @@ export function chooseSlot(id, index) {
 export function acceptOffer(id, jobId) {
   const c = requireCandidate(id);
   if (c.status !== 'not_fit') throw httpError(400, 'Nothing to accept');
-  const offers = findOffers(c.state, ctxFor(c.job_id));
+  const offers = findOffers(c.state, ctxFor(c.job_id, c.agency_id));
   if (!offers.includes(jobId)) throw httpError(400, 'That job is not available');
   const alt = findJob(jobId);
   const state = { ...c.state, rematchJobId: jobId, jobId, slot: alt.slots[0], outcome: 'rematched' };
@@ -430,7 +499,7 @@ export function recruiterDecision(id, { action, reason }) {
 
 // ------------------------------------------------------------------ views
 
-const STEP_EXPECTS_YESNO = new Set(['consent', 'shift', 'aadhaar', 'readback', 'offer', 'slot']);
+const STEP_EXPECTS_YESNO = new Set(['consent', 'shift', 'aadhaar', 'readback', 'offer', 'slot', 'other_roles', 'terms', 'pool']);
 
 /** What the candidate's phone screens need. */
 export function sessionView(id) {
@@ -443,8 +512,10 @@ export function sessionView(id) {
   const lastBot = [...turns].reverse().find((t) => t.speaker === 'bot');
   const state = c.state || {};
   let offers = [];
-  if (c.status === 'not_fit') offers = findOffers(state, ctxFor(c.job_id)).map((jid) => jobSummary(findJob(jid), lang, home));
+  if (c.status === 'not_fit') offers = findOffers(state, ctxFor(c.job_id, c.agency_id)).map((jid) => jobSummary(findJob(jid), lang, home));
   const failedKey = state.failed?.[0] || null;
+  const agency = net.getAgency(c.agency_id || job?.agency_id || 'quickstaff');
+  const worker = c.worker_id ? net.getWorker(c.worker_id) : null;
   return {
     id: c.id,
     name: c.name,
@@ -454,9 +525,9 @@ export function sessionView(id) {
     step: state.step,
     progress: progressOf(state),
     progressSteps: PROGRESS_STEPS,
-    expect: state.mode === 'yesno' || STEP_EXPECTS_YESNO.has(state.step) ? 'yesno' : 'free',
+    expect: state.mode === 'yesno' || STEP_EXPECTS_YESNO.has(state.step) || (state.step === 'pick' && state.picks?.length === 1) ? 'yesno' : 'free',
     done: !!state.done || ['callback', 'fit', 'review', 'rematched', 'not_fit'].includes(c.status),
-    agency: AGENCY.name,
+    agency: agency?.name || AGENCY.name,
     job: jobSummary(job, lang, home),
     target: jobSummary(target, lang, home),
     slot: c.slot,
@@ -470,6 +541,13 @@ export function sessionView(id) {
     turns: turns.map((t) => ({ id: t.id, speaker: t.speaker, text: t.text, text_en: t.text_en, kind: t.kind, step: t.step, confidence: t.confidence, agent: t.agent || null })),
     startedAt: c.called_at,
     demo: state.demo || null, // this call runs in Demo mode (browser speech, rules)
+    flow: state.flow || 'job',
+    picks: state.step === 'pick' ? (state.picks || []).map((jid) => jobSummary(findJob(jid), lang, home)) : [],
+    terms: state.answers?.terms || null,
+    pool: state.answers?.pool || null,
+    referral: worker ? { code: worker.referral_code, bonus: target?.referral_bonus || 0 } : null,
+    hiringNumber: agency?.hiring_number || null,
+    agencySlug: agency?.slug || null,
   };
 }
 

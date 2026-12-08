@@ -489,5 +489,10 @@
     "hi": "क्या आपकी उम्र {ageMin} से {ageMax} साल के बीच है?",
     "mr": "तुमचं वय {ageMin} ते {ageMax} वर्षांच्या मध्ये आहे का?",
     "en": "Are you between {ageMin} and {ageMax} years old?"
+  },
+  "name_ask": {
+    "hi": "आपका नाम क्या है?",
+    "mr": "तुमचं नाव काय?",
+    "en": "What is your name?"
   }
 }

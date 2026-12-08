@@ -1,9 +1,16 @@
-// Seeds the database on first start: the agency's open jobs, and 16 registered workers whose
-// screening calls are played through the real interview engine (6 Hindi, 6 Marathi, 4 English).
+// Seeds the database on first start (everything here is labelled "Demo data" in the UI):
+//  - QuickStaff (Pune) with its hiring line, and SecurServe, a second agency on the Kaamyab network.
+//  - QuickStaff jobs 208-213 (older; 16 registered workers whose screening calls are played through the
+//    real interview engine) and 214-217 (the v3 jobs on the screens).
+//  - Calls to QuickStaff's hiring line, also played through the engine (language, job pick, terms...).
+//  - Worker profiles in the network, recent joiners (placements) and network-lead requests for job 214.
+//  - Aggregate call counts by hour and by source for the charts (not call records).
 
 import * as store from './db.js';
+import * as net from './network.js';
 import { JOBS, CANDIDATES } from './seed-data.js';
-import { answerCall, applyToJob, submitTurn } from './service.js';
+import { AGENCIES, V3_JOBS, LINE_CALLS, POOL_WORKERS, PLACEMENTS, LINE_STATS } from './seed-v3.js';
+import { answerCall, applyToJob, startLineCall, submitTurn } from './service.js';
 
 const YES = { hi: ['हाँ जी।', 'Yes.'], mr: ['हो.', 'Yes.'], en: ['Yes.', 'Yes.'] };
 const KM = { hi: ['दस किलोमीटर तक।', 'Up to ten kilometres.'], mr: ['दहा किलोमीटरपर्यंत.', 'Up to ten kilometres.'], en: ['About ten kilometres.', 'About ten kilometres.'] };
@@ -15,19 +22,50 @@ export function autoAnswer(step, c) {
   return step === 'travel' ? KM[c.lang] : YES[c.lang];
 }
 
+const OLD_CLIENTS = { 'picker-hadapsar': 'FreshCart dark store', 'packer-kharadi': 'ShipFast fulfilment', 'guard-vimannagar': 'Phoenix Tower', 'picker-wakad': 'FreshCart dark store', 'rider-kothrud': 'QuickBite delivery hub', 'hk-hinjewadi': 'Tech park Phase 1' };
+const KEEP_OPEN = new Set(['picker-hadapsar']);
+const H = 3600000;
+const D = 24 * H;
+
+/** Plays one call's scripted answers through the engine. `auto` answers the v3 steps for old scripts. */
+async function play(id, script, startAt, { auto = null } = {}) {
+  let t = startAt + 14000; // the greeting takes ~14 s
+  const queue = [...script];
+  for (let guard = 0; guard < 80; guard++) {
+    const step = store.getCandidate(id).state?.step;
+    const line = (auto && autoAnswer(step, auto)) || queue.shift();
+    if (!line) break;
+    const input = Array.isArray(line) ? { text: line[0], text_en: line[1], confidence: 0.9, at: t } : { ...line, at: t };
+    t += input.silence ? 6500 : 3000 + Math.min(9000, (input.text?.length || 10) * 90);
+    const view = await submitTurn(id, input, { now: t });
+    const spoken = (view.newMessages || []).reduce((n, m) => n + m.text.length, 0);
+    t += 1500 + spoken * 70;
+    if (view.done) break;
+  }
+  return t;
+}
+
 export async function seedIfEmpty({ quiet = false } = {}) {
   if (store.jobCount() > 0) return false;
   const now = Date.now();
-  JOBS.forEach((job, i) => store.insertJob(job, now - (JOBS.length - i) * 86400000));
+  for (const a of AGENCIES) net.insertAgency(a, now - 90 * D);
+  JOBS.forEach((job, i) => store.insertJob({ ...job, number: String(208 + i), agency_id: 'quickstaff', client: OLD_CLIENTS[job.id] }, now - (20 - i) * D));
+  V3_JOBS.forEach((job, i) => store.insertJob(job, now - (7 - i) * D));
 
+  // Worker profiles already in the network (they first called SecurServe or QuickStaff).
+  for (const w of POOL_WORKERS) {
+    const { daysAgo: _d, first, ...row } = w;
+    net.insertWorker({ ...row, first_agency_id: first, consent_at: row.consent ? row.last_active_at : null }, row.last_active_at - D);
+  }
+
+  // Older applications from the worker app (jobs 208-213).
   for (const [i, c] of CANDIDATES.entries()) {
-    const appliedAt = now - c.appliedMinsAgo * 60000;
-    // Each seeded candidate is a registered worker who can log in with their phone number.
-    const user = { id: `seed-${i + 1}`, name: c.name, phone: c.phone, lang: c.lang, created_at: appliedAt - 86400000 };
+    const appliedAt = now - c.appliedMinsAgo * 60000 - 2 * D;
+    const user = { id: `seed-${i + 1}`, name: c.name, phone: c.phone, lang: c.lang, created_at: appliedAt - D };
     store.insertUser(user);
     const id = applyToJob({ jobId: c.job, user, lang: c.lang }, appliedAt);
+    store.updateCandidate(id, { agency_id: 'quickstaff', channel: 'app' });
     const calledAt = appliedAt + c.wait * 60000;
-
     if (c.noAnswer) {
       store.updateCandidate(id, {
         status: 'callback', note: c.noAnswer.note, retry_at: c.noAnswer.retry, called_at: calledAt, ended_at: calledAt,
@@ -35,27 +73,66 @@ export async function seedIfEmpty({ quiet = false } = {}) {
       });
       continue;
     }
-
     answerCall(id, calledAt);
-    let t = calledAt + 14000; // the greeting takes ~14 s
-    const script = [...c.script];
-    for (let guard = 0; guard < 60; guard++) {
-      // Scripts were written before the v3 steps (other roles, travel, terms read-back, pool
-      // consent): those get the candidate's v3 answers (or a plain yes) when the engine asks them.
-      const step = store.getCandidate(id).state?.step;
-      const auto = autoAnswer(step, c);
-      const line = auto || script.shift();
-      if (!line) break;
-      const input = Array.isArray(line) ? { text: line[0], text_en: line[1] ?? (c.lang === 'en' ? line[0] : undefined), confidence: 0.9 } : line;
-      t += input.silence ? 6500 : 3000 + Math.min(9000, (input.text?.length || 10) * 90);
-      const view = await submitTurn(id, input, { now: t });
-      // Time for Kaamyab to speak the next prompt.
-      const spoken = (view.newMessages || []).reduce((n, m) => n + m.text.length, 0);
-      t += 1500 + spoken * 70;
-      if (view.done) break;
-    }
+    await play(id, c.script, calledAt, { auto: c });
     if (c.retry) store.updateCandidate(id, { retry_at: c.retry });
   }
-  if (!quiet) console.log(`Seeded ${JOBS.length} jobs and ${CANDIDATES.length} workers with calls.`);
+  for (const j of JOBS) if (!KEEP_OPEN.has(j.id)) store.setJobStatus(j.id, 'closed');
+
+  // Calls to the hiring line (no job number needed; the call picks the job).
+  for (const c of LINE_CALLS) {
+    const at = now - c.hoursAgo * H;
+    const ref = c.referrer ? net.workerByPhone(c.referrer)?.referral_code : null;
+    const id = startLineCall({ agencyId: 'quickstaff', lang: c.lang, phone: c.phone, channel: c.channel, ref }, at - 2000);
+    answerCall(id, at);
+    await play(id, c.script, at);
+  }
+
+  // Recent joiners, with their day-7 check-ins.
+  for (const p of PLACEMENTS) {
+    let w = net.workerByPhone(p.phone);
+    if (!w) w = net.insertWorker({ phone: p.phone, name: p.name, lang: p.lang, area_key: p.area_key, roles: [store.getJob(p.job).role_key], consent: true, status: 'available', last_active_at: now - p.joinedDaysAgo * D, first_agency_id: p.firstAgency || 'quickstaff', source: p.source }, now - (p.joinedDaysAgo + 3) * D);
+    const joinedAt = now - p.joinedDaysAgo * D + 10 * H;
+    const referrer = p.referrer ? net.workerByPhone(p.referrer) : null;
+    const left = p.day7 === 'left';
+    store.db.prepare('INSERT INTO placements (id, worker_id, candidate_id, job_id, agency_id, source, referred_by, lead_request_id, status, joined_at, day7_status, day7_at, left_at, note) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(`pl-seed-${p.phone.slice(-3)}`, w.id, p.job, 'quickstaff', p.source, referrer?.id || null, p.network ? 'seed' : null, left ? 'left' : 'working', joinedAt,
+        p.day7, p.day7 ? joinedAt + 7 * D : null, left ? joinedAt + (p.leftOnDay || 4) * D : null, left ? `Left on day ${p.leftOnDay}` : null);
+    net.updateWorker(w.id, { status: left ? 'available' : 'placed' });
+    if (p.day7 === 'working' && referrer) net.logBilling('quickstaff', 'referral_bonus_due', `pl-seed-${p.phone.slice(-3)}`, 500, joinedAt + 7 * D);
+    if (p.network) net.logBilling('quickstaff', 'lead_unlocked', `pl-seed-${p.phone.slice(-3)}`, 0, joinedAt - 2 * D);
+  }
+
+  // Network leads requested for job 214: Sandeep says yes on the call, Faiz says no, Arjun never answers.
+  const want = ['9822041736', '9822041740', '9822041739'].map((ph) => net.workerByPhone(ph)?.id).filter(Boolean);
+  const leads = net.requestLeads('quickstaff', 'job-214', want, now - 30 * H);
+  for (const lr of leads) {
+    const w = net.getWorker(lr.worker_id);
+    const at = now - 26 * H;
+    if (w.phone === '9822041736') {
+      answerCall(lr.candidate_id, at);
+      await play(lr.candidate_id, [['हो, हवी आहे', 'Yes, I want it'], ['हिंजवडी', 'Hinjewadi'], ['हो चालेल', 'Yes, fine'], ['हो आहे', 'Yes, I have it'], ['एकतीस', 'Thirty-one'], ['हो बरोबर', 'Yes, correct'],
+        ['त्याला थांबवेन आणि सुपरवायझरला कळवेन', "I'd stop him and inform the supervisor"], ['तीन वर्षं सोसायटीत गार्ड', 'Three years as a society guard'], ['सोळा हजार', 'Sixteen thousand'], ['उद्यापासून', 'From tomorrow'],
+        ['नाही, फक्त गार्ड', 'No, only guard work'], ['बारा किलोमीटर', 'Twelve kilometres'], ['नाही', 'No'], ['हो', 'Yes'], ['हो', 'Yes'], ['हो', 'Yes']], at);
+    } else if (w.phone === '9822041740') {
+      answerCall(lr.candidate_id, at);
+      await play(lr.candidate_id, [['नहीं, अभी नहीं चाहिए', "No, I don't want it now"]], at);
+    } else {
+      store.updateCandidate(lr.candidate_id, { status: 'callback', note: 'No answer (3 tries in 48 hours)', called_at: at, ended_at: at, summary: 'Did not answer.' });
+      store.db.prepare("UPDATE lead_requests SET status = 'no_answer', tries = 3, updated_at = ? WHERE id = ?").run(at, lr.id);
+    }
+  }
+
+  // Aggregate demo counts for the charts.
+  const insertStat = store.db.prepare('INSERT INTO line_stats (agency_id, job_id, day, hour, channel, calls, finished, shortlisted, joined) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  LINE_STATS.hourly.forEach((n, hour) => {
+    const calls = Math.round(n * 0.47);
+    insertStat.run('quickstaff', null, 'today', hour, 'all', calls, Math.round(calls * 0.82), 0, 0);
+  });
+  for (const [jobId, chans] of Object.entries(LINE_STATS.byJob)) {
+    for (const [channel, [calls, shortlisted, joined]] of Object.entries(chans)) insertStat.run('quickstaff', jobId, '7d', -1, channel, calls, Math.round(calls * 0.82), shortlisted, joined);
+  }
+
+  if (!quiet) console.log(`Seeded ${AGENCIES.length} agencies, ${JOBS.length + V3_JOBS.length} jobs, ${CANDIDATES.length + LINE_CALLS.length} calls and ${POOL_WORKERS.length} network workers (demo data).`);
   return true;
 }

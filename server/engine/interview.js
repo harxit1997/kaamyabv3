@@ -26,7 +26,7 @@ import { AREA_BY_KEY, areaName, distanceKm } from './areas.js';
 import {
   extractAge, extractArea, extractChoice, extractCorrectionTarget, extractJoinDate, extractPay,
   extractTopics, extractYesNo, wantsHuman, wantsRepeat, normalize, DAY_WORDS,
-  extractLanguage, extractRoles, extractJobNumber, extractPick, extractKm, wantsOptOut, WAREHOUSE_ROLES,
+  extractLanguage, extractRoles, extractJobNumber, extractPick, extractKm, extractName, wantsOptOut, WAREHOUSE_ROLES,
 } from './extract.js';
 import { ROLES, jobVars, joinText, roleName, shiftText, slotText, t, workDaysOf } from './i18n.js';
 
@@ -46,11 +46,11 @@ const SCRIPTED_TOPICS = new Set(['pay', 'timing', 'weekly_off', 'pf', 'work', 'l
 const INTENT_OF = { ANSWER: 'answer', JOB_QUESTION: 'question', REPEAT_REQUEST: 'repeat', CLARIFICATION_NEEDED: 'unclear', HUMAN_REQUEST: 'human', OFF_TOPIC: 'offtopic', UNCLEAR: 'unclear' };
 const TOPIC_OF = { work: 'work', pay: 'pay', shift: 'timing', location: 'location', pf: 'pf', documents: 'documents', other: 'other' };
 const STEP_OF_SLOT = { area: 'area', shift_ok: 'shift', aadhaar: 'aadhaar', age: 'age', expected_pay: 'pay', joining_date: 'join', role_q1: 'q1', role_q2: 'q2' };
-const STEP_ORDER = ['language', 'consent', 'area', 'work', 'pick', 'shift', 'aadhaar', 'age', 'readback', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'questions', 'terms', 'pool', 'slot'];
+const STEP_ORDER = ['language', 'name', 'consent', 'area', 'work', 'pick', 'shift', 'aadhaar', 'age', 'readback', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'questions', 'terms', 'pool', 'slot'];
 const COLLECT_STEPS = new Set(['consent', 'area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'pay', 'join']);
 
 // Progress bar on the call screen has 9 segments.
-const PROGRESS = { language: 0, consent: 0, area: 1, work: 1, pick: 1, shift: 2, aadhaar: 2, age: 3, readback: 3, correct: 3, q1: 4, q2: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, pool: 8, offer: 8, slot: 8, end: 9 };
+const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, shift: 2, aadhaar: 2, age: 3, readback: 3, correct: 3, q1: 4, q2: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, pool: 8, offer: 8, slot: 8, end: 9 };
 export const PROGRESS_STEPS = 9;
 
 // Which steps expect a yes/no answer (the UI shows quick-reply buttons for these).
@@ -65,7 +65,7 @@ const NO_WORD = { hi: 'नहीं', mr: 'नाही', en: 'No' };
  * flow: 'job' (an application or outbound call about one job), 'line' (a caller on the agency's
  * hiring line: no job yet, the call picks one) or 'invite' (a pool worker called about a new job).
  */
-export function createState({ job, lang, name, flow = 'job' }) {
+export function createState({ job, lang, name, flow = 'job', presetJobId = null }) {
   const line = flow === 'line' || !job;
   return {
     lang: lang || 'mr',
@@ -74,6 +74,7 @@ export function createState({ job, lang, name, flow = 'job' }) {
     jobId: line ? null : job.id,
     originalJobId: line ? null : job.id,
     step: line ? 'language' : 'consent',
+    presetJobId: line ? presetJobId : null, // came from a job's link: skip "what work" and the list
     picks: [],
     mode: 'ask', // ask | simpler | yesno
     tries: 0,
@@ -146,6 +147,8 @@ export function promptFor(state, ctx) {
   switch (state.step) {
     case 'language':
       return bot(state, m === 'ask' ? 'line_greet' : 'language_simpler', both, { expect: 'free' });
+    case 'name':
+      return bot(state, 'name_ask', both, { expect: 'free' });
     case 'work':
       return bot(state, m === 'ask' ? 'work_ask' : 'work_simpler', both, { expect: 'free' });
     case 'pick':
@@ -279,7 +282,14 @@ function goTo(state, step) {
 
 /** Next step after a must-have step (or straight back to the read-back after a correction). */
 function nextAfterMust(state, ctx) {
-  if (state.flow === 'line' && !state.jobId && state.step === 'area') return goTo(state, 'work');
+  if (state.flow === 'line' && !state.jobId && state.step === 'area') {
+    const preset = state.presetJobId && ctx.jobs.find((j) => j.id === state.presetJobId && j.status === 'open');
+    if (!preset) return goTo(state, 'work');
+    state.jobId = preset.id;
+    state.originalJobId = preset.id;
+    if (state.answers.area?.key) state.answers.area.km = distanceKm(AREA_BY_KEY[state.answers.area.key], AREA_BY_KEY[preset.area_key]);
+    return goTo(state, stepAfterPick(preset));
+  }
   if (state.returnToReadback) {
     state.returnToReadback = false;
     return goTo(state, 'readback');
@@ -376,6 +386,7 @@ function finish(state, endReason) {
 export function computeOutcome(state) {
   if (state.human) return 'review';
   if (state.endReason === 'opt_out' || state.endReason === 'no_jobs') return 'not_fit';
+  if (state.endReason === 'declined' && state.flow === 'invite') return 'not_fit'; // not interested in this job
   if (state.endReason === 'silence' || state.endReason === 'declined') return 'callback';
   if (state.rematchJobId) return 'rematched';
   if (state.failed.length) return 'not_fit';
@@ -857,6 +868,7 @@ export function respond(state, input, ctx) {
       }
       retryOr(false, () => {
         s.answers.pay = { value: null, text };
+        addReview(s, 'Pay answer unclear');
         goTo(s, 'join');
       });
       if (s.step === 'join') messages.push(bot(s, 'move_on', {}));
@@ -956,11 +968,24 @@ export function respond(state, input, ctx) {
       if (extracted.value && extracted.confidence >= LOW_CONFIDENCE) {
         s.lang = extracted.value;
         messages.push(bot(s, 'language_set', {}));
+        goTo(s, s.name ? 'area' : 'name');
+        break;
+      }
+      retryOr(false, () => goTo(s, s.name ? 'area' : 'name'));
+      break;
+    }
+
+    case 'name': {
+      const name = extractName(text);
+      if (name) {
+        s.name = name.split(' ')[0];
+        const latin = input.text_en && /^[ -~]+$/.test(input.text_en) ? extractName(input.text_en) : null;
+        s.answers.name = { value: latin || name, local: name, text };
+        extracted = { value: name, confidence: 0.9 };
         goTo(s, 'area');
         break;
       }
-      // Answered straight away in a language ("मैं हडपसर में रहता हूँ"): keep the hint language and go on.
-      if (!retryOr(false, () => goTo(s, 'area'))) break;
+      retryOr(false, () => goTo(s, 'area'));
       break;
     }
 

@@ -481,3 +481,13 @@ export function wantsOptOut(text) {
   const norm = normalize(text);
   return OPT_OUT.some((re) => re.test(norm));
 }
+
+const NAME_FILLERS = new Set(['mera', 'naam', 'nam', 'hai', 'he', 'maza', 'majha', 'maj', 'nav', 'naav', 'aahe', 'ahe', 'my', 'name', 'is', 'i', 'am', 'im', 'this', 'ji', 'sir', 'madam', 'main', 'mai', 'me', 'mi', 'hoon', 'hu', 'bol', 'raha', 'rahi', 'boltoy', 'boltey', 'speaking',
+  'मेरा', 'नाम', 'है', 'हैं', 'माझं', 'माझे', 'माझा', 'नाव', 'आहे', 'मैं', 'मी', 'हूँ', 'हूं', 'जी', 'बोल', 'रहा', 'रही', 'बोलतोय', 'बोलतेय', 'मेरे', 'को', 'कहते', 'म्हणतात', 'मला']);
+/** A caller's name from "mera naam Santosh Pawar hai" (up to 3 words), or null. */
+export function extractName(text) {
+  const words = String(text || '').normalize('NFC').replace(/[।॥.,!?;:"“”'‘’()]/g, ' ').split(/\s+/).filter(Boolean);
+  const kept = words.filter((w) => !NAME_FILLERS.has(w.toLowerCase()) && !/\d/.test(w)).slice(0, 3);
+  if (!kept.length || kept.join('').length < 2) return null;
+  return kept.map((w) => (/^[a-z]/i.test(w) ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w)).join(' ');
+}

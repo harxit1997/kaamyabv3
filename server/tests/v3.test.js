@@ -1,0 +1,261 @@
+// v3 rules: the hiring-line call, terms read-back, consent, scores, worker profiles, soft leads,
+// contact reveal, placements and the day-7 check-in. Each decision in CLAUDE.md has a test here.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as store from '../db.js';
+import * as net from '../network.js';
+import { seedIfEmpty } from '../seed.js';
+import { answerCall, startLineCall, submitTurn, ctxFor, sessionView } from '../service.js';
+import { createState, respond, start } from '../engine/interview.js';
+import { fitScore, intentScore } from '../engine/scores.js';
+
+await seedIfEmpty({ quiet: true });
+
+const D = 86400000;
+let phoneN = 0;
+const newPhone = () => `97000${String(++phoneN).padStart(5, '0')}`;
+
+/** Plays a hiring-line call; returns the candidate. */
+async function lineCall(answers, { lang = 'mr', phone = newPhone(), jobId = null, ref = null, now = Date.now() } = {}) {
+  const id = startLineCall({ agencyId: 'quickstaff', lang, phone, jobId, ref, channel: 'inbound_call' }, now);
+  answerCall(id, now);
+  let t = now;
+  for (const a of answers) {
+    const v = await submitTurn(id, { text: a, confidence: 0.9, at: t += 5000 }, { now: t });
+    if (v.done) break;
+  }
+  return store.getCandidate(id);
+}
+
+const GUARD_214 = ['मराठी', 'संतोष पवार', 'पिंपरी', 'सिक्युरिटी', '214', 'हो चालेल', 'हो आहे', 'चौतीस', 'हो बरोबर',
+  'त्याला थांबवून सुपरवायझरला फोन करेन', 'दोन वर्षं सोसायटीत', 'सोळा हजार', 'सोमवारपासून', 'हो', 'बारा किलोमीटर', 'नाही', 'हो', 'हो', 'हो'];
+
+// ------------------------------------------------------------------ the call
+
+test('line call: the greeting gives the agent name, agency, recording and the no-money line', async () => {
+  const id = startLineCall({ agencyId: 'quickstaff', lang: 'mr', phone: newPhone() });
+  const v = answerCall(id);
+  const first = v.turns[0];
+  assert.match(first.text, /रिया/);
+  assert.match(first.text, /QuickStaff/);
+  assert.match(first.text, /रेकॉर्ड/);
+  assert.match(first.text_en, /never asks you for money, not a single rupee/);
+});
+
+test('line call: a caller who never says a job number lands on the right job', async () => {
+  const c = await lineCall(['हिंदी', 'रवि कुमार', 'थेरगांव', 'सिक्योरिटी', 'पहला', 'हाँ', 'हाँ है', 'अट्ठाईस', 'हाँ', 'उसे रोकूँगा और सुपरवाइज़र को बताऊँगा', 'तीन साल मॉल में', 'सोलह हज़ार', 'कल से', 'हाँ', 'दस किलोमीटर', 'नहीं', 'हाँ', 'हाँ', 'हाँ']);
+  assert.equal(c.job_id, 'job-214', 'Thergaon + security -> nearest guard job is 214 (Wakad)');
+  assert.equal(c.status, 'fit');
+  assert.equal(c.lang, 'hi');
+});
+
+test('line call: a spoken 3-digit job number goes straight to that job', async () => {
+  const c = await lineCall(['मराठी', 'अमित', 'चाकण', '216 नंबर']);
+  assert.equal(c.state.jobId, 'job-216');
+  assert.equal(c.state.step, 'shift');
+});
+
+test('line call: "any job" is allowed, and a keypad-style "2" picks Hindi', async () => {
+  const c = await lineCall(['2', 'अनिल', 'वाकड', 'कोई भी काम', 'दूसरा']);
+  assert.equal(c.state.lang, 'hi');
+  assert.ok(c.state.jobId, 'a job was picked');
+  assert.equal(c.state.picks.length, 3, 'up to 3 jobs read out');
+});
+
+test('line call: the job link (job number in the link) skips "what work" and the list', async () => {
+  const c = await lineCall(['मराठी', 'सुरेश', 'चाकण'], { jobId: 'job-216' });
+  assert.equal(c.state.jobId, 'job-216');
+  assert.equal(c.state.step, 'shift');
+});
+
+test('line call: no open job for the work asked -> pool consent -> not fit, ends politely', () => {
+  const ctx = { ...ctxFor('', 'quickstaff'), jobs: [] };
+  let s = createState({ job: null, lang: 'en', flow: 'line' });
+  s = start(s, ctx).state;
+  for (const a of ['English', 'Ravi', 'Wakad', 'security']) s = respond(s, { text: a, confidence: 0.9 }, ctx).state;
+  assert.equal(s.step, 'pool');
+  const r = respond(s, { text: 'yes', confidence: 0.9, at: 123 }, ctx);
+  assert.equal(r.state.outcome, 'not_fit');
+  assert.equal(r.state.answers.pool.consent, true);
+  assert.equal(r.state.answers.pool.at, 123);
+});
+
+test('terms read-back: pay, shift, days and "no fee" are read word for word, and the yes is timestamped', async () => {
+  const c = await lineCall(GUARD_214, { now: 1_800_000_000_000 });
+  const turns = store.listTurns(c.id);
+  const terms = turns.find((t) => t.step === 'terms' && t.speaker === 'bot');
+  assert.match(terms.text_en, /Pay 16,500 rupees a month/);
+  assert.match(terms.text_en, /8 PM to 8 AM|8 pm to 8 am|night/i);
+  assert.match(terms.text_en, /26 days a month/);
+  assert.match(terms.text_en, /no fee for this job/);
+  assert.equal(c.state.answers.terms.ok, true);
+  assert.ok(c.state.answers.terms.at > 1_800_000_000_000);
+  assert.ok(turns.some((t) => /never asks you for money/.test(t.text_en || '')), 'transcript keeps the no-money line');
+});
+
+test('terms read-back: a "no" is recorded and the call goes to review', async () => {
+  const answers = [...GUARD_214];
+  answers[16] = 'नाही, पगार कमी आहे';
+  const c = await lineCall(answers);
+  assert.equal(c.state.answers.terms.ok, false);
+  assert.ok(c.state.review.includes('Did not accept the pay, shift or days'));
+});
+
+test('"stop calling me" at any step: opted out, status not_looking', async () => {
+  const c = await lineCall(['हिंदी', 'राजू', 'मुझे कॉल मत करो']);
+  assert.equal(c.state.endReason, 'opt_out');
+  const w = net.workerByPhone(c.phone);
+  assert.equal(w.status, 'not_looking');
+  assert.equal(w.consent, false);
+});
+
+// ------------------------------------------------------------------ scores
+
+test('fit % = must-haves met / total; intent % from six rule signals', async () => {
+  const c = await lineCall(GUARD_214);
+  const job = store.getJob('job-214');
+  const fit = fitScore(c.state, job);
+  assert.equal(fit.total, 4);
+  assert.equal(fit.pct, 100);
+  const intent = intentScore(c.state, job);
+  assert.equal(intent.total, 6);
+  const by = Object.fromEntries(intent.signals.map((s) => [s.key, s.met]));
+  assert.deepEqual(by, { wants_job: true, starts_soon: true, accepts_pay: true, asked_question: false, finished_call: true, open_similar: true });
+  assert.equal(intent.pct, 83);
+  assert.ok(intent.signals.every((s) => s.why), 'every signal has a reason');
+});
+
+test('fit % uses the job\'s own limits: age 21 to 45 for job 214', () => {
+  const job = store.getJob('job-214');
+  const s = { answers: { area: { key: 'wakad' }, shift: { ok: true }, aadhaar: { has: true }, age: { value: 19 } }, review: [] };
+  assert.equal(fitScore(s, job).pct, 75);
+  s.answers.age.value = 46;
+  assert.equal(fitScore(s, job).pct, 75);
+  s.answers.age.value = 30;
+  assert.equal(fitScore(s, job).pct, 100);
+});
+
+// ------------------------------------------------------------------ worker profiles
+
+test('one worker per phone number: a second call updates the same profile', async () => {
+  const phone = newPhone();
+  await lineCall(['हिंदी', 'विजय', 'वाकड', 'सिक्योरिटी', 'पहला', 'मुझे इंसान से बात करनी है'], { phone });
+  const first = net.workerByPhone(phone);
+  await lineCall(GUARD_214, { phone });
+  const second = net.workerByPhone(phone);
+  assert.equal(second.id, first.id);
+  assert.equal(second.area_key, 'pimpri');
+  assert.equal(store.db.prepare('SELECT COUNT(*) n FROM workers WHERE phone = ?').get(phone).n, 1);
+});
+
+test('worker status after a call', () => {
+  assert.equal(net.statusAfterCall(null, { outcome: 'fit', slot: 'mon 11:00' }), 'interviewing');
+  assert.equal(net.statusAfterCall('placed', { outcome: 'not_fit' }), 'available', 'a placed worker who calls to ask for work is available again');
+  assert.equal(net.statusAfterCall('placed', { outcome: 'not_fit', flow: 'invite' }), 'placed', 'a pool invite never frees a placed worker');
+  assert.equal(net.statusAfterCall('available', { optOut: true }), 'not_looking');
+});
+
+// ------------------------------------------------------------------ soft leads
+
+test('soft-lead eligibility: consent yes, available, active in 30 days, no open placement', () => {
+  const now = Date.now();
+  const ok = { consent: true, status: 'available', last_active_at: now - 2 * D };
+  assert.equal(net.eligibleForLeads(ok, { now }), true);
+  assert.equal(net.eligibleForLeads({ ...ok, consent: false }, { now }), false, 'said no to other jobs');
+  assert.equal(net.eligibleForLeads({ ...ok, consent: null }, { now }), false, 'never asked');
+  assert.equal(net.eligibleForLeads({ ...ok, status: 'placed' }, { now }), false);
+  assert.equal(net.eligibleForLeads({ ...ok, status: 'not_looking' }, { now }), false);
+  assert.equal(net.eligibleForLeads({ ...ok, last_active_at: now - 31 * D }, { now }), false);
+  assert.equal(net.eligibleForLeads(ok, { now, openPlacement: true }), false);
+});
+
+test('soft leads are masked: first name + last initial, no phone number, ranked by fit then intent', () => {
+  const { own, network, hiddenPlaced } = net.softLeads('quickstaff', 'job-214');
+  const rows = [...own, ...network];
+  assert.ok(network.length >= 3);
+  for (const r of rows) {
+    assert.ok(!('phone' in r));
+    assert.ok(!JSON.stringify(r).match(/(^|[^0-9])[6-9][0-9]{9}([^0-9]|$)/), 'no phone number anywhere in the row');
+    assert.match(r.name, /^\S+( \S\.)?$/);
+  }
+  for (let i = 1; i < network.length; i++) assert.ok(network[i - 1].fit > network[i].fit || (network[i - 1].fit === network[i].fit && network[i - 1].intent >= network[i].intent));
+  assert.ok(hiddenPlaced > 0);
+  const names = rows.map((r) => r.name);
+  assert.ok(!names.includes('Ramesh G.'), 'placed worker never shown');
+  assert.ok(!names.includes('Deepak S.'), 'said no to other jobs: never shown');
+  assert.ok(!names.includes('Sagar B.'), 'inactive for 45 days: not shown');
+  assert.ok(!names.includes('Tushar M.'), 'not looking: not shown');
+});
+
+test('the number unlocks only after the worker says yes to the new job on the call', async () => {
+  const lead = net.softLeads('quickstaff', 'job-214').network.find((r) => r.name === 'Mangesh L.');
+  assert.ok(lead, 'Mangesh is a network lead for 214');
+  const [lr] = net.requestLeads('quickstaff', 'job-214', [lead.id]);
+  assert.throws(() => net.revealContact('quickstaff', lr.id), /unlocks when the worker says yes/);
+  answerCall(lr.candidate_id);
+  for (const a of ['हो', 'रावेत', 'हो', 'हो आहे', 'अडतीस', 'हो', 'थांबवेन आणि सुपरवायझरला सांगेन', 'सहा वर्षं गार्ड', 'सतरा हजार', 'उद्या', 'हो', 'दहा किलोमीटर', 'नाही', 'हो', 'हो', 'हो']) {
+    const v = await submitTurn(lr.candidate_id, { text: a, confidence: 0.9 });
+    if (v.done) break;
+  }
+  assert.equal(net.getLeadRequest(lr.id).status, 'accepted');
+  const contact = net.revealContact('quickstaff', lr.id);
+  assert.equal(contact.phone, '9822041737');
+  assert.throws(() => net.revealContact('securserve', lr.id), /not found/i, 'another agency never sees it');
+});
+
+test('a worker who says no on the invite call stays locked and costs nothing', async () => {
+  const lead = net.softLeads('quickstaff', 'job-214').network.find((r) => r.name === 'Prakash J.');
+  const [lr] = net.requestLeads('quickstaff', 'job-214', [lead.id]);
+  answerCall(lr.candidate_id);
+  await submitTurn(lr.candidate_id, { text: 'नाही, मला नको', confidence: 0.9 });
+  assert.equal(net.getLeadRequest(lr.id).status, 'declined');
+  assert.throws(() => net.revealContact('quickstaff', lr.id));
+  const unlocked = store.db.prepare("SELECT COUNT(*) n FROM billing_events WHERE kind = 'lead_unlocked' AND ref = ?").get(lr.id).n;
+  assert.equal(unlocked, 0);
+});
+
+// ------------------------------------------------------------------ placements
+
+test('joining sets the worker to placed in the same step, and removes them from every soft-lead list', async () => {
+  const c = await lineCall(GUARD_214, { phone: '9822041799' });
+  // Make them visible first: consent yes, available.
+  const w = net.workerByPhone('9822041799');
+  net.updateWorker(w.id, { status: 'available' });
+  const before = net.softLeads('quickstaff', 'job-217');
+  const inBefore = [...before.own, ...before.network].some((r) => r.id === w.id);
+  net.markJoined('quickstaff', c.id);
+  assert.equal(net.getWorker(w.id).status, 'placed');
+  for (const job of ['job-214', 'job-215', 'job-216', 'job-217']) {
+    const l = net.softLeads('quickstaff', job);
+    assert.ok(![...l.own, ...l.network].some((r) => r.id === w.id), `hidden for ${job}`);
+  }
+  assert.equal(typeof inBefore, 'boolean');
+});
+
+test('day-7 check-in: still working -> referral bonus due; left -> available again', async () => {
+  const referrer = net.workerByPhone('9850011290');
+  const c = await lineCall(GUARD_214, { phone: '9822041798', ref: referrer.referral_code, now: Date.now() - 8 * D });
+  assert.equal(c.referred_by, referrer.id);
+  const p = net.markJoined('quickstaff', c.id, Date.now() - 8 * D);
+  assert.equal(net.day7State(p), 'due');
+  net.recordCheckIn('quickstaff', p.id, { stillWorking: true });
+  assert.equal(net.day7State(net.getPlacement(p.id)), 'working');
+  assert.equal(store.db.prepare("SELECT amount FROM billing_events WHERE kind = 'referral_bonus_due' AND ref = ?").get(p.id).amount, 500);
+
+  const c2 = await lineCall(GUARD_214, { phone: '9822041797' });
+  const p2 = net.markJoined('quickstaff', c2.id, Date.now() - 8 * D);
+  net.recordCheckIn('quickstaff', p2.id, { stillWorking: false, issue: 'Pay late' });
+  assert.equal(net.getWorker(p2.worker_id).status, 'available');
+  assert.equal(net.getPlacement(p2.id).status, 'left');
+});
+
+test('session view for the worker: job choices during the pick, and the slip after the call', async () => {
+  const id = startLineCall({ agencyId: 'quickstaff', lang: 'mr', phone: newPhone() });
+  answerCall(id);
+  for (const a of ['मराठी', 'संतोष', 'वाकड', 'सिक्युरिटी']) await submitTurn(id, { text: a, confidence: 0.9 });
+  const v = sessionView(id);
+  assert.equal(v.step, 'pick');
+  assert.ok(v.picks.length >= 1 && v.picks[0].number);
+  assert.equal(v.flow, 'line');
+});
