@@ -21,6 +21,14 @@ const TABLE = 'kaamyab_snapshot';
 
 export const pgConfigured = () => Boolean(process.env.DATABASE_URL?.trim());
 
+// Accept the string the way dashboards tend to copy it: `psql 'postgresql://…'`,
+// `DATABASE_URL="postgresql://…"`, or with spaces or quotes around it. Returns null when there is no
+// postgres:// or postgresql:// address in it. Never logs the value (it holds the password).
+export function cleanDatabaseUrl(raw) {
+  const m = String(raw || '').match(/postgres(?:ql)?:\/\/[^\s'"`]+/i);
+  return m ? m[0] : null;
+}
+
 export function localTables(db) {
   return db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
@@ -94,7 +102,9 @@ export function createPgStore({
   let timer = null;
 
   async function readOnce() {
-    pool ||= await makePool(url);
+    const clean = cleanDatabaseUrl(url);
+    if (!clean) throw new Error('DATABASE_URL must contain an address starting with postgresql:// (check what was pasted)');
+    pool ||= await makePool(clean);
     await pool.query(`CREATE TABLE IF NOT EXISTS ${TABLE} (
       id smallint PRIMARY KEY,
       saved_at timestamptz NOT NULL DEFAULT now(),

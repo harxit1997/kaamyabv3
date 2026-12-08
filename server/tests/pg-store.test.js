@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { createPgStore, snapshot, restoreInto } from '../pg-store.js';
+import { createPgStore, snapshot, restoreInto, cleanDatabaseUrl } from '../pg-store.js';
 
 const quiet = { error() {}, log() {} };
 
@@ -134,4 +134,17 @@ test('a failed save is reported and retried on the next tick', async () => {
   pg.down = false;
   assert.equal(await s.save(), true);
   assert.equal(s.status().lastError, null);
+});
+
+test('a pasted connection string is cleaned up, and junk is refused without echoing it', async () => {
+  const u = 'postgresql://u:p@ep-x.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require';
+  assert.equal(cleanDatabaseUrl(u), u);
+  assert.equal(cleanDatabaseUrl(`psql '${u}'`), u);
+  assert.equal(cleanDatabaseUrl(`DATABASE_URL="${u}"`), u);
+  assert.equal(cleanDatabaseUrl(`  ${u}
+`), u);
+  assert.equal(cleanDatabaseUrl('neondb_owner:secret@host/db'), null);
+  const pg = fakePostgres();
+  const s = createPgStore({ db: makeDb(), url: 'secret-junk', makePool: pg.makePool, retries: 0, retryDelayMs: 0, log: quiet });
+  await assert.rejects(s.restore(), (e) => /postgresql:\/\//.test(e.message) && !e.message.includes('secret-junk'));
 });
