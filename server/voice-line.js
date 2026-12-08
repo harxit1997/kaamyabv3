@@ -1,0 +1,244 @@
+// The real phone line: Sarvam Voice Agents on the agency's rented number, driven by Kaamyab's engine.
+//
+// Sarvam runs telephony, speech-to-text, text-to-speech and its own LLM; it cannot be replaced by
+// ours. So the Sarvam agent is told to be a relay: it calls Kaamyab's API tools and speaks exactly what
+// they return. The engine still decides every question, every must-have and the outcome.
+//
+//   call starts  -> on_start tool  POST /api/voice/sarvam/start {caller, interaction_id, call_id?}
+//                   -> { call_id, first_message, language }   (saved into agent variables)
+//   every turn   -> run tool       POST /api/voice/sarvam/turn  {call_id, said}
+//                   -> { say, done, language, step }           (the agent says `say` word for word)
+//   call ends    -> webhook        POST /api/webhooks/sarvam-inbound
+//                   { interaction_id, user_phone_number, duration, interaction_transcript, final_agent_variables }
+//
+// The same agent is used for outbound calls (pool invites, call-me requests, day-7 check-ins): the
+// call is created first and its call_id is passed in agent_variables.
+//
+// Auth: tools send header `X-Kaamyab-Key: <SARVAM_VA_TOOL_KEY>`. The webhook is accepted with Sarvam's
+// signature (SARVAM_VA_WEBHOOK_SIGNING_SECRET, from a stored webhook config) or `?key=<tool key>`.
+
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import * as store from './db.js';
+import * as net from './network.js';
+import { answerCall, ctxFor, finalize, sessionView, startLineCall, submitTurn } from './service.js';
+import { respond } from './engine/interview.js';
+
+const env = (k) => process.env[k]?.trim() || '';
+const httpError = (status, message) => Object.assign(new Error(message), { status });
+const LANG_NAME = { hi: 'Hindi', mr: 'Marathi', en: 'English' };
+
+export function inboundConfig() {
+  return {
+    toolKey: env('SARVAM_VA_TOOL_KEY'),
+    publicUrl: env('PUBLIC_URL').replace(/\/+$/, ''),
+    agentNumber: env('SARVAM_VA_AGENT_NUMBER'),
+    signingSecret: env('SARVAM_VA_WEBHOOK_SIGNING_SECRET'),
+    apiKey: env('SARVAM_VA_API_KEY'),
+    orgId: env('SARVAM_VA_ORG_ID'),
+    workspaceId: env('SARVAM_VA_WORKSPACE_ID'),
+    appId: env('SARVAM_VA_APP_ID'),
+  };
+}
+
+/** Settings still missing for the inbound line (empty when it is ready). */
+export function inboundMissing() {
+  const c = inboundConfig();
+  return Object.entries({ SARVAM_VA_TOOL_KEY: c.toolKey, PUBLIC_URL: c.publicUrl, SARVAM_VA_AGENT_NUMBER: c.agentNumber }).filter(([, v]) => !v).map(([k]) => k);
+}
+export const inboundReady = () => inboundMissing().length === 0;
+export const recordingsReady = () => !!(inboundConfig().apiKey && inboundConfig().orgId && inboundConfig().workspaceId && inboundConfig().appId);
+
+const same = (a, b) => {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+/** Tool calls must carry the shared key. */
+export function checkToolKey(req) {
+  const key = inboundConfig().toolKey;
+  if (!key) throw httpError(503, 'The phone line is not set up (SARVAM_VA_TOOL_KEY missing)');
+  const got = req.get('x-kaamyab-key') || (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!got || !same(got, key)) throw httpError(401, 'Bad key');
+}
+
+/** Webhook: Sarvam's HMAC signature (stored webhook config) or ?key= on an inline URL. */
+export function checkWebhook(req, now = Date.now()) {
+  const c = inboundConfig();
+  const sig = req.get('sarvam-signature');
+  const ts = req.get('sarvam-timestamp');
+  if (c.signingSecret && sig && ts) {
+    if (Math.abs(now / 1000 - Number(ts)) > 300) throw httpError(401, 'Old delivery');
+    const want = `sha256=${createHmac('sha256', c.signingSecret).update(`${ts}.${req.rawBody || ''}`).digest('hex')}`;
+    if (!same(sig, want)) throw httpError(401, 'Bad signature');
+    return;
+  }
+  if (c.toolKey && typeof req.query.key === 'string' && same(req.query.key, c.toolKey)) return;
+  throw httpError(401, 'Unsigned webhook');
+}
+
+const digits = (s) => String(s || '').replace(/\D/g, '').slice(-10);
+const spoken = (msgs) => msgs.map((m) => m.text).join(' ').replace(/\s+/g, ' ').trim();
+
+function findCall({ call_id, interaction_id, caller }) {
+  if (call_id) {
+    const c = store.getCandidate(String(call_id));
+    if (c) return c;
+  }
+  if (interaction_id) {
+    const r = store.db.prepare("SELECT id FROM candidates WHERE json_extract(phone_call, '$.interaction_id') = ? ORDER BY applied_at DESC LIMIT 1").get(String(interaction_id));
+    if (r) return store.getCandidate(r.id);
+  }
+  if (caller) {
+    const r = store.db.prepare("SELECT id FROM candidates WHERE phone = ? AND status = 'on_call' ORDER BY called_at DESC LIMIT 1").get(digits(caller));
+    if (r) return store.getCandidate(r.id);
+  }
+  return null;
+}
+
+/**
+ * on_start: a call has connected. Inbound: create a hiring-line call for the caller. Outbound
+ * (call_id given): answer that call. Returns the first thing the agent must say.
+ */
+export function startPhone(body, now = Date.now()) {
+  const caller = digits(body.caller || body.user_phone_number || '');
+  const interaction = body.interaction_id ? String(body.interaction_id).slice(0, 120) : null;
+  let c = body.call_id ? store.getCandidate(String(body.call_id)) : null;
+  if (!c) {
+    const agency = net.agencyByNumber(body.agent_number || inboundConfig().agentNumber) || net.getAgency('quickstaff');
+    const id = startLineCall({ agencyId: agency.id, phone: caller, channel: body.channel || 'inbound_call', jobId: body.job_id || null }, now);
+    c = store.getCandidate(id);
+  }
+  store.updateCandidate(c.id, { phone_call: { ...(c.phone_call || {}), interaction_id: interaction, status: 'connected', at: now, via: 'sarvam' } });
+  const view = c.status === 'calling' ? answerCall(c.id, now) : sessionView(c.id);
+  const first = view.turns.filter((t) => t.speaker === 'bot').map((t) => t.text).join(' ');
+  return { call_id: c.id, first_message: first, language: LANG_NAME[view.lang] || 'Hindi', caller_known: !!net.workerByPhone(caller)?.name };
+}
+
+/** run tool: the caller said something. Returns exactly what the agent must say next. */
+export async function phoneTurn(body, now = Date.now(), opts = {}) {
+  const c = findCall(body);
+  if (!c) throw httpError(404, 'Call not found');
+  if (c.status !== 'on_call') {
+    return { say: '', done: true, language: LANG_NAME[c.lang] || 'Hindi', step: 'end' };
+  }
+  const said = String(body.said ?? body.text ?? '').trim().slice(0, 500);
+  // Phone speech has no per-word confidence from the tool: treat it as fairly sure (0.85).
+  const input = said ? { text: said, confidence: 0.85, at: now } : { silence: true, at: now };
+  const view = await submitTurn(c.id, input, { ...opts, now });
+  return { say: spoken(view.newMessages || []), done: !!view.done, language: LANG_NAME[view.lang] || 'Hindi', step: view.step };
+}
+
+/**
+ * End of call. Saves duration and Sarvam's transcript, closes a call that was cut off, and rebuilds
+ * the interview from the agent's variables if the agent never called the turn tool.
+ */
+export function endPhone(payload, now = Date.now()) {
+  const interaction = payload?.interaction_id ? String(payload.interaction_id) : null;
+  let c = findCall({ interaction_id: interaction, call_id: payload?.final_agent_variables?.call_id, caller: payload?.user_phone_number });
+  const duration = Math.max(0, Number(payload?.duration) || 0);
+  const transcript = (Array.isArray(payload?.interaction_transcript) ? payload.interaction_transcript : []).slice(0, 300)
+    .map((l) => ({ role: l.role === 'user' ? 'worker' : 'agent', en: String(l.en_text || '').slice(0, 600), local: String(l.indic_text || '').slice(0, 600) }));
+  if (!c) {
+    // The agent did not call our tools: rebuild the interview from its captured variables.
+    const id = startLineCall({ phone: digits(payload?.user_phone_number), channel: 'inbound_call' }, now - duration * 1000);
+    answerCall(id, now - duration * 1000);
+    c = store.getCandidate(id);
+    replayVariables(c, payload?.final_agent_variables || {}, now);
+    c = store.getCandidate(id);
+  }
+  store.updateCandidate(c.id, { phone_call: { ...(c.phone_call || {}), interaction_id: interaction || c.phone_call?.interaction_id || null, status: 'ended', duration, ended_at: now, transcript } });
+  if (c.status === 'on_call') {
+    // Line dropped mid-interview: the engine treats it as silence (call back).
+    let state = c.state;
+    const ctx = ctxFor(c.job_id, c.agency_id);
+    for (let i = 0; i < 2 && !state.done; i++) state = respond(state, { silence: true }, ctx).state;
+    store.updateCandidate(c.id, { state });
+    finalize(c.id, state, now);
+  }
+  net.logBilling(c.agency_id || 'quickstaff', 'interview_minutes', c.id, Math.ceil(duration / 60), now);
+  return { ok: true, call_id: c.id };
+}
+
+const VAR_STEPS = {
+  language: ['language'], name: ['caller_name', 'name'], area: ['candidate_area', 'area'], work: ['job_number', 'work_type'], pick: ['job_number', 'job_choice'],
+  shift: ['shift_ok'], aadhaar: ['has_aadhaar'], age: ['age'], readback: ['readback_ok'], q1: ['role_answer_1'], q2: ['role_answer_2'],
+  pay: ['expected_pay'], join: ['join_date'], other_roles: ['other_roles_ok'], travel: ['travel_km'], questions: ['candidate_questions'],
+  terms: ['terms_confirmed'], pool: ['pool_consent'], slot: ['interview_slot'], consent: ['consent'],
+};
+function replayVariables(c, vars, now) {
+  const v = Object.fromEntries(Object.entries(vars).map(([k, x]) => [k.toLowerCase(), x == null ? '' : String(x)]));
+  const ctx0 = ctxFor(c.job_id, c.agency_id);
+  let state = c.state;
+  for (let i = 0; i < 120 && !state.done; i++) {
+    const keys = VAR_STEPS[state.step] || [];
+    const val = keys.map((k) => v[k]).find((x) => x && !/^(unknown|none|null|n\/a|-)$/i.test(x));
+    const fallback = { readback: 'yes', questions: 'no', slot: 'yes', consent: 'yes', work: 'any job', pick: 'any job' }[state.step];
+    const ctx = state.jobId ? ctxFor(state.jobId, c.agency_id) : ctx0;
+    state = respond(state, val || fallback ? { text: (val || fallback).slice(0, 300), confidence: 0.9 } : { text: 'not given', confidence: 0.9 }, ctx).state;
+  }
+  if (!state.done) for (let i = 0; i < 2 && !state.done; i++) state = respond(state, { silence: true }, ctx0).state;
+  store.updateCandidate(c.id, { state, job_id: state.originalJobId || c.job_id, name: state.answers?.name?.value || c.name, lang: state.lang });
+  finalize(c.id, state, now);
+}
+
+/**
+ * Rings a worker from the hiring line for a call that already exists (a pool invite, "Call me", a
+ * day-7 check-in). The same Sarvam agent runs it: on_start gets our call_id from its variables.
+ */
+export async function dialOut(id, placeCall, now = Date.now()) {
+  const c = store.getCandidate(id);
+  if (!c) throw httpError(404, 'Call not found');
+  if (c.status !== 'calling') throw httpError(409, 'This call has already started');
+  if (!inboundReady()) throw httpError(503, `The phone line is not set up (missing ${inboundMissing().join(', ')})`);
+  if (c.phone_call?.status === 'dialing' && now - c.phone_call.at < 120000) return c.phone_call;
+  const cfg = inboundConfig();
+  const attemptId = await placeCall({
+    id, phone: c.phone,
+    variables: { call_id: c.id, language: LANG_NAME[c.lang] || 'Hindi', first_message: '' },
+    webhookUrl: `${cfg.publicUrl}/api/webhooks/sarvam-inbound?key=${encodeURIComponent(cfg.toolKey)}`,
+  });
+  const phoneCall = { attempt_id: attemptId, status: 'dialing', at: now, via: 'sarvam', direction: 'outbound' };
+  store.updateCandidate(id, { phone_call: phoneCall, note: 'Called from the hiring line (Sarvam)' });
+  return phoneCall;
+}
+
+/** The call recording from Sarvam's Analytics API (audio/wav), or null when there is none. */
+export async function fetchRecording(interactionId) {
+  const c = inboundConfig();
+  if (!recordingsReady() || !interactionId) return null;
+  const url = `https://apps.sarvam.ai/api/analytics/v1/${encodeURIComponent(c.orgId)}/${encodeURIComponent(c.workspaceId)}/${encodeURIComponent(c.appId)}/recordings/${encodeURIComponent(interactionId)}`;
+  const res = await fetch(url, { headers: { 'X-API-Key': c.apiKey }, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) return null;
+  return { type: res.headers.get('content-type') || 'audio/wav', body: Buffer.from(await res.arrayBuffer()) };
+}
+
+/** Everything to paste into the Sarvam agent, with this server's URLs filled in. */
+export function agentSetup() {
+  const c = inboundConfig();
+  const base = c.publicUrl || 'https://YOUR-PUBLIC-URL';
+  return {
+    prompt: AGENT_PROMPT,
+    tools: [
+      { name: 'kaamyab_start', lifecycle: 'on_start', method: 'POST', url: `${base}/api/voice/sarvam/start`, headers: { 'X-Kaamyab-Key': '<SARVAM_VA_TOOL_KEY secret>' }, body: { caller: '@User Identifier', interaction_id: '@Interaction ID', call_id: '{{call_id}}' }, save_into_variables: { call_id: 'call_id', first_message: 'first_message', language: 'language' }, max_wait_seconds: 10 },
+      { name: 'kaamyab_turn', lifecycle: 'run', method: 'POST', url: `${base}/api/voice/sarvam/turn`, headers: { 'X-Kaamyab-Key': '<SARVAM_VA_TOOL_KEY secret>' }, body: { call_id: '{{call_id}}', said: "<the caller's exact words, in the language they spoke>" }, response_template: 'Say exactly this, word for word, in {{language}}: @say. If @done is true, say it and then end the call.', max_wait_seconds: 10, if_it_fails: 'Ek second, network slow hai. Kya aap phir se bolenge?' },
+    ],
+    variables: { input: ['call_id', 'first_message', 'language'], output: Object.values(VAR_STEPS).flat().filter((v, i, a) => a.indexOf(v) === i) },
+    webhook: `${base}/api/webhooks/sarvam-inbound?key=<SARVAM_VA_TOOL_KEY>`,
+    inbound_hours: { start_time: '00:00', end_time: '23:59', allowed_days: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'], timezone: 'Asia/Kolkata' },
+  };
+}
+
+export const AGENT_PROMPT = `You are Riya, the voice of Kaamyab on a staffing agency's hiring line. You are a relay: Kaamyab's
+interview engine decides every word of the interview. You never invent questions, jobs, pay, promises or outcomes.
+
+At the start of the call, your first sentence is exactly {{first_message}}.
+
+Every time the caller says anything (an answer, a question, "repeat", silence after a question), call
+tool:kaamyab_turn with their exact words in "said". Then say the tool's "say" text exactly, word for
+word, in {{language}}. Do not add, shorten, translate or reorder it. If the tool says done is true,
+say the text and end the call.
+
+Never ask for money, card details or OTPs. Never say anything that is not in the tool's text. If the tool
+fails, say "Ek second, network slow hai" once and call it again with the same words.
+If the caller presses keys, treat 1, 2 or 3 as the spoken numbers one, two or three.`;

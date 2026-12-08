@@ -51,7 +51,7 @@ export const e164 = (phone) => `+91${String(phone).replace(/\D/g, '').slice(-10)
  * Places one outbound call.
  * @returns {Promise<string>} the Sarvam attempt id
  */
-export async function placeCall({ id, phone, variables }) {
+export async function placeCall({ id, phone, variables, webhookUrl = null }) {
   if (!configured()) throw Object.assign(new Error(`Phone calls are not set up (missing ${missing().join(', ')})`), { status: 503 });
   const c = config();
   const body = {
@@ -62,7 +62,7 @@ export async function placeCall({ id, phone, variables }) {
       agent_variables: variables,
     },
     user_config: { user_phone_number: e164(phone) },
-    webhook_config: { url: `${c.publicUrl}/api/webhooks/sarvam-voice/${id}?token=${webhookToken(id)}`, metadata: { application_id: id } },
+    webhook_config: { url: webhookUrl || `${c.publicUrl}/api/webhooks/sarvam-voice/${id}?token=${webhookToken(id)}`, metadata: { application_id: id } },
   };
   const res = await fetch(`${BASE}/orgs/${encodeURIComponent(c.orgId)}/workspaces/${encodeURIComponent(c.workspaceId)}/outbounds`, {
     method: 'POST',

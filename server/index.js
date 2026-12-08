@@ -30,6 +30,7 @@ const store = await import('./db.js');
 const { AGENCY } = await import('./seed-data.js');
 const { attachRealtime } = await import('./realtime.js');
 const phone = await import('./phone.js');
+const line = await import('./voice-line.js');
 
 await seedIfEmpty();
 store.purgeExpiredSessions();
@@ -42,7 +43,8 @@ const trustHops = Number.parseInt(process.env.TRUST_PROXY ?? (process.env.RENDER
 if (trustHops > 0) app.set('trust proxy', trustHops);
 const { createLimiter } = await import('./limits.js');
 const callLimiter = createLimiter();
-app.use(express.json({ limit: '1mb' })); // webhook transcripts can be long
+// Webhook signatures are over the exact bytes Sarvam sent, so keep them for /api/webhooks/*.
+app.use(express.json({ limit: '1mb', verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/webhooks/')) req.rawBody = buf.toString('utf8'); } }));
 app.use(auth.loadAuth);
 
 const wrap = (fn) => (req, res) => {
@@ -56,7 +58,13 @@ const langOf = (req) => (LANGS.includes(req.query.lang) ? req.query.lang : req.u
 
 // ------------------------------------------------------------------ public
 
-app.get('/api/status', (req, res) => res.json(providers.status()));
+app.get('/api/status', (req, res) => {
+  const s = providers.status();
+  const ready = line.inboundReady();
+  s.inbound = ready;
+  s.services.inbound = { configured: ready, label: ready ? 'Hiring line (Sarvam number, inbound calls)' : 'not set up', missing: line.inboundMissing(), uses: "Workers call the agency's number; Sarvam's agent relays Kaamyab's engine turn by turn" };
+  res.json(s);
+});
 app.get('/api/agency', (req, res) => res.json(AGENCY));
 app.get('/api/areas', (req, res) => res.json(AREAS.map((a) => ({ key: a.key, en: a.en, hi: a.hi, mr: a.mr })).sort((a, b) => a.en.localeCompare(b.en))));
 app.get('/api/perks', (req, res) => res.json(Object.entries(PERKS).map(([key, label]) => ({ key, ...label }))));
@@ -163,6 +171,29 @@ app.post('/api/webhooks/sarvam-voice/:id', wrap(async (req, res) => {
   res.json({ ok: true, ...result });
   if (result.applied && result.outcome !== 'callback' && providers.llmConfigured()) improveSummary(req.params.id);
 }));
+// ------------------------------------------------------------------ real phone line (Sarvam number)
+// Sarvam's agent calls these tools; the engine decides every word. See docs/sarvam-inbound.md.
+const phoneOpts = () => {
+  if (!providers.liveAvailable()) return {};
+  return providers.conversationMode() === 'llm'
+    ? { translate: providers.translateToEnglish, converse: providers.converseTurn }
+    : { translate: providers.translateToEnglish, agent: providers.callAgent() };
+};
+app.post('/api/voice/sarvam/start', wrap(async (req, res) => {
+  line.checkToolKey(req);
+  res.json(line.startPhone(req.body || {}));
+}));
+app.post('/api/voice/sarvam/turn', wrap(async (req, res) => {
+  line.checkToolKey(req);
+  const out = await line.phoneTurn(req.body || {}, Date.now(), phoneOpts());
+  res.json(out);
+  if (out.done && req.body?.call_id && providers.llmConfigured()) improveSummary(String(req.body.call_id));
+}));
+app.post('/api/webhooks/sarvam-inbound', wrap(async (req, res) => {
+  line.checkWebhook(req);
+  res.json(line.endPhone(req.body || {}));
+}));
+
 app.post('/api/sessions/:id/turn', callAccess, wrap(async (req, res) => {
   const b = req.body || {};
   const input = {
@@ -272,6 +303,15 @@ admin.get('/preview', (req, res) => {
   const vars = (l) => ({ name: sampleName[l], company: AGENCY.name, role: roleName(role, l), area: areaName(area, l) });
   res.json({ text: t('greet', lang, vars(lang)), text_en: t('greet', 'en', vars('en')), lang });
 });
+// The call recording, fetched from Sarvam's Analytics API (never stored here).
+admin.get('/candidates/:id/recording', wrap(async (req, res) => {
+  const c = store.getCandidate(req.params.id);
+  const rec = await line.fetchRecording(c?.phone_call?.interaction_id);
+  if (!rec) return res.status(404).json({ error: 'No recording for this call' });
+  res.set('Content-Type', rec.type).set('Cache-Control', 'private, max-age=3600').send(rec.body);
+}));
+// What to paste into the Sarvam agent (prompt, tools, webhook, hours). Contains no secrets.
+admin.get('/phone-line', (req, res) => res.json({ ready: line.inboundReady(), missing: line.inboundMissing(), recordings: line.recordingsReady(), number: process.env.SARVAM_VA_AGENT_NUMBER || null, setup: line.agentSetup() }));
 app.use('/api/admin', admin);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
