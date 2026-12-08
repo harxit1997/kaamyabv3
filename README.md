@@ -27,8 +27,9 @@ docker compose up
 ```
 
 Open **http://localhost:3000** (worker app) or **http://localhost:3000/admin** (recruiter).
-**No `.env` file and no API keys are needed:** the app starts in **Demo mode** with 6 jobs and 16
-seeded workers who have already had their calls (6 Hindi, 6 Marathi, 4 English).
+**No `.env` file and no API keys are needed:** the app starts in **Demo mode** with 2 agencies, 11 jobs,
+23 calls already played through the engine (Hindi, Marathi and English) and 14 workers in the
+network for soft leads. Try the job link at http://localhost:3000/j/quickstaff/214.
 
 Demo logins:
 - **Recruiter:** `admin@quickstaff.in` / `kaamyab-admin` (shown on the login page until you set `ADMIN_PASSWORD`).
