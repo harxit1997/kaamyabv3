@@ -70,6 +70,13 @@ function answerFor(state, v) {
     case 'questions': return pick('candidate_questions') ?? 'no';
     case 'offer': return pick('accept_other_job') ?? 'no';
     case 'slot': return pick('interview_slot') ?? 'yes';
+    case 'language': return pick('language') ?? 'not given';
+    case 'work': return pick('job_number', 'work_type') ?? 'any job';
+    case 'pick': return pick('job_number', 'job_choice') ?? 'any job';
+    case 'other_roles': return pick('other_roles_ok', 'open_to_other_roles');
+    case 'travel': return pick('travel_km');
+    case 'terms': return pick('terms_confirmed');
+    case 'pool': return pick('pool_consent', 'other_jobs_consent');
     default: return null;
   }
 }
@@ -107,7 +114,7 @@ export function applyPhoneResult(id, payload, now = Date.now()) {
   const ctx = ctxFor(c.job_id);
   let { state } = start(c.state, ctx);
   if (yes(vars.wants_human)) state = respond(state, { action: 'human' }, ctx).state;
-  for (let i = 0; i < 60 && !state.done; i++) {
+  for (let i = 0; i < 120 && !state.done; i++) {
     const text = answerFor(state, vars);
     state = respond(state, given(text) ? { text: String(text).slice(0, 300), confidence: 0.95 } : { text: 'not given', confidence: 0.95 }, ctx).state;
   }

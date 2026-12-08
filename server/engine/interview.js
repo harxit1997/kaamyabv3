@@ -1,7 +1,9 @@
 // The Kaamyab interview engine: a server-side state machine.
 //
-//   consent -> area -> shift -> aadhaar -> age -> READ-BACK -> q1 -> q2 -> pay -> join -> questions -> slot -> end
-//                                              \-> (a must-have fails) -> offer other jobs -> pay -> join -> questions -> slot
+//   job call:   consent -> area -> shift -> aadhaar -> age -> READ-BACK -> q1 -> q2 -> pay -> join
+//   hiring line: language -> area -> work -> pick (up to 3 jobs read out) -> shift -> aadhaar -> age -> READ-BACK -> ...
+//   then (both): other_roles -> travel -> questions -> TERMS (pay, shift, days, no fee) -> pool consent -> slot -> end
+//   a must-have fails -> offer other jobs -> pay -> join -> ... ; no other job -> pool consent -> end (not fit)
 //
 // The engine is pure: it takes a state object plus the candidate's input and returns the new
 // state and the bot's next messages. The server stores state and turns in SQLite.
@@ -24,6 +26,7 @@ import { AREA_BY_KEY, areaName, distanceKm } from './areas.js';
 import {
   extractAge, extractArea, extractChoice, extractCorrectionTarget, extractJoinDate, extractPay,
   extractTopics, extractYesNo, wantsHuman, wantsRepeat, normalize, DAY_WORDS,
+  extractLanguage, extractRoles, extractJobNumber, extractPick, extractKm, wantsOptOut, WAREHOUSE_ROLES,
 } from './extract.js';
 import { ROLES, jobVars, joinText, roleName, shiftText, slotText, t, workDaysOf } from './i18n.js';
 
@@ -37,34 +40,41 @@ const MAX_KM = 10;
 const LOW_CONFIDENCE = 0.55;
 const AI_CONFIDENCE = 0.7; // a model's reading counts as "fairly sure", never as certain
 const MAX_ASIDES = 3; // worker questions / off-topic turns answered mid-step, per call
-const ASIDE_STEPS = new Set(['area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'pay', 'join', 'offer', 'slot']);
+const ASIDE_STEPS = new Set(['area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'terms', 'pool', 'offer', 'slot']);
 const SCRIPTED_TOPICS = new Set(['pay', 'timing', 'weekly_off', 'pf', 'work', 'location', 'documents']); // answered from the job by prompts.json
 // LLM TurnResult names -> the engine's own names.
 const INTENT_OF = { ANSWER: 'answer', JOB_QUESTION: 'question', REPEAT_REQUEST: 'repeat', CLARIFICATION_NEEDED: 'unclear', HUMAN_REQUEST: 'human', OFF_TOPIC: 'offtopic', UNCLEAR: 'unclear' };
 const TOPIC_OF = { work: 'work', pay: 'pay', shift: 'timing', location: 'location', pf: 'pf', documents: 'documents', other: 'other' };
 const STEP_OF_SLOT = { area: 'area', shift_ok: 'shift', aadhaar: 'aadhaar', age: 'age', expected_pay: 'pay', joining_date: 'join', role_q1: 'q1', role_q2: 'q2' };
-const STEP_ORDER = ['consent', 'area', 'shift', 'aadhaar', 'age', 'readback', 'q1', 'q2', 'pay', 'join', 'questions', 'slot'];
+const STEP_ORDER = ['language', 'consent', 'area', 'work', 'pick', 'shift', 'aadhaar', 'age', 'readback', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'questions', 'terms', 'pool', 'slot'];
 const COLLECT_STEPS = new Set(['consent', 'area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'pay', 'join']);
 
 // Progress bar on the call screen has 9 segments.
-const PROGRESS = { consent: 0, area: 1, shift: 2, aadhaar: 3, age: 4, readback: 5, correct: 5, q1: 6, q2: 6, pay: 7, join: 7, questions: 8, offer: 8, slot: 8, end: 9 };
+const PROGRESS = { language: 0, consent: 0, area: 1, work: 1, pick: 1, shift: 2, aadhaar: 2, age: 3, readback: 3, correct: 3, q1: 4, q2: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, pool: 8, offer: 8, slot: 8, end: 9 };
 export const PROGRESS_STEPS = 9;
 
 // Which steps expect a yes/no answer (the UI shows quick-reply buttons for these).
-const YESNO_STEPS = new Set(['consent', 'shift', 'aadhaar', 'readback', 'offer', 'slot']);
+const YESNO_STEPS = new Set(['consent', 'shift', 'aadhaar', 'readback', 'offer', 'slot', 'other_roles', 'terms', 'pool']);
 
 const YES_WORD = { hi: 'हाँ', mr: 'हो', en: 'Yes' };
 const NO_WORD = { hi: 'नहीं', mr: 'नाही', en: 'No' };
 
 // ------------------------------------------------------------------ state
 
-export function createState({ job, lang, name }) {
+/**
+ * flow: 'job' (an application or outbound call about one job), 'line' (a caller on the agency's
+ * hiring line: no job yet, the call picks one) or 'invite' (a pool worker called about a new job).
+ */
+export function createState({ job, lang, name, flow = 'job' }) {
+  const line = flow === 'line' || !job;
   return {
-    lang,
+    lang: lang || 'mr',
+    flow: line ? 'line' : flow,
     name: (name || '').trim().split(/\s+/)[0] || '',
-    jobId: job.id,
-    originalJobId: job.id,
-    step: 'consent',
+    jobId: line ? null : job.id,
+    originalJobId: line ? null : job.id,
+    step: line ? 'language' : 'consent',
+    picks: [],
     mode: 'ask', // ask | simpler | yesno
     tries: 0,
     silences: 0,
@@ -87,6 +97,7 @@ export function createState({ job, lang, name }) {
 }
 
 function currentJob(state, ctx) {
+  if (!state.jobId) return null;
   return ctx.jobs.find((j) => j.id === state.jobId) || ctx.job;
 }
 
@@ -120,6 +131,7 @@ function combine(a, b) {
 
 function vars(state, ctx, lang) {
   const job = currentJob(state, ctx);
+  if (!job) return { company: ctx.agency?.name || 'QuickStaff', name: state.name };
   return { ...jobVars(job, lang, ctx.agency), name: state.name };
 }
 
@@ -132,7 +144,22 @@ export function promptFor(state, ctx) {
   const expect = YESNO_STEPS.has(state.step) || state.mode === 'yesno' ? 'yesno' : 'free';
   const m = state.mode;
   switch (state.step) {
+    case 'language':
+      return bot(state, m === 'ask' ? 'line_greet' : 'language_simpler', both, { expect: 'free' });
+    case 'work':
+      return bot(state, m === 'ask' ? 'work_ask' : 'work_simpler', both, { expect: 'free' });
+    case 'pick':
+      return pickMessage(state, ctx);
+    case 'other_roles':
+      return bot(state, 'other_roles_ask', both, { expect });
+    case 'travel':
+      return bot(state, m === 'yesno' ? 'travel_yesno' : 'travel_ask', both, { expect });
+    case 'terms':
+      return bot(state, m === 'ask' ? 'terms_ask' : 'terms_simpler', both, { expect, kind: 'terms' });
+    case 'pool':
+      return bot(state, 'pool_ask', both, { expect });
     case 'consent':
+      if (state.flow === 'invite' && m === 'ask') return bot(state, 'invite_greet', both, { expect });
       return bot(state, m === 'ask' ? 'greet' : 'greet_simpler', both, { expect });
     case 'area':
       return bot(state, m === 'ask' ? 'area_ask' : m === 'simpler' ? 'area_simpler' : 'area_yesno', both, { expect });
@@ -141,7 +168,7 @@ export function promptFor(state, ctx) {
     case 'aadhaar':
       return bot(state, m === 'ask' ? 'aadhaar_ask' : 'aadhaar_simpler', both, { expect });
     case 'age':
-      return bot(state, m === 'ask' ? 'age_ask' : m === 'simpler' ? 'age_simpler' : 'age_yesno', both, { expect });
+      return bot(state, m === 'ask' ? 'age_ask' : m === 'simpler' ? 'age_simpler' : job.age_max ? 'age_yesno_range' : 'age_yesno', both, { expect });
     case 'readback':
       return m === 'ask' ? readbackMessage(state, ctx) : bot(state, 'readback_simpler', both, { expect, kind: 'readback' });
     case 'correct':
@@ -199,6 +226,38 @@ function readbackMessage(state, ctx) {
   return botRaw(state, 'readback', build(state.lang), build('en'), { kind: 'readback', expect: 'yesno' });
 }
 
+/** Open jobs for a hiring-line caller: the work they named (or any), nearest first, at most 3. */
+export function matchJobs(state, ctx, roles = []) {
+  const home = AREA_BY_KEY[state.answers.area?.key];
+  const want = new Set(roles.flatMap((r) => (r === 'warehouse' ? WAREHOUSE_ROLES : r === 'security_guard' ? ['security_guard', 'security_supervisor'] : [r])));
+  const open = ctx.jobs.filter((j) => j.status === 'open' && (!j.languages || j.languages.includes(state.lang)));
+  const rank = (list) => list
+    .map((j) => ({ j, km: home ? distanceKm(home, AREA_BY_KEY[j.area_key]) ?? 99 : 99 }))
+    .sort((a, b) => a.km - b.km || String(a.j.number || '').localeCompare(String(b.j.number || '')))
+    .slice(0, 3)
+    .map(({ j }) => j.id);
+  const named = roles.includes('any') || !want.size ? [] : open.filter((j) => want.has(j.role_key));
+  return named.length ? rank(named) : rank(open);
+}
+
+function pickMessage(state, ctx) {
+  const jobs = state.picks.map((id) => ctx.jobs.find((j) => j.id === id)).filter(Boolean);
+  const item = (j, i, lang) => t('pick_item', lang, { ...jobVars(j, lang, ctx.agency), n: i + 1 });
+  const mk = (lang) => ({ ...jobVars(jobs[0], lang, ctx.agency), count: jobs.length, list: jobs.map((j, i) => item(j, i, lang)).join(' '), nums: jobs.map((_, i) => i + 1).join(', ') });
+  if (jobs.length === 1) return bot(state, 'pick_one', { ...mk(state.lang), __en: mk('en') }, { expect: 'yesno', kind: 'jobs' });
+  const key = state.mode === 'ask' ? 'pick_list' : 'pick_simpler';
+  const msg = bot(state, key, { ...mk(state.lang), __en: mk('en') }, { expect: 'free', kind: 'jobs' });
+  return { ...msg, jobs: jobs.map((j) => j.id) };
+}
+
+/** Next step once a hiring-line caller has a job: the remaining must-haves (area is already known). */
+function stepAfterPick(job) {
+  const rest = ['shift', 'aadhaar', 'age'].filter((st) => enabledMust(job).includes(MUST_FOR_STEP[st]));
+  if (rest.length) return rest[0];
+  if (enabledMust(job).includes('distance')) return 'readback';
+  return job.questions?.length ? 'q1' : 'pay';
+}
+
 function offerMessage(state, ctx, key) {
   const alt = ctx.jobs.find((j) => j.id === state.offers[state.offerIdx]);
   const mk = (lang) => ({
@@ -220,6 +279,7 @@ function goTo(state, step) {
 
 /** Next step after a must-have step (or straight back to the read-back after a correction). */
 function nextAfterMust(state, ctx) {
+  if (state.flow === 'line' && !state.jobId && state.step === 'area') return goTo(state, 'work');
   if (state.returnToReadback) {
     state.returnToReadback = false;
     return goTo(state, 'readback');
@@ -256,7 +316,7 @@ export function evaluateMustHaves(state, job) {
   for (const must of enabledMust(job)) {
     if (must === 'distance') {
       const km = a.area?.key ? distanceKm(AREA_BY_KEY[a.area.key], AREA_BY_KEY[job.area_key]) : null;
-      const pass = km !== null ? km <= MAX_KM : a.area?.near ?? null;
+      const pass = km !== null ? km <= (job.max_km || MAX_KM) : a.area?.near ?? null;
       evidence.distance = { pass, km, area: a.area?.key || null };
       if (pass === false) failed.push('distance');
       if (pass === null) addReview(state, 'Area unclear');
@@ -274,7 +334,8 @@ export function evaluateMustHaves(state, job) {
       if (pass === null) addReview(state, 'Aadhaar answer unclear');
     }
     if (must === 'age') {
-      const pass = a.age?.value ? a.age.value >= 18 : a.age?.adult ?? null;
+      const min = job.age_min || 18;
+      const pass = a.age?.value ? a.age.value >= min && (!job.age_max || a.age.value <= job.age_max) : a.age?.adult ?? null;
       evidence.age = { pass, value: a.age?.value ?? null };
       if (pass === false) failed.push('age');
       if (pass === null) addReview(state, 'Age unclear');
@@ -294,9 +355,9 @@ export function findOffers(state, ctx) {
     .map((j) => ({ j, km: distanceKm(home, AREA_BY_KEY[j.area_key]) }))
     .filter(({ j, km }) => {
       const m = j.must_haves || {};
-      if (m.distance !== false && km > MAX_KM) return false;
+      if (m.distance !== false && km > (j.max_km || MAX_KM)) return false;
       if (m.aadhaar !== false && a.aadhaar?.has === false) return false;
-      if (m.age !== false && (a.age?.value ? a.age.value < 18 : a.age?.adult === false)) return false;
+      if (m.age !== false && (a.age?.value ? a.age.value < (j.age_min || 18) || (j.age_max && a.age.value > j.age_max) : a.age?.adult === false)) return false;
       if (a.shift?.ok === false && j.shift_type === origin?.shift_type) return false;
       return true;
     })
@@ -314,6 +375,7 @@ function finish(state, endReason) {
 
 export function computeOutcome(state) {
   if (state.human) return 'review';
+  if (state.endReason === 'opt_out' || state.endReason === 'no_jobs') return 'not_fit';
   if (state.endReason === 'silence' || state.endReason === 'declined') return 'callback';
   if (state.rematchJobId) return 'rematched';
   if (state.failed.length) return 'not_fit';
@@ -385,6 +447,7 @@ function rememberAhead(s, turn, job) {
 /** Fills in steps the worker already answered ahead of time, without asking again. */
 function applyPending(s, ctx) {
   const job = currentJob(s, ctx);
+  if (!job) return;
   for (let guard = 0; guard < 8 && !s.done && s.mode === 'ask'; guard++) {
     const p = s.pending?.[s.step];
     if (!p) return;
@@ -405,7 +468,7 @@ function applyPending(s, ctx) {
         break;
       }
       case 'pay': s.answers.pay = { value: p.value, text: p.text }; goTo(s, 'join'); break;
-      case 'join': s.answers.join = { key: p.key, text: p.text }; goTo(s, 'questions'); break;
+      case 'join': s.answers.join = { key: p.key, text: p.text }; goTo(s, 'other_roles'); break;
       default: return;
     }
   }
@@ -437,6 +500,46 @@ function gloss(step, extracted, text, lang) {
   if (step === 'pay' && extracted.value) return `₹${Number(extracted.value).toLocaleString('en-IN')} a month.`;
   if (step === 'join' && extracted.value) return `${joinText(extracted.value)}.`;
   return null;
+}
+
+/** A hiring-line caller has named the work they want: read out up to 3 matching jobs. */
+function startPick(s, ctx, roles, messages) {
+  s.picks = matchJobs(s, ctx, roles);
+  if (!s.picks.length) {
+    messages.push(bot(s, 'no_jobs', {}));
+    s.noJob = true;
+    goTo(s, 'pool');
+    return;
+  }
+  goTo(s, 'pick');
+}
+
+/** The hiring-line caller picked a job: the rest of the interview is about it. */
+function chooseJob(s, ctx, jobId, messages) {
+  const job = ctx.jobs.find((j) => j.id === jobId);
+  s.jobId = jobId;
+  s.originalJobId = jobId;
+  if (s.answers.area?.key) s.answers.area.km = distanceKm(AREA_BY_KEY[s.answers.area.key], AREA_BY_KEY[job.area_key]);
+  const v = (l) => jobVars(job, l, ctx.agency);
+  messages.push(bot(s, 'pick_done', { ...v(s.lang), __en: v('en') }));
+  goTo(s, stepAfterPick(job));
+}
+
+/** After pool consent: book a slot (fit, review, rematched) or end the call (not fit / no job). */
+function toOutcome(s, ctx, messages) {
+  if (s.noJob) {
+    messages.push({ ...bot(s, 'notfit_end', {}), kind: 'end' });
+    finish(s, 'no_jobs');
+    return;
+  }
+  if (s.failed.length && !s.rematchJobId) {
+    messages.push({ ...bot(s, 'notfit_end', {}), kind: 'end' });
+    finish(s, 'not_fit');
+    return;
+  }
+  goTo(s, 'slot');
+  const intro = s.rematchJobId ? null : s.review.length === 0 ? bot(s, 'fit_intro', {}) : null;
+  messages.push(intro ? combine(intro, promptFor(s, ctx)) : promptFor(s, ctx));
 }
 
 // ------------------------------------------------------------------ public API
@@ -479,7 +582,17 @@ export function respond(state, input, ctx) {
   // The model's reading applies to spoken or typed words only, never to button presses.
   const turn = text && !input.action && input.turn ? input.turn : null;
   const ai = turn ? aiFromTurn(turn, s.step) : text && !input.action ? cleanAi(input.ai) : null;
-  if (turn) rememberAhead(s, turn, currentJob(s, ctx));
+  if (turn && currentJob(s, ctx)) rememberAhead(s, turn, currentJob(s, ctx));
+
+  // ---- "stop calling me", any time: never called again, out of every soft-lead list
+  if (text && !input.action && wantsOptOut(text)) {
+    candidate.text_en = candidate.text_en || 'Please stop calling me.';
+    s.optOut = true;
+    s.answers.pool = { consent: false, at: input.at ?? Date.now(), text };
+    messages.push({ ...bot(s, 'optout_end', {}), kind: 'end' });
+    finish(s, 'opt_out');
+    return { state: s, candidate, messages, done: true };
+  }
 
   // ---- talk to a person, any time
   // The model's "wants a person" ends the call only if the words are about a person ("aap robot
@@ -513,7 +626,7 @@ export function respond(state, input, ctx) {
   // the turn an answer (LLM mode only; these phrases are always questions).
   const phraseQuestion = !!turn && extractTopics(text).some((tp) => ['work', 'location', 'documents'].includes(tp));
   const asideOk = ai?.intent === 'offtopic' || phraseQuestion || (ai?.intent === 'question' && (scripted.length || !input.agentAvailable));
-  if (ai && asideOk && ASIDE_STEPS.has(s.step)
+  if (ai && asideOk && ASIDE_STEPS.has(s.step) && currentJob(s, ctx)
     && (s.asides || 0) < MAX_ASIDES && !rulesHeardAnswer(s, text, lang)) {
     s.asides = (s.asides || 0) + 1;
     let reply;
@@ -588,7 +701,7 @@ export function respond(state, input, ctx) {
       } else {
         extracted = areaOf();
         if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
-          s.answers.area = { key: extracted.value, near: null, text, km: distanceKm(AREA_BY_KEY[extracted.value], AREA_BY_KEY[job.area_key]) };
+          s.answers.area = { key: extracted.value, near: null, text, km: job ? distanceKm(AREA_BY_KEY[extracted.value], AREA_BY_KEY[job.area_key]) : null };
           nextAfterMust(s, ctx);
           break;
         }
@@ -656,8 +769,8 @@ export function respond(state, input, ctx) {
             goTo(s, 'offer');
             messages.push(combine(sorry, promptFor(s, ctx)));
           } else {
-            messages.push({ ...combine(sorry, bot(s, 'notfit_end', {})), kind: 'end' });
-            finish(s, 'not_fit');
+            goTo(s, 'pool');
+            messages.push(combine(sorry, promptFor(s, ctx)));
           }
         } else {
           goTo(s, job.questions?.length ? 'q1' : 'pay');
@@ -756,20 +869,20 @@ export function respond(state, input, ctx) {
         if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
           s.answers.join = { key: extracted.value ? 'thisweek' : 'notthisweek', text };
           extracted = { value: s.answers.join.key, confidence: extracted.confidence };
-          goTo(s, 'questions');
+          goTo(s, 'other_roles');
           break;
         }
       } else {
         extracted = joinOf();
         if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
           s.answers.join = { key: extracted.value, text };
-          goTo(s, 'questions');
+          goTo(s, 'other_roles');
           break;
         }
       }
       retryOr(true, () => {
         s.answers.join = { key: null, text };
-        goTo(s, 'questions');
+        goTo(s, 'other_roles');
       });
       break;
     }
@@ -807,10 +920,7 @@ export function respond(state, input, ctx) {
         }
         messages.push(reply);
       }
-      // Outcome of the interview proper: offer slots (fit, review or rematched).
-      goTo(s, 'slot');
-      const intro = s.rematchJobId ? null : s.review.length === 0 ? bot(s, 'fit_intro', {}) : null;
-      messages.push(intro ? combine(intro, promptFor(s, ctx)) : promptFor(s, ctx));
+      goTo(s, 'terms');
       break;
     }
 
@@ -831,15 +941,152 @@ export function respond(state, input, ctx) {
           s.mode = 'ask';
           messages.push(promptFor(s, ctx));
         } else {
-          messages.push({ ...bot(s, 'notfit_end', {}), kind: 'end' });
-          finish(s, 'not_fit');
+          goTo(s, 'pool');
         }
         break;
       }
+      retryOr(false, () => goTo(s, 'pool'));
+      break;
+    }
+
+    // ---------------------------------------------------------------- v3 steps
+
+    case 'language': {
+      extracted = extractLanguage(text);
+      if (extracted.value && extracted.confidence >= LOW_CONFIDENCE) {
+        s.lang = extracted.value;
+        messages.push(bot(s, 'language_set', {}));
+        goTo(s, 'area');
+        break;
+      }
+      // Answered straight away in a language ("मैं हडपसर में रहता हूँ"): keep the hint language and go on.
+      if (!retryOr(false, () => goTo(s, 'area'))) break;
+      break;
+    }
+
+    case 'work': {
+      const num = extractJobNumber(text);
+      const byNumber = num ? ctx.jobs.find((j) => String(j.number) === num && j.status === 'open') : null;
+      if (byNumber) {
+        chooseJob(s, ctx, byNumber.id, messages);
+        extracted = { value: `job ${num}`, confidence: 0.95 };
+        break;
+      }
+      const roles = extractRoles(text);
+      if (!roles.length && !retryOr(false, () => {})) {
+        startPick(s, ctx, ['any'], messages);
+        break;
+      }
+      if (!roles.length) break;
+      s.answers.work = { roles, text };
+      extracted = { value: roles.join(', '), confidence: 0.9 };
+      startPick(s, ctx, roles, messages);
+      break;
+    }
+
+    case 'pick': {
+      const jobs = s.picks.map((id) => ctx.jobs.find((j) => j.id === id)).filter(Boolean);
+      const num = extractJobNumber(text);
+      const byNumber = num ? ctx.jobs.find((j) => String(j.number) === num && j.status === 'open') : null;
+      let picked = byNumber?.id || null;
+      if (!picked && jobs.length === 1) {
+        extracted = yesNo();
+        if (extracted.value === true && conf(extracted) >= LOW_CONFIDENCE) picked = jobs[0].id;
+        else if (extracted.value === false && conf(extracted) >= LOW_CONFIDENCE) {
+          messages.push(bot(s, 'no_jobs', {}));
+          s.noJob = true;
+          goTo(s, 'pool');
+          break;
+        }
+      }
+      if (!picked && jobs.length > 1) {
+        const idx = extractPick(text, jobs.length);
+        if (idx !== null) picked = jobs[idx].id;
+        else {
+          // A role or an area name that matches exactly one of the jobs read out.
+          const roles = extractRoles(text);
+          const area = extractArea(text).value;
+          const hits = jobs.filter((j) => (roles.includes('any') ? true : roles.length && (roles.includes(j.role_key) || (roles.includes('warehouse') && WAREHOUSE_ROLES.includes(j.role_key)) || (roles.includes('security_guard') && j.role_key === 'security_supervisor'))) || (area && j.area_key === area));
+          if (roles.includes('any') || hits.length >= 1) picked = (roles.includes('any') ? jobs[0] : hits[0]).id;
+        }
+      }
+      if (picked) {
+        chooseJob(s, ctx, picked, messages);
+        extracted = { value: `job ${ctx.jobs.find((j) => j.id === picked)?.number || picked}`, confidence: 0.9 };
+        break;
+      }
+      retryOr(false, () => chooseJob(s, ctx, jobs[0].id, messages));
+      break;
+    }
+
+    case 'other_roles': {
+      extracted = yesNo();
+      if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
+        const roles = extractRoles(text).filter((r) => r !== 'any');
+        s.answers.otherRoles = { ok: extracted.value, roles, text };
+        goTo(s, 'travel');
+        break;
+      }
       retryOr(false, () => {
-        messages.push({ ...bot(s, 'notfit_end', {}), kind: 'end' });
-        finish(s, 'not_fit');
+        s.answers.otherRoles = { ok: null, roles: [], text };
+        goTo(s, 'travel');
       });
+      break;
+    }
+
+    case 'travel': {
+      if (s.mode === 'yesno') {
+        extracted = yesNo();
+        if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
+          s.answers.travel = { km: extracted.value ? 10 : null, within10: extracted.value, text };
+          goTo(s, 'questions');
+          break;
+        }
+      } else {
+        extracted = extractKm(text, lang);
+        if (extracted.value && extracted.confidence >= LOW_CONFIDENCE) {
+          s.answers.travel = { km: extracted.value, text };
+          goTo(s, 'questions');
+          break;
+        }
+      }
+      retryOr(true, () => {
+        s.answers.travel = { km: null, text };
+        goTo(s, 'questions');
+      });
+      break;
+    }
+
+    case 'terms': {
+      extracted = yesNo();
+      const at = input.at ?? Date.now();
+      if (extracted.value === true && conf(extracted) >= LOW_CONFIDENCE) {
+        s.answers.terms = { ok: true, at, text };
+        goTo(s, 'pool');
+        break;
+      }
+      if (extracted.value === false && conf(extracted) >= LOW_CONFIDENCE) {
+        s.answers.terms = { ok: false, at, text };
+        addReview(s, 'Did not accept the pay, shift or days');
+        messages.push(bot(s, 'terms_no', {}));
+        goTo(s, 'pool');
+        break;
+      }
+      retryOr(false, () => {
+        s.answers.terms = { ok: null, at, text };
+        addReview(s, 'Terms read-back not confirmed');
+        goTo(s, 'pool');
+      });
+      break;
+    }
+
+    case 'pool': {
+      extracted = yesNo();
+      const at = input.at ?? Date.now();
+      const decided = extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE;
+      if (!decided && retryOr(false, () => {})) break;
+      s.answers.pool = { consent: decided ? extracted.value : null, at, text };
+      toOutcome(s, ctx, messages);
       break;
     }
 

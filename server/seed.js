@@ -5,6 +5,16 @@ import * as store from './db.js';
 import { JOBS, CANDIDATES } from './seed-data.js';
 import { answerCall, applyToJob, submitTurn } from './service.js';
 
+const YES = { hi: ['हाँ जी।', 'Yes.'], mr: ['हो.', 'Yes.'], en: ['Yes.', 'Yes.'] };
+const KM = { hi: ['दस किलोमीटर तक।', 'Up to ten kilometres.'], mr: ['दहा किलोमीटरपर्यंत.', 'Up to ten kilometres.'], en: ['About ten kilometres.', 'About ten kilometres.'] };
+const V3_STEPS = new Set(['other_roles', 'travel', 'terms', 'pool']);
+/** The answer a seeded candidate gives to a v3 step (c.v3 overrides the default yes). */
+export function autoAnswer(step, c) {
+  if (!V3_STEPS.has(step)) return null;
+  if (c.v3?.[step]) return c.v3[step];
+  return step === 'travel' ? KM[c.lang] : YES[c.lang];
+}
+
 export async function seedIfEmpty({ quiet = false } = {}) {
   if (store.jobCount() > 0) return false;
   const now = Date.now();
@@ -28,7 +38,14 @@ export async function seedIfEmpty({ quiet = false } = {}) {
 
     answerCall(id, calledAt);
     let t = calledAt + 14000; // the greeting takes ~14 s
-    for (const line of c.script) {
+    const script = [...c.script];
+    for (let guard = 0; guard < 60; guard++) {
+      // Scripts were written before the v3 steps (other roles, travel, terms read-back, pool
+      // consent): those get the candidate's v3 answers (or a plain yes) when the engine asks them.
+      const step = store.getCandidate(id).state?.step;
+      const auto = autoAnswer(step, c);
+      const line = auto || script.shift();
+      if (!line) break;
       const input = Array.isArray(line) ? { text: line[0], text_en: line[1] ?? (c.lang === 'en' ? line[0] : undefined), confidence: 0.9 } : line;
       t += input.silence ? 6500 : 3000 + Math.min(9000, (input.text?.length || 10) * 90);
       const view = await submitTurn(id, input, { now: t });

@@ -404,3 +404,80 @@ export function extractChoice(text, optionWords = [[], []]) {
 }
 
 export const DAY_WORDS = Object.fromEntries(DAYS.map((d) => [d.key, d.words]));
+
+// ---------------------------------------------------------------- v3: the hiring line
+
+const LANGUAGE_WORDS = [
+  { key: 'mr', names: ['marathi', 'मराठी', 'मराठीत', 'marathit', 'marathi madhe'], nums: ['1', 'one', 'ek', 'एक', 'पहिला'] },
+  { key: 'hi', names: ['hindi', 'हिंदी', 'हिन्दी', 'हिंदीत', 'hindit', 'hindi mein'], nums: ['2', 'two', 'do', 'दो', 'दोन', 'don'] },
+  { key: 'en', names: ['english', 'इंग्लिश', 'अंग्रेजी', 'अंग्रेज़ी', 'इंग्रजी', 'angrezi'], nums: ['3', 'three', 'teen', 'तीन'] },
+];
+/** Which language the caller picked ("Marathi", "2", "इंग्लिश"). Keypad digits arrive as "1".."3". */
+export function extractLanguage(text) {
+  const norm = normalize(text);
+  if (!norm) return { value: null, confidence: 0 };
+  // A language name beats a stray number word ("Hindi, do minute").
+  const named = LANGUAGE_WORDS.filter((l) => hasPhrase(norm, l.names));
+  if (named.length === 1) return { value: named[0].key, confidence: 0.95 };
+  if (named.length > 1) return { value: null, confidence: 0 };
+  const numbered = LANGUAGE_WORDS.filter((l) => hasPhrase(norm, l.nums));
+  if (numbered.length === 1) return { value: numbered[0].key, confidence: norm.split(' ').length <= 3 ? 0.9 : 0.6 };
+  return { value: null, confidence: 0 };
+}
+
+// Work families the hiring line asks about. "any" means any work.
+const ROLE_WORDS = [
+  { key: 'security_guard', words: ['security', 'guard', 'watchman', 'chowkidar', 'chaukidar', 'gate', 'सिक्योरिटी', 'सिक्युरिटी', 'सिक्यूरिटी', 'गार्ड', 'वॉचमन', 'चौकीदार', 'चौकीदारी', 'सुरक्षा', 'रखवाली', 'supervisor', 'सुपरवाइजर', 'सुपरवायझर'] },
+  { key: 'housekeeping', words: ['housekeeping', 'house keeping', 'cleaning', 'safai', 'saaf safai', 'हाउसकीपिंग', 'हाऊसकीपिंग', 'सफाई', 'साफसफाई', 'साफ सफाई', 'स्वच्छता', 'क्लीनिंग'] },
+  { key: 'warehouse', words: ['warehouse', 'godown', 'godam', 'picker', 'packer', 'packing', 'loader', 'loading', 'helper', 'वेयरहाउस', 'वेअरहाउस', 'वेअरहाऊस', 'गोदाम', 'गोडाउन', 'पिकर', 'पैकर', 'पॅकर', 'पैकिंग', 'पॅकिंग', 'लोडर', 'लोडिंग', 'हेल्पर', 'factory', 'फैक्ट्री', 'फॅक्टरी', 'कारखाना'] },
+  { key: 'delivery_rider', words: ['delivery', 'rider', 'bike', 'डिलीवरी', 'डिलिव्हरी', 'राइडर', 'रायडर'] },
+];
+const ANY_WORDS = ['any', 'anything', 'any job', 'any work', 'koi bhi', 'kuch bhi', 'kahi pan', 'kahihi', 'konatahi', 'कोई भी', 'कुछ भी', 'कोणतंही', 'कोणतेही', 'काहीही', 'काही पण', 'कोणतेपण', 'कुठलंही', 'सब', 'sab'];
+export const WAREHOUSE_ROLES = ['picker', 'packer', 'loader'];
+
+/** Kinds of work named in an answer: ["security_guard", "warehouse"], or ["any"]. */
+export function extractRoles(text) {
+  const norm = normalize(text);
+  const hits = ROLE_WORDS.filter((r) => hasPhrase(norm, r.words)).map((r) => r.key);
+  if (hits.length) return hits;
+  return hasPhrase(norm, ANY_WORDS) ? ['any'] : [];
+}
+
+/** A spoken 3-digit job number ("214", "दोन एक चार" is not supported; digits only). */
+export function extractJobNumber(text) {
+  const m = normalize(text).match(/(?:^|\s)(\d{3})(?:\s|$)/);
+  return m ? m[1] : null;
+}
+
+const ORDINALS = [
+  ['1', 'one', 'first', 'ek', 'pehla', 'pehli', 'pahla', 'pahila', 'pahili', 'एक', 'पहला', 'पहली', 'पहिला', 'पहिली', 'पहिल्या'],
+  ['2', 'two', 'second', 'do', 'don', 'doosra', 'dusra', 'doosri', 'dusri', 'दो', 'दोन', 'दूसरा', 'दूसरी', 'दुसरा', 'दुसरी', 'दुसऱ्या'],
+  ['3', 'three', 'third', 'teen', 'teesra', 'tisra', 'teesri', 'tisri', 'तीन', 'तीसरा', 'तीसरी', 'तिसरा', 'तिसरी', 'तिसऱ्या'],
+];
+/** Index (0-based) of a numbered option among `count` read-out options, or null. */
+export function extractPick(text, count) {
+  const norm = normalize(text);
+  const hits = ORDINALS.slice(0, count).map((words, i) => (hasPhrase(norm, words) ? i : -1)).filter((i) => i >= 0);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/** "How far can you travel?" in km (1 to 60), or null. */
+export function extractKm(text, lang) {
+  const norm = normalize(text);
+  const nums = extractNumbers(text, lang).filter((n) => n >= 1 && n <= 60);
+  if (nums.length === 1) return { value: nums[0], confidence: /km|kilo|किलो|किमी|kms/.test(norm) ? 0.93 : 0.8 };
+  if (/(paas|pass|jawal|javal|nazdeek|najik|पास|नज़दीक|नजदीक|जवळ|नजीक|nearby|near)/.test(norm) && !nums.length) return { value: 5, confidence: 0.6 };
+  if (/(kahin bhi|kuthehi|kahi pan|anywhere|कहीं भी|कुठेही|कुठे पण)/.test(norm)) return { value: 30, confidence: 0.75 };
+  return { value: null, confidence: 0 };
+}
+
+const OPT_OUT = [
+  /call (mat|na) kar/, /phone (mat|na) kar/, /mat (call|phone) kar/, /stop calling/, /dont call/, /do not call/, /no more calls/,
+  /कॉल (मत|ना) कर/, /फ़?फोन (मत|ना) कर/, /मत कॉल कर/, /कॉल करू नका/, /फोन करू नका/, /call karu naka/, /phone karu naka/,
+  /मला कॉल नको/, /कॉल नको/, /naukri nahi chahiye/, /नौकरी नहीं चाहिए/, /नोकरी नको/, /not looking/,
+];
+/** "Stop calling me": the worker opts out of every future call. */
+export function wantsOptOut(text) {
+  const norm = normalize(text);
+  return OPT_OUT.some((re) => re.test(norm));
+}

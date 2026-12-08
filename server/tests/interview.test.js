@@ -8,12 +8,21 @@ import { JOBS, AGENCY } from '../seed-data.js';
 const jobs = JOBS.map((j) => hydrateJob({ ...j, status: 'open' }));
 const byId = (id) => jobs.find((j) => j.id === id);
 
-function run(jobId, lang, answers, name = 'Test Candidate') {
+const V3_STEPS = new Set(['other_roles', 'travel', 'terms', 'pool']);
+const YES = { hi: 'हाँ', mr: 'हो', en: 'yes' };
+
+function run(jobId, lang, answers, name = 'Test Candidate', v3 = {}) {
   const job = byId(jobId);
   const ctx = { job, jobs, agency: AGENCY };
   let state = createState({ job, lang, name });
   const transcript = [...start(state, ctx).messages];
-  for (const a of answers) {
+  const queue = [...answers];
+  for (let guard = 0; guard < 80; guard++) {
+    // The v3 steps (other roles, travel, terms read-back, pool consent) get a plain answer unless a
+    // test scripts them itself through `v3`.
+    const auto = V3_STEPS.has(state.step) ? (v3[state.step] ?? (state.step === 'travel' ? '10 km' : YES[state.lang])) : null;
+    const a = auto ?? queue.shift();
+    if (a === undefined) break;
     const input = typeof a === 'string' ? { text: a, confidence: 0.9 } : a;
     const r = respond(state, input, ctx);
     state = r.state;
@@ -84,7 +93,9 @@ test('Says no to night shift: offered a day job', () => {
 test('Under 18 with no other job: not fit, explained kindly', () => {
   const { state, transcript } = run('guard-vimannagar', 'hi', ['हाँ', 'विश्रांतवाडी', 'हाँ', 'हाँ है', 'सत्रह साल', 'हाँ']);
   assert.equal(state.outcome, 'not_fit');
-  assert.ok(transcript.at(-1).text.includes('18'));
+  assert.ok(transcript.some((m) => m.speaker === 'bot' && m.text.includes('18')), 'the reason names the age limit');
+  assert.ok(transcript.some((m) => m.step === 'pool'), 'a not-fit caller is still asked about other jobs');
+  assert.equal(state.answers.pool.consent, true);
 });
 
 test('Role answers never reject: unclear answer goes to review', () => {
@@ -135,7 +146,10 @@ function runWith(jobPatch, lang, answers) {
   const ctx = { job, jobs: list, agency: AGENCY };
   let state = createState({ job, lang, name: 'Test' });
   const transcript = [...start(state, ctx).messages];
-  for (const a of answers) {
+  const queue = [...answers];
+  for (let guard = 0; guard < 80; guard++) {
+    const a = V3_STEPS.has(state.step) ? (state.step === 'travel' ? '10 km' : YES[state.lang]) : queue.shift();
+    if (a === undefined) break;
     const r = respond(state, typeof a === 'string' ? { text: a, confidence: 0.9 } : a, ctx);
     state = r.state;
     transcript.push(...r.messages);

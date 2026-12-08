@@ -125,5 +125,17 @@ export function jobVars(job, lang, agency) {
     slot2: slotText(job.slots[1], lang),
     workCount: workDaysOf(job).length,
     offDays: offDaysText(job, lang),
+    maxKm: job.max_km || 10,
+    ageMin: job.age_min || 18,
+    ageMax: job.age_max || '',
+    days: daysText(job, lang),
+    num: job.number || '',
+    client: job.client || '',
   };
+}
+
+/** "26 days a month" (when the job says so) or "6 days a week", read back word for word. */
+export function daysText(job, lang) {
+  if (job.days_month) return t('days_month', lang, { n: job.days_month });
+  return t('days_week', lang, { n: workDaysOf(job).length });
 }

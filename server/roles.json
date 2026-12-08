@@ -216,5 +216,40 @@
         "mr": "तुम्ही आधी एखाद्या दुकानात किंवा गोदामात काम केलं आहे का? काय काम होतं?"
       }
     ]
+  },
+  "security_supervisor": {
+    "name": {
+      "en": "Security supervisor",
+      "hi": "सिक्योरिटी सुपरवाइज़र",
+      "mr": "सिक्युरिटी सुपरवायझर"
+    },
+    "description": {
+      "en": "Lead a team of guards on a shift, check posts and registers, and report incidents to the client.",
+      "hi": "शिफ्ट में गार्डों की टीम संभालना, पोस्ट और रजिस्टर चेक करना, और घटनाओं की रिपोर्ट क्लाइंट को देना।",
+      "mr": "शिफ्टमध्ये गार्डांची टीम सांभाळणे, पोस्ट आणि रजिस्टर तपासणे, आणि घटनांची माहिती क्लायंटला देणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "09:00",
+      "shift_end": "21:00",
+      "pay": 22000,
+      "pf": true
+    },
+    "questions": [
+      {
+        "id": "sup_absent",
+        "label": "Guard absent",
+        "en": "If a guard does not come for the night shift, what will you do?",
+        "hi": "अगर रात की शिफ्ट का गार्ड नहीं आया, तो आप क्या करेंगे?",
+        "mr": "रात्रीच्या शिफ्टचा गार्ड आला नाही, तर तुम्ही काय कराल?"
+      },
+      {
+        "id": "sup_experience",
+        "label": "Supervisor experience",
+        "en": "How many years have you worked in security, and did you lead a team?",
+        "hi": "आपने कितने साल सिक्योरिटी में काम किया है, और क्या टीम संभाली है?",
+        "mr": "तुम्ही किती वर्षं सिक्युरिटीमध्ये काम केलं आहे, आणि टीम सांभाळली आहे का?"
+      }
+    ]
   }
 }

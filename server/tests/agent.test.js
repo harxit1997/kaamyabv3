@@ -109,6 +109,7 @@ test('phone webhook: answers replay through the engine and produce a scorecard',
       role_answer_1: 'I will tell the supervisor and check the shelf again',
       role_answer_2: 'Two years in a warehouse doing packing',
       expected_pay: '16000', join_date: 'tomorrow', candidate_questions: 'no', interview_slot: 'wednesday',
+      other_roles_ok: 'yes', travel_km: '10', terms_confirmed: 'yes', pool_consent: 'yes',
     },
     interaction_transcript: [{ role: 'agent', en_text: 'Hello, this is Kaamyab from QuickStaff.' }, { role: 'user', en_text: 'Yes, go ahead.' }],
   });
