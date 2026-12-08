@@ -20,6 +20,9 @@ if (existsSync(join(root, '.env'))) {
   }
 }
 
+// On Render the public https address is known without setting it by hand.
+if (!process.env.PUBLIC_URL?.trim() && process.env.RENDER_EXTERNAL_URL) process.env.PUBLIC_URL = process.env.RENDER_EXTERNAL_URL;
+
 const { seedIfEmpty } = await import('./seed.js');
 const svc = await import('./service.js');
 const auth = await import('./auth.js');
@@ -59,6 +62,22 @@ if (pgStore) {
   process.once('SIGINT', () => shutdown('SIGINT'));
 }
 store.purgeExpiredSessions();
+// The agency shows the real Sarvam number once one is set, so the share kit and job links give
+// workers the number that actually answers.
+{
+  const real = process.env.SARVAM_VA_AGENT_NUMBER?.replace(/\D/g, '').slice(-10);
+  const ag = real ? net.getAgency(process.env.ADMIN_AGENCY?.trim() || 'quickstaff') : null;
+  if (ag && ag.hiring_number?.replace(/\D/g, '').slice(-10) !== real) {
+    net.updateAgency(ag.id, { hiring_number: `+91 ${real.slice(0, 5)} ${real.slice(5)}` });
+  }
+}
+// Render's free plan sleeps after 15 minutes without traffic, and a sleeping app misses the start of
+// a phone call (Sarvam waits at most 10 s for a tool). A ping every 10 minutes keeps it awake.
+// KEEP_AWAKE=off turns it off.
+if (process.env.RENDER && process.env.PUBLIC_URL && process.env.KEEP_AWAKE !== 'off') {
+  const ping = () => fetch(`${process.env.PUBLIC_URL.replace(/\/+$/, '')}/api/status`).catch(() => {});
+  setInterval(ping, 10 * 60 * 1000).unref();
+}
 
 const app = express();
 app.disable('x-powered-by');
