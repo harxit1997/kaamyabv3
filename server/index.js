@@ -107,6 +107,7 @@ app.get('/api/status', (req, res) => {
   const ready = line.inboundReady();
   s.inbound = ready;
   s.services.inbound = { configured: ready, label: ready ? 'Hiring line (Sarvam number, inbound calls)' : 'not set up', missing: line.inboundMissing(), uses: "Workers call the agency's number; Sarvam's agent relays Kaamyab's engine turn by turn" };
+  s.services.outbound = { allow: process.env.OUTBOUND_ALLOW?.trim() === '*' ? 'any number' : process.env.OUTBOUND_ALLOW?.trim() ? `${process.env.OUTBOUND_ALLOW.split(',').length} listed number(s)` : 'none (calls run in the browser)' };
   s.services.database = pgStore ? { configured: true, label: 'Hosted Postgres (SQLite working copy)', ...pgStore.status() } : { configured: false, label: 'SQLite file in DATA_DIR', uses: 'Set DATABASE_URL to keep data in hosted Postgres across restarts' };
   res.json(s);
 });

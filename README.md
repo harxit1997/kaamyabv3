@@ -44,6 +44,9 @@ npm run build
 npm start          # http://localhost:3000
 ```
 
+To host it for free (Render + Neon) and test every flow, including real calls on your Sarvam
+number, follow [docs/deploy-free.md](docs/deploy-free.md).
+
 To turn on Sarvam (live voice and the LLM conversation), copy `.env.example` to `.env` and set
 `SARVAM_API_KEY`. `GET /api/status` shows what is active. To reset the demo data, stop the app and
 delete the `data/` folder.
@@ -198,6 +201,8 @@ is optional.
 | `COOKIE_SECURE` | `true` when served over HTTPS |
 | `PORT`, `DATA_DIR`, `DB_FILE` | Server port (3000), database folder (`./data`) and optional database file path |
 | `DATABASE_URL` | Hosted Postgres that keeps the data across restarts and redeploys (see below) |
+| `OUTBOUND_ALLOW` | Numbers that may get a real outbound call (empty = none, `*` = any). Keeps a test deployment from ringing seeded demo numbers |
+| `KEEP_AWAKE` | `off` stops the 10-minute self-ping on Render's free plan |
 
 ### Hosted Postgres
 

@@ -47,3 +47,7 @@ services:
         sync: false
       - key: SARVAM_VA_CONNECTION_ID
         sync: false
+      # Numbers that may get a real outbound call: your own test phones, comma-separated (* = any).
+      # Empty = no real outbound calls; seeded demo workers have made-up numbers.
+      - key: OUTBOUND_ALLOW
+        sync: false

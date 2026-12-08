@@ -48,11 +48,27 @@ export function verifyWebhookToken(id, token) {
 export const e164 = (phone) => `+91${String(phone).replace(/\D/g, '').slice(-10)}`;
 
 /**
+ * Which numbers may get a real outbound call. OUTBOUND_ALLOW is a comma-separated list of 10-digit
+ * numbers, or "*" for any number. Empty (the default) means none: every call then runs in the
+ * browser instead. This keeps a test deployment from ringing the made-up numbers of seeded demo
+ * workers (they may belong to real people) and stops anyone with the public job link from making
+ * the agency's number call strangers on the agency's credit.
+ */
+export function outboundAllowed(phone) {
+  const list = env('OUTBOUND_ALLOW');
+  if (!list) return false;
+  if (list === '*') return true;
+  const d = String(phone || '').replace(/\D/g, '').slice(-10);
+  return d.length === 10 && list.split(',').some((n) => n.replace(/\D/g, '').slice(-10) === d);
+}
+
+/**
  * Places one outbound call.
  * @returns {Promise<string>} the Sarvam attempt id
  */
 export async function placeCall({ id, phone, variables, webhookUrl = null }) {
   if (!configured()) throw Object.assign(new Error(`Phone calls are not set up (missing ${missing().join(', ')})`), { status: 503 });
+  if (!outboundAllowed(phone)) throw Object.assign(new Error('This number is not in OUTBOUND_ALLOW, so no real call is placed'), { status: 403 });
   const c = config();
   const body = {
     app_config: {

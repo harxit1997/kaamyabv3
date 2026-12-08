@@ -29,7 +29,8 @@ answers that call and doesn't create a new one.
 |---|---|
 | `SARVAM_VA_AGENT_NUMBER` | The number you bought on Sarvam, e.g. `+912048701122`. Calls to it are routed to the agency whose hiring number matches its last 10 digits (QuickStaff by default). |
 | `SARVAM_VA_TOOL_KEY` | A long random secret you make up, for example with `openssl rand -hex 24`. Sarvam sends it on every tool call. |
-| `PUBLIC_URL` | The https address of this app, e.g. `https://kaamyab.onrender.com`. |
+| `PUBLIC_URL` | The https address of this app, e.g. `https://kaamyab.onrender.com`. On Render it is set automatically. |
+| `OUTBOUND_ALLOW` | Numbers that may get a real outbound call (comma-separated, or `*` for any). Empty means none: those calls run in the browser. While testing, list only your own phones. |
 | `SARVAM_VA_WEBHOOK_SIGNING_SECRET` | Optional. The signing secret of a stored webhook config, if you use one. |
 | `SARVAM_VA_API_KEY`, `SARVAM_VA_ORG_ID`, `SARVAM_VA_WORKSPACE_ID`, `SARVAM_VA_APP_ID` | Needed for call recordings on the scorecard and for outbound calls. |
 | `SARVAM_VA_CONNECTION_ID`, `SARVAM_VA_APP_VERSION` | Needed for outbound calls. |
