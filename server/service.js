@@ -8,7 +8,7 @@ import { AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
 import { DAY_KEYS, PERKS, ROLES, roleName, shiftText, slotText, slotShort, LANGS, offDaysText, workDaysOf, daysText } from './engine/i18n.js';
 import { createState, findOffers, PROGRESS_STEPS, progressOf, promptFor, respond, start } from './engine/interview.js';
 import { buildScorecard, summarize } from './engine/scorecard.js';
-import { STEP_OF_SLOT, buildTurnContext, composeReply, validateTurn } from './engine/conversation.js';
+import { STEP_OF_SLOT, buildTurnContext, composeReply, currentJob, validateTurn } from './engine/conversation.js';
 import { extractName, extractYesNo } from './engine/extract.js';
 import { fitScore, intentScore } from './engine/scores.js';
 import * as net from './network.js';
@@ -362,7 +362,8 @@ async function respondWithAgent(c, input, ctx, agent) {
  * @returns {{ result, llm }} llm describes what happened (for logs and the eval script)
  */
 async function respondWithLlm(c, input, ctx, converse) {
-  if (!input.text?.trim() || input.action || input.silence) return { result: respond(c.state, input, ctx), llm: null };
+  // Hiring-line calls have no job until the caller picks one (language, work, job pick): rules only.
+  if (!input.text?.trim() || input.action || input.silence || !currentJob(c.state, ctx)) return { result: respond(c.state, input, ctx), llm: null };
   const context = buildTurnContext(c.state, ctx, store.listTurns(c.id));
   const res = await converse(context, input.text).catch((e) => ({ ok: false, reason: e?.message || 'error', ms: 0 }));
   if (!res.ok) return { result: respond(c.state, input, ctx), llm: { fallback: res.reason, ms: res.ms, sample: res.sample } };

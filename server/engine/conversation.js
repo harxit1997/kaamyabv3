@@ -62,7 +62,7 @@ export const TURN_SCHEMA = {
 
 // ------------------------------------------------------------------ turn context
 
-function currentJob(state, ctx) {
+export function currentJob(state, ctx) {
   return ctx.jobs.find((j) => j.id === state.jobId) || ctx.job;
 }
 

@@ -259,3 +259,17 @@ test('session view for the worker: job choices during the pick, and the slip aft
   assert.ok(v.picks.length >= 1 && v.picks[0].number);
   assert.equal(v.flow, 'line');
 });
+
+test('line call in LLM mode: before a job is picked the turn runs on the rules, then the model takes over', async () => {
+  // Regression: the first turn ("Hindi") of an inbound call crashed reading job.must_haves.
+  const calls = [];
+  const converse = async (context) => { calls.push(context.step); return { ok: false, reason: 'stub', ms: 1 }; };
+  const id = startLineCall({ agencyId: 'quickstaff', lang: 'mr', phone: newPhone(), channel: 'inbound_call' });
+  answerCall(id);
+  for (const a of ['हिंदी', 'रवि कुमार', 'थेरगांव', 'सिक्योरिटी', 'पहला']) await submitTurn(id, { text: a, confidence: 0.9 }, { converse });
+  const c = store.getCandidate(id);
+  assert.equal(c.state.jobId, 'job-214');
+  assert.equal(calls.length, 0, 'no model call before the job is known');
+  await submitTurn(id, { text: 'हाँ', confidence: 0.9 }, { converse });
+  assert.equal(calls.length, 1, 'the model is asked once the job is known');
+});
