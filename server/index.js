@@ -31,6 +31,8 @@ const { AGENCY } = await import('./seed-data.js');
 const { attachRealtime } = await import('./realtime.js');
 const phone = await import('./phone.js');
 const line = await import('./voice-line.js');
+const agency = await import('./agency.js');
+const net = await import('./network.js');
 
 await seedIfEmpty();
 store.purgeExpiredSessions();
@@ -141,7 +143,7 @@ app.get('/api/w/applications', auth.requireUser, wrap((req, res) => res.json(svc
 // ------------------------------------------------------------------ the screening call (its worker or the admin)
 
 const callAccess = (req, res, next) => {
-  if (!req.user && !req.admin) return res.status(401).json({ error: 'Please log in' });
+  if (!req.user && !req.admin && !svc.callTokenOf(req)) return res.status(401).json({ error: 'Please log in' });
   if (!svc.canAccessCall(req.params.id, req)) return res.status(404).json({ error: 'Call not found' });
   next();
 };
@@ -171,6 +173,39 @@ app.post('/api/webhooks/sarvam-voice/:id', wrap(async (req, res) => {
   res.json({ ok: true, ...result });
   if (result.applied && result.outcome !== 'callback' && providers.llmConfigured()) improveSummary(req.params.id);
 }));
+// ------------------------------------------------------------------ hiring line (public)
+// The job link workers get on WhatsApp: /j/:slug/:number. "Give a missed call" and "Call me" make the
+// line call them back about that job: a real phone call when the Sarvam line is set up, otherwise
+// the call opens right here in the browser (Demo mode).
+app.get('/api/line/:slug/jobs/:num', wrap((req, res) => res.json(agency.jobLink(req.params.slug, req.params.num, langOf(req), req.query.ref || null))));
+app.post('/api/line/:slug/jobs/:num/call', wrap(async (req, res) => {
+  const b = req.body || {};
+  const lang = LANGS.includes(b.lang) ? b.lang : 'mr';
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const limited = providers.sarvamConfigured() ? callLimiter.take(ip) : null;
+  const { id, job } = agency.requestCall(req.params.slug, req.params.num, { phone: b.phone, lang, ref: typeof b.ref === 'string' ? b.ref.slice(0, 12) : null, channel: b.kind === 'missed_call' ? 'missed_call' : 'call_me' });
+  if (!limited && line.inboundReady() && providers.phoneConfigured()) {
+    try {
+      await line.dialOut(id, providers.placePhoneCall);
+      return res.status(201).json({ id, job, dialing: true });
+    } catch (e) {
+      console.error('Could not ring the worker:', e.message);
+    }
+  }
+  if (limited) store.updateCandidate(id, { state: { ...store.getCandidate(id).state, demo: limited } });
+  res.status(201).json({ id, job, dialing: false, token: svc.callToken(id) });
+}));
+// "Call the line" from the agency screens or the demo: an in-browser call to the hiring line.
+app.post('/api/line/:slug/try', wrap((req, res) => {
+  const a = net.getAgencyBySlug(req.params.slug);
+  if (!a) return res.status(404).json({ error: 'Not found' });
+  const id = svc.startLineCall({ agencyId: a.id, lang: LANGS.includes(req.body?.lang) ? req.body.lang : null, channel: 'inbound_call' });
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const limited = providers.sarvamConfigured() ? callLimiter.take(ip) : null;
+  if (limited) store.updateCandidate(id, { state: { ...store.getCandidate(id).state, demo: limited } });
+  res.status(201).json({ id, token: svc.callToken(id) });
+}));
+
 // ------------------------------------------------------------------ real phone line (Sarvam number)
 // Sarvam's agent calls these tools; the engine decides every word. See docs/sarvam-inbound.md.
 const phoneOpts = () => {
@@ -224,7 +259,8 @@ async function improveSummary(id) {
 }
 
 // Voice (Live mode only), for logged-in callers.
-const anyLogin = (req, res, next) => (req.user || req.admin ? next() : res.status(401).json({ error: 'Please log in' }));
+// A job-link caller has no login but holds a token for their call (X-Call-Id + X-Call-Token).
+const anyLogin = (req, res, next) => (req.user || req.admin || svc.callTokenOk(String(req.get('x-call-id') || ''), req.get('x-call-token')) ? next() : res.status(401).json({ error: 'Please log in' }));
 app.post('/api/stt', anyLogin, express.raw({ type: () => true, limit: '8mb' }), wrap(async (req, res) => {
   if (!providers.liveAvailable()) return res.status(503).json({ error: 'Sarvam voice not available' });
   const lang = LANGS.includes(req.query.lang) ? req.query.lang : 'hi';
@@ -279,8 +315,8 @@ admin.post('/jobs', wrap(async (req, res) => {
       if (!body.notes[l]?.trim()) body.notes[l] = await providers.translateText(body.notes.en, 'en', l).catch(() => '');
     }
   }
-  const job = svc.createJob(body);
-  res.status(201).json({ id: job.id, workerPath: `/jobs/${job.id}` });
+  const job = svc.createJob({ ...body, agency_id: AG() });
+  res.status(201).json({ id: job.id, number: job.number, workerPath: `/jobs/${job.id}` });
 }));
 // "Auto-translate" on the New job screen: English note -> Hindi and Marathi.
 admin.post('/translate', wrap(async (req, res) => {
@@ -303,6 +339,38 @@ admin.get('/preview', (req, res) => {
   const vars = (l) => ({ name: sampleName[l], company: AGENCY.name, role: roleName(role, l), area: areaName(area, l) });
   res.json({ text: t('greet', lang, vars(lang)), text_en: t('greet', 'en', vars('en')), lang });
 });
+// v3 agency screens. One admin login = one agency (ADMIN_AGENCY, default QuickStaff).
+const AG = () => process.env.ADMIN_AGENCY?.trim() || 'quickstaff';
+const baseUrl = (req) => (process.env.PUBLIC_URL?.trim().replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`);
+admin.get('/agency', wrap((req, res) => res.json({ ...agency.agencyInfo(AG()), line: { ready: line.inboundReady(), number: process.env.SARVAM_VA_AGENT_NUMBER || null } })));
+admin.get('/today', wrap((req, res) => res.json(agency.today(AG()))));
+admin.post('/parse-listing', wrap((req, res) => res.json(agency.parseListing(req.body?.text))));
+admin.get('/jobs/:id/share', wrap((req, res) => res.json(agency.shareKit(AG(), req.params.id, Date.now(), baseUrl(req)))));
+admin.get('/jobs/:id/candidates', wrap((req, res) => res.json(agency.candidatesForJob(AG(), req.params.id))));
+admin.get('/scorecards/:id', wrap((req, res) => res.json(agency.scorecard(AG(), req.params.id, { recordings: line.recordingsReady() }))));
+admin.get('/jobs/:id/soft-leads', wrap((req, res) => res.json({ ...net.softLeads(AG(), req.params.id), billing: net.billingSummary(AG()) })));
+admin.post('/jobs/:id/lead-requests', wrap(async (req, res) => {
+  const ids = Array.isArray(req.body?.workerIds) ? req.body.workerIds.map(String) : [];
+  if (!ids.length) return res.status(400).json({ error: 'Pick at least one worker' });
+  const made = net.requestLeads(AG(), req.params.id, ids);
+  // Real calls when the Sarvam line is set up; otherwise each waits for "Play the call" (demo).
+  if (line.inboundReady() && providers.phoneConfigured()) {
+    for (const lr of made) line.dialOut(lr.candidate_id, providers.placePhoneCall).catch((e) => console.error('Lead call failed:', e.message));
+  }
+  res.status(201).json({ requested: made.length, skipped: ids.length - made.length });
+}));
+admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()) })));
+admin.get('/lead-requests/:id/contact', wrap((req, res) => res.json(net.revealContact(AG(), req.params.id))));
+// Demo only: take a pending lead call in the browser, as the worker would on the phone.
+admin.post('/lead-requests/:id/play', wrap((req, res) => {
+  const lr = net.getLeadRequest(req.params.id);
+  if (!lr || lr.agency_id !== AG()) return res.status(404).json({ error: 'Not found' });
+  res.json({ id: lr.candidate_id, token: svc.callToken(lr.candidate_id) });
+}));
+admin.post('/candidates/:id/joined', wrap((req, res) => res.json(net.markJoined(AG(), req.params.id))));
+admin.get('/placements', wrap((req, res) => res.json(net.placementsView(AG()))));
+admin.post('/placements/:id/check-in', wrap((req, res) => res.json(net.recordCheckIn(AG(), req.params.id, { stillWorking: !!req.body?.stillWorking, issue: req.body?.issue ? String(req.body.issue).slice(0, 200) : null }))));
+admin.get('/billing', wrap((req, res) => res.json(net.billingSummary(AG()))));
 // The call recording, fetched from Sarvam's Analytics API (never stored here).
 admin.get('/candidates/:id/recording', wrap(async (req, res) => {
   const c = store.getCandidate(req.params.id);

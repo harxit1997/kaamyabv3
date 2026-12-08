@@ -42,10 +42,11 @@ export function buildScorecard(state, job, jobs) {
   }
   if (mh.age !== false) {
     const e = evidence.age || {};
+    const range = job.age_max ? `${job.age_min || 18} to ${job.age_max}` : `${job.age_min || 18}+`;
     must.push({
       key: 'age', label: 'Age', pass: e.pass ?? null,
-      value: e.value ? String(e.value) : e.pass === true ? '18+' : e.pass === false ? 'Under 18' : 'Unclear',
-      detail: e.pass === true ? '18+ met' : e.pass === false ? 'Under 18' : 'Not understood',
+      value: e.value ? String(e.value) : e.pass === true ? `${range}` : e.pass === false ? 'Outside the range' : 'Unclear',
+      detail: e.pass === true ? `${range} met` : e.pass === false ? `Needs ${range}` : 'Not understood',
     });
   }
   // A call that ended before any must-have was answered has no "x of 4".

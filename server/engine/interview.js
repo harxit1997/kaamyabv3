@@ -967,7 +967,7 @@ export function respond(state, input, ctx) {
       extracted = extractLanguage(text);
       if (extracted.value && extracted.confidence >= LOW_CONFIDENCE) {
         s.lang = extracted.value;
-        messages.push(bot(s, 'language_set', {}));
+        messages.push(bot(s, 'language_set', { language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[s.lang] }));
         goTo(s, s.name ? 'area' : 'name');
         break;
       }

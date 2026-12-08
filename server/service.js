@@ -1,7 +1,7 @@
 // Application logic shared by the HTTP API and the seeder: applying, the call lifecycle,
 // saving turns and producing the recruiter's scorecard.
 
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import * as store from './db.js';
 import { AGENCY } from './seed-data.js';
 import { AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
@@ -114,6 +114,12 @@ function cleanWorkDays(raw, count) {
   return DAY_KEYS.slice(0, Math.min(7, Math.max(1, Math.round(Number(count) || 6))));
 }
 
+/** The next free 3-digit job number for an agency (214, 215, ...). */
+export function nextJobNumber(agencyId) {
+  const used = allJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId).map((j) => Number(j.number)).filter(Number.isFinite);
+  return String(Math.max(100, ...used) + 1);
+}
+
 export function createJob(input) {
   const role = ROLES[input.role_key];
   if (!role) throw httpError(400, 'Unknown role');
@@ -149,6 +155,19 @@ export function createJob(input) {
       age: input.must_haves?.age !== false,
     },
   };
+  // v3: the agency, its client, a 3-digit job number callers can say, and the read-back facts.
+  const int = (v, lo, hi) => (Number.isFinite(Number(v)) && String(v).trim() !== '' ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : null);
+  job.agency_id = String(input.agency_id || 'quickstaff');
+  job.number = nextJobNumber(job.agency_id);
+  job.client = String(input.client || '').trim().slice(0, 80) || null;
+  job.interview_at = String(input.interview_at || '').trim().slice(0, 120) || null;
+  job.days_month = int(input.days_month, 1, 31);
+  job.max_km = int(input.max_km, 1, 60) || 10;
+  job.age_min = int(input.age_min, 18, 70) || 18;
+  job.age_max = int(input.age_max, 18, 70);
+  if (job.age_max && job.age_max < job.age_min) job.age_max = null;
+  job.referral_bonus = int(input.referral_bonus, 0, 10000) || 0;
+  job.listing = String(input.listing || '').slice(0, 2000) || null;
   store.insertJob(job);
   return findJob(id);
 }
@@ -184,7 +203,23 @@ export function applyToJob({ jobId, user, lang }, now = Date.now()) {
 export function canAccessCall(id, req) {
   if (req.admin) return true;
   const c = store.getCandidate(id);
+  if (c && callTokenOk(id, callTokenOf(req))) return true;
   return !!(c && req.user && c.user_id === req.user.id);
+}
+
+// A hiring-line call taken in the browser (job link page) has no login: it carries a token for that
+// one call instead, signed with a secret made when the server starts.
+const CALL_SECRET = process.env.CALL_TOKEN_SECRET?.trim() || randomBytes(24).toString('hex');
+export const callToken = (id) => createHmac('sha256', CALL_SECRET).update(`call:${id}`).digest('hex').slice(0, 32);
+export function callTokenOk(id, token) {
+  if (typeof token !== 'string' || token.length !== 32) return false;
+  return timingSafeEqual(Buffer.from(callToken(id)), Buffer.from(token));
+}
+export function callTokenOf(req) {
+  const h = req.headers?.['x-call-token'];
+  if (typeof h === 'string') return h;
+  const m = String(req.url || '').match(/[?&]t=([a-f0-9]{32})/);
+  return m ? m[1] : null;
 }
 
 /** Open jobs for the worker app, in the worker's language, with their application status. */
