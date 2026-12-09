@@ -28,9 +28,9 @@ export default function Plan() {
       {d && (
         <>
           <div className="kpis">
-            <div className="kpi"><div className="k">Your pack</div><div className="v" style={{ fontSize: 28 }}>{d.pack.name}</div><div className="s">{d.pack.key === 'trial' ? 'Free, to try Kaamyab' : `${inr(d.pack.price)} for ${d.rules.periodDays} days`}</div></div>
-            <div className="kpi"><div className="k">Candidates left</div><div className="v">{d.bill.left}</div><div className="s">of {d.bill.allowance}{d.bill.carried ? `, including ${d.bill.carried} carried over` : ''}</div></div>
-            <div className="kpi"><div className="k">Calls left</div><div className="v">{d.bill.callsLeft}</div><div className="s">of {d.bill.callsAllowed} answered calls</div></div>
+            <div className="kpi kpi-navy"><div className="k">Your pack</div><div className="v" style={{ fontSize: 28 }}>{d.pack.name}</div><div className="s">{d.pack.key === 'trial' ? 'Free, to try Kaamyab' : `${inr(d.pack.price)} for ${d.rules.periodDays} days`}</div></div>
+            <div className="kpi"><div className="k">Candidates left</div><div className={`v ${d.bill.left === 0 ? 'v-warn' : ''}`}>{d.bill.left}</div><div className="s">of {d.bill.allowance}{d.bill.carried ? `, including ${d.bill.carried} carried over` : ''}</div></div>
+            <div className="kpi"><div className="k">Calls left</div><div className={`v ${d.bill.callsLeft === 0 ? 'v-warn' : ''}`}>{d.bill.callsLeft}</div><div className="s">of {d.bill.callsAllowed} answered calls</div></div>
             <div className="kpi"><div className="k">{d.pack.key === 'trial' ? 'Trial started' : 'Renews on'}</div><div className="v" style={{ fontSize: 26 }}>{dateText(d.pack.key === 'trial' ? d.since : d.period.renewsOn)}</div><div className="s">{d.used.network ? `${d.used.network} from the Kaamyab network` : 'All from your own hiring line'}</div></div>
           </div>
           {d.bill.over && d.pack.key === 'trial' && (
@@ -47,12 +47,12 @@ export default function Plan() {
           <h2 style={{ fontSize: 20, margin: '8px 0 14px' }}>Packs</h2>
           <div className="grid-4" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: 20 }}>
             {d.packs.map((p) => (
-              <section key={p.key} className={`card card-pad${p.key === 'growth' ? ' tint' : ''}`} style={{ display: 'flex', flexDirection: 'column' }}>
+              <section key={p.key} className={`card card-pad pack-card${p.key === 'growth' ? ' pack-rec' : ''}`} style={{ display: 'flex', flexDirection: 'column' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                   <h3 style={{ margin: 0, fontSize: 18 }}>{p.name}</h3>
-                  {p.key === 'growth' && <span className="num-tag">Recommended</span>}
+                  {p.key === 'growth' && <span className="rec-tag">Recommended</span>}
                 </div>
-                <div style={{ fontSize: 34, fontWeight: 600, margin: '12px 0 2px' }}>{inr(p.price)}</div>
+                <div className="pack-price">{inr(p.price)}</div>
                 <div className="card-sub" style={{ margin: 0 }}>for {d.rules.periodDays} days</div>
                 <ul style={{ listStyle: 'none', padding: 0, margin: '16px 0', fontSize: 15, lineHeight: 1.9 }}>
                   <li><b>{p.candidates}</b> shortlisted candidates</li>
@@ -60,7 +60,7 @@ export default function Plan() {
                   <li>Up to {p.calls} calls answered, 24×7</li>
                   <li>Unused candidates carry over a month</li>
                 </ul>
-                <button className={`btn ${p.current ? 'btn-white' : 'btn-black'} btn-block`} style={{ marginTop: 'auto' }} disabled={p.current || !!busy} onClick={() => choose(p.key)}>
+                <button className={`btn ${p.current ? 'btn-white' : p.key === 'growth' ? 'btn-accent' : 'btn-black'} btn-block`} style={{ marginTop: 'auto' }} disabled={p.current || !!busy} onClick={() => choose(p.key)}>
                   {p.current ? 'Your pack' : busy === p.key ? 'Saving' : `Choose ${p.name}`}
                 </button>
               </section>

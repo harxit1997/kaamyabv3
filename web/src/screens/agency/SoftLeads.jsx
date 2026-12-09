@@ -23,6 +23,11 @@ function HowItWorks({ steps, rules }) {
   );
 }
 
+/** A percentage with a short bar under it (fit or intent; estimates). */
+function Meter({ v, good }) {
+  return <span className={`meter ${good ? 'good' : ''}`}><span className="mono">{v}%</span><span className="meter-bar"><span style={{ width: `${Math.max(0, Math.min(100, v))}%` }} /></span></span>;
+}
+
 export default function SoftLeads() {
   const [params, setParams] = useSearchParams();
   const mode = params.get('view') === 'trades' ? 'trades' : 'job';
@@ -124,8 +129,8 @@ function ForJob() {
                           <td><input type="checkbox" className="chk" aria-label={`Pick ${r.name}`} checked={picked.includes(r.id)} onChange={() => toggle(r.id)} onClick={(e) => e.stopPropagation()} /></td>
                           <td><div>{r.name}</div><div className="sub">{r.roles.join(', ')}{r.experience ? ` · ${r.experience} years` : ''}</div></td>
                           <td><div>{r.area}{r.km !== null ? ` · ${r.km} km` : ''}</div><div className="sub">{r.languages.map((l) => LANG[l]).join(', ')}</div></td>
-                          <td className="r">{r.fit}%</td>
-                          <td className="r">{r.intent}%</td>
+                          <td className="r"><Meter v={r.fit} good={r.fit === 100} /></td>
+                          <td className="r"><Meter v={r.intent} /></td>
                           <td className="r">{ago(r.lastActive)}</td>
                         </tr>
                       ))}
@@ -151,7 +156,7 @@ function ForJob() {
 
               {f ? (
                 <section className="card card-pad lead-side">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><h2 style={{ fontSize: 24 }}>{f.name}</h2><span className="card-sub">{f.source === 'network' ? 'Called another agency' : 'Called you before'}</span></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><h2 style={{ fontSize: 24 }}>{f.name}</h2><span className={`src-tag ${f.source === 'network' ? 'net' : ''}`}>{f.source === 'network' ? 'Called another agency' : 'Called you before'}</span></div>
                   <div className="card-sub">{f.roles.join(', ')}{f.experience ? ` · ${f.experience} years` : ''}</div>
                   <div className="kv">
                     <div><span className="k">Lives in</span><span className="v">{f.area}{f.km !== null ? `, ${f.km} km from ${job?.areaEn}` : ''}</span></div>
@@ -233,7 +238,7 @@ function Trades() {
                 <article key={w.id} className="trade-card card">
                   <div className="tc-main">
                     <div className="tc-who">
-                      <span className="av">{initials(w.name)}</span>
+                      <span className="av av-navy">{initials(w.name)}</span>
                       <div>
                         <div className="tc-name">{w.name}{w.phoneChecked && <span className="check-badge" style={{ marginLeft: 10 }}><PhoneCall size={12} /> Phone checked</span>}</div>
                         <div className="sub">{[w.trade, w.experience ? `${w.experience} years` : null, LEVEL[w.level]].filter(Boolean).join(' · ')}</div>

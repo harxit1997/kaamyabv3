@@ -14,7 +14,8 @@
 .ag-nav { display: flex; flex-direction: column; gap: 4px; }
 .ag-nav a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: var(--muted); font-weight: 500; }
 .ag-nav a:hover { color: var(--ink); background: rgba(0, 0, 0, 0.03); }
-.ag-nav a.active { background: #fff; color: var(--ink); border: 1px solid var(--border); }
+.ag-nav a.active { background: var(--primary); color: #fff; }
+.ag-nav a.active svg { color: var(--accent); }
 .ag-line { margin-top: 26px; background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
 .ag-line .k { font-size: 13px; color: var(--muted); }
 .ag-line .n { font-family: var(--mono); font-size: 19px; margin: 6px 0; letter-spacing: 0.01em; }
@@ -68,7 +69,8 @@
 .tbl td { padding: 16px 24px; border-top: 1px solid var(--border); vertical-align: middle; }
 .tbl .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tbl .sub { color: var(--muted); font-size: 13px; margin-top: 3px; }
-.tbl tr.sel td { background: var(--hover); }
+.tbl tr.sel td { background: var(--pen-bg); }
+.tbl tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
 .tbl tr.click { cursor: pointer; }
 .tbl tr.click:hover td { background: var(--hover); }
 .link-accent { color: var(--accent-ink); font-weight: 500; background: none; border: 0; padding: 0; }
@@ -82,7 +84,9 @@
 /* tabs (segmented) */
 .seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--track); margin-bottom: 18px; flex-wrap: wrap; }
 .seg button { border: 0; background: transparent; min-height: 40px; padding: 0 16px; border-radius: 11px; color: var(--muted); font-weight: 500; }
-.seg button[aria-pressed='true'] { background: #fff; color: var(--ink); box-shadow: var(--shadow); }
+.seg button[aria-pressed='true'] { background: var(--primary); color: #fff; box-shadow: var(--shadow); }
+.seg button[aria-pressed='true'] .c { color: var(--on-dark-muted); }
+.must-list .seg button[data-k='false'][aria-pressed='true'] { background: #fff; color: var(--ink); }
 .seg .c { font-family: var(--mono); font-size: 13px; margin-left: 8px; color: var(--faint); }
 
 /* candidates master-detail */
@@ -129,11 +133,11 @@
 .lead-side .kv > div { padding: 14px 0; }
 .steps-list { list-style: none; padding: 0; margin: 10px 0 0; counter-reset: s; }
 .steps-list li { counter-increment: s; display: flex; gap: 14px; padding: 6px 0; }
-.steps-list li::before { content: counter(s); color: var(--faint); font-family: var(--mono); width: 14px; }
+.steps-list li::before { content: counter(s); color: var(--accent-ink); font-family: var(--mono); font-weight: 600; width: 18px; flex: none; }
 .pack { background: var(--accent-tint); border-radius: 14px; padding: 14px 16px; margin: 16px 0; font-size: 14px; }
 .pack b { display: block; font-size: 15px; margin-bottom: 4px; }
 .hint-line { color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 8px; }
-.chk { width: 20px; height: 20px; accent-color: var(--ink); }
+.chk { width: 20px; height: 20px; accent-color: var(--primary); }
 
 /* forms */
 .fgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 18px; }
@@ -222,14 +226,15 @@
 .bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); }
 .chip-toggle .c { margin-left: 8px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
-.check-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); background: var(--fill); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.chip-toggle[aria-pressed='true'] .c { color: var(--on-dark-muted); }
+.check-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ok); background: var(--ok-bg); border: 1px solid var(--ok-line); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
 .lead-bar { display: flex; align-items: flex-end; justify-content: flex-start; gap: 16px; flex-wrap: wrap; margin: 8px 0 14px; }
 .lead-bar .fld { min-width: 340px; margin: 0; }
 .chips-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .tbl-foot { padding: 14px 24px 18px; margin: 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
-.note-box { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 18px 22px; margin-top: 16px; }
+.note-box { background: var(--pen-bg); border: 1px solid var(--pen-bg); border-radius: 16px; padding: 18px 22px; margin-top: 16px; }
 .note-box h2 { font-size: 16px; margin: 0; }
-.note-box .rules { margin: 12px 0 0; padding: 12px 0 0 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+.note-box .rules { margin: 12px 0 0; padding: 12px 0 0 18px; border-top: 1px solid var(--border-strong); color: var(--muted); font-size: 14px; }
 .note-box .rules li { padding: 3px 0; }
 .guide { margin-bottom: 20px; }
 .guide h2 { font-size: 20px; margin: 0; }
@@ -255,7 +260,7 @@
 .tc-facts dt { font-size: 12px; color: var(--muted); }
 .tc-facts dd { margin: 2px 0 0; font-size: 14px; }
 .tc-side { border-left: 1px solid var(--border); padding: 20px; display: flex; flex-direction: column; background: var(--hover); }
-.tc-pay { font-size: 24px; }
+.tc-pay { font-size: 24px; color: var(--primary); font-weight: 600; }
 .tc-lock { grid-column: 1 / -1; border-top: 1px solid var(--border); padding: 10px 22px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 
 /* ---------------------------------------------------------------- agency Jobs: cards in the original layout */
@@ -267,3 +272,34 @@
 .job-fill .bar i { background: var(--primary); }
 .job-fill-sub { font-size: 12.5px; color: var(--faint); margin-top: 6px; }
 .job-warn { margin: 0; font-size: 13px; color: var(--accent-ink); background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; }
+
+/* ---------------------------------------------------------------- Workwear accents on agency screens */
+/* Post a job: numbered sections (orange = something to fill in), the call preview in call-screen navy */
+.card .sec-h { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.sec-n { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-on); font-family: var(--mono); font-size: 14px; font-weight: 600; display: grid; place-items: center; }
+.card.call-preview { background: var(--call-bg); border-color: var(--call-bg); color: var(--call-text); }
+.call-preview .dur { color: var(--call-muted); }
+.call-preview .steps-list li::before { color: var(--accent); }
+.call-preview .card-sub { color: var(--call-muted); }
+
+/* Kaamyab leads: fit and intent bars, source tag, trade avatars */
+.meter { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.meter-bar { display: block; width: 40px; height: 4px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.meter-bar > span { display: block; height: 100%; background: var(--primary); }
+.meter.good .meter-bar > span { background: var(--ok); }
+.meter.good .mono { color: var(--ok); }
+.src-tag { align-self: flex-start; font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--pen-bg); color: var(--pen-fg); white-space: nowrap; }
+.src-tag.net { background: var(--accent-soft); color: var(--accent-ink); }
+.av.av-navy { background: var(--primary); color: #fff; }
+
+/* All callers */
+.strong { font-weight: 600; }
+
+/* Plan: the current pack in navy, the recommended pack marked in orange */
+.kpi.kpi-navy { background: var(--primary); border-color: var(--primary); color: #fff; }
+.kpi.kpi-navy .k, .kpi.kpi-navy .s { color: var(--on-dark-muted); }
+.kpi .v.v-warn { color: var(--accent-ink); }
+.pack-card { display: flex; flex-direction: column; border-top: 4px solid var(--primary); }
+.pack-card.pack-rec { border: 2px solid var(--accent); border-top-width: 4px; }
+.rec-tag { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-on); }
+.pack-price { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; margin: 12px 0 2px; color: var(--primary); }

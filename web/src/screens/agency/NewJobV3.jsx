@@ -34,7 +34,7 @@ const addHours = (hhmm, h) => {
 function Seg({ value, options, onChange, label, fit = true }) {
   return (
     <div className={`seg ${fit ? 'seg-fit' : ''}`} role="group" aria-label={label} style={{ marginBottom: 0 }}>
-      {options.map(([k, l]) => <button key={String(k)} type="button" aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}
+      {options.map(([k, l]) => <button key={String(k)} type="button" data-k={String(k)} aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}
     </div>
   );
 }
@@ -168,7 +168,7 @@ function Inner() {
         <div className="actions">
           <button className="btn btn-white" onClick={() => setShowListing((v) => !v)}>Paste a listing</button>
           <button className="btn btn-white" onClick={() => navigate('/admin/jobs')}>Cancel</button>
-          <button className="btn btn-black" onClick={publish} disabled={busy}>{busy ? 'Publishing' : `Publish job ${nextNo}`}</button>
+          <button className="btn btn-accent" onClick={publish} disabled={busy}>{busy ? 'Publishing' : `Publish job ${nextNo}`}</button>
         </div>
       </div>
       <ErrorBox error={error} />
@@ -185,7 +185,7 @@ function Inner() {
           )}
 
           <section className="card card-pad">
-            <h2 style={{ marginBottom: 14 }}>1. Where is the work</h2>
+            <h2 className="sec-h"><span className="sec-n">1</span>Where is the work</h2>
             <div className="fld"><label>Kind of site</label>
               <Seg label="Kind of site" value={f.site_type} options={SITES.map((s) => [s.key, s.label])} onChange={pickSite} />
               <div className="card-sub" style={{ marginTop: 8 }}>{SITES.find((s) => s.key === f.site_type)?.hint}. You can change any of it below.</div>
@@ -203,7 +203,7 @@ function Inner() {
           </section>
 
           <section className="card card-pad">
-            <h2 style={{ marginBottom: 14 }}>2. How long and how many</h2>
+            <h2 className="sec-h"><span className="sec-n">2</span>How long and how many</h2>
             <div className="fgrid">
               <div className="fld" style={{ gridColumn: 'span 2' }}><label>Duration</label><Seg label="Duration" value={f.duration} options={DURATIONS} onChange={(v) => put({ duration: v })} /></div>
               <div className="fld"><label htmlFor="open">People needed</label><input id="open" inputMode="numeric" value={f.openings} onChange={set('openings')} /></div>
@@ -214,7 +214,7 @@ function Inner() {
           </section>
 
           <section className="card card-pad">
-            <h2 style={{ marginBottom: 14 }}>3. Pay and hours</h2>
+            <h2 className="sec-h"><span className="sec-n">3</span>Pay and hours</h2>
             <div className="fgrid">
               <div className="fld"><label htmlFor="pay">Pay (₹, in hand)</label><input id="pay" inputMode="numeric" value={f.pay} onChange={set('pay')} /></div>
               <div className="fld"><label>Paid</label><Seg label="Paid per" value={f.pay_unit} options={[['month', 'Per month'], ['day', 'Per day']]} onChange={(v) => put({ pay_unit: v })} /></div>
@@ -233,7 +233,7 @@ function Inner() {
           </section>
 
           <section className="card">
-            <div className="card-head"><h2>4. What the caller needs</h2><span className="meta">Must: a no means not fit. Preferred: asked, and shown on the scorecard, but they still go through.</span></div>
+            <div className="card-head"><h2 className="sec-h" style={{ marginBottom: 0 }}><span className="sec-n">4</span>What the caller needs</h2><span className="meta">Must: a no means not fit. Preferred: asked, and shown on the scorecard, but they still go through.</span></div>
             <ul className="must-list">
               {REQS.map(([k, label]) => (
                 <li key={k} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
@@ -249,7 +249,7 @@ function Inner() {
           </section>
 
           <section className="card card-pad">
-            <h2 style={{ marginBottom: 14 }}>5. Role question and interview</h2>
+            <h2 className="sec-h"><span className="sec-n">5</span>Role question and interview</h2>
             <div className="fld"><label>Role question (one keeps the call short; pick up to two)</label>
               <div style={{ display: 'grid', gap: 8 }}>
                 {questions.map((q) => (
@@ -284,9 +284,9 @@ function Inner() {
         </div>
 
         <div style={{ display: 'grid', gap: 20, alignContent: 'start', position: 'sticky', top: 24 }}>
-          <section className="card card-pad">
+          <section className="card card-pad call-preview">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <h2>The call</h2><span className="mono" style={{ color: 'var(--muted)' }}>about {Math.floor(secs / 60)} min {secs % 60 ? `${secs % 60} s` : ''}</span>
+              <h2>The call</h2><span className="mono dur">about {Math.floor(secs / 60)} min {secs % 60 ? `${secs % 60} s` : ''}</span>
             </div>
             <ol className="steps-list">{callSteps.map(([t]) => <li key={t}>{t}</li>)}</ol>
             <p className="card-sub" style={{ lineHeight: 1.6, marginTop: 10 }}>Plus any questions the caller asks. Each answer is said back once; a correction repeats only that answer.</p>

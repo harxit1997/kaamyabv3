@@ -84,7 +84,7 @@ a { color: inherit; text-decoration: none; }
 }
 .btn:active { transform: scale(0.98); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-black { background: var(--ink); color: #fff; }
+.btn-black { background: var(--primary); color: #fff; }
 .btn-black:hover { background: var(--primary-hover); }
 .btn-primary { background: var(--primary); color: #fff; box-shadow: none; }
 .btn-primary:hover { background: var(--primary-hover); }
@@ -109,7 +109,7 @@ a { color: inherit; text-decoration: none; }
 
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--fill); color: var(--ink); border: 1px solid var(--border); }
 .chip-toggle { min-height: 36px; padding: 0 16px; border: 1.5px solid var(--border-strong); background: #fff; color: var(--muted); font-weight: 600; border-radius: 999px; transition: all 150ms var(--ease); }
-.chip-toggle[aria-pressed='true'] { border-color: var(--primary); color: var(--primary-dark); background: var(--soft); }
+.chip-toggle[aria-pressed='true'] { border-color: var(--primary); color: #fff; background: var(--primary); }
 
 .avatar { width: 42px; height: 42px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; letter-spacing: 0.02em; }
 .avatar.c0 { background: var(--track); color: var(--ink); }

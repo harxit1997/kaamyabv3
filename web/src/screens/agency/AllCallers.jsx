@@ -4,6 +4,7 @@ import { Search } from 'lucide-react';
 import { api } from '../../api.js';
 import Shell, { ErrorBox, Loading, ago } from './Shell.jsx';
 
+const PILL = { Shortlisted: 'fit', Joined: 'fit', 'Needs review': 'review', 'Call back': 'callback', Calling: 'calling', 'On the call': 'on_call', 'Not fit': 'not_fit' };
 const ROLE = { security: 'Security', housekeeping: 'Housekeeping', warehouse: 'Warehouse', delivery: 'Delivery' };
 
 /** Every call to the hiring line, newest first, across all jobs (and callers with no matching job). */
@@ -52,12 +53,12 @@ export default function AllCallers() {
               <tbody>
                 {rows.filter((r) => !status || r.status === status).map((r) => (
                   <tr key={r.id} className="click" onClick={() => open(r)}>
-                    <td>{r.name}<div className="sub">{[r.language, r.area, r.channel].filter(Boolean).join(' · ')}</div></td>
+                    <td><span className="strong">{r.name}</span><div className="sub">{[r.language, r.area, r.channel].filter(Boolean).join(' · ')}</div></td>
                     <td>
                       {r.job ? <><span className="num-tag" style={{ marginRight: 10 }}>{r.job.number}</span>{r.job.label}</> : <span className="card-sub" style={{ margin: 0 }}>No job picked</span>}
                       {r.wanted && <div className="sub">Wants {r.wanted.split(', ').map((w) => ROLE[w] || w).join(', ').toLowerCase()} work</div>}
                     </td>
-                    <td>{r.status}</td>
+                    <td><span className={`pill ${PILL[r.status] || 'rematched'}`}>{r.status}</span></td>
                     <td>{ago(r.at)}</td>
                   </tr>
                 ))}
