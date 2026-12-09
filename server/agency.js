@@ -373,6 +373,10 @@ export function candidatesForJob(agencyId, jobId) {
       at: c.called_at || c.applied_at, status: c.status, decision: c.decision,
       fit: c.fit_pct ?? c.scorecard?.fit?.pct ?? null, intent: c.intent_pct ?? c.scorecard?.intent?.pct ?? null,
       summary: c.summary || '',
+      // A Kaamyab-network lead's number stays hidden until they said yes on the call.
+      phone: c.lead_request_id && net.getLeadRequest(c.lead_request_id)?.status !== 'accepted' ? null : c.phone,
+      note: c.note || '', slotLabel: c.slot ? slotText(c.slot, 'en') : null, retryAt: c.retry_at || null,
+      met: c.scorecard?.total ? c.scorecard.met : null, total: c.scorecard?.total || null,
       isNew: (c.called_at || c.applied_at) > seenAt,
     };
   };
@@ -401,6 +405,9 @@ export function candidatesForJob(agencyId, jobId) {
     job: {
       id: j.id, number: j.number, label: label(j), client: j.client, term: isShort(j) ? 'short' : 'long', duration: j.duration || 'permanent',
       startDate: j.start_date || null, endDate: j.end_date || null, startsIn: start ? Math.round((start - istDayStart(Date.now())) / DAY) : null,
+      status: j.status, shift: shiftText(j, 'en'),
+      called: cands.filter((c) => c.called_at).length,
+      booked: byTab.shortlisted.filter((r) => r.slotLabel && r.decision !== 'not_fit').length,
       pay: payLabel(j), openings: Number(j.openings) || 0, filled: byTab.joined.length, confirmed: byTab.joined.length + byTab.shortlisted.length,
     },
     counts, tabs: { ...byTab, new: rows.filter((r) => r.isNew) },

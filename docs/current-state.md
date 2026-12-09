@@ -70,7 +70,7 @@ Logins:
 | Today | `/admin` | `screens/agency/Today.jsx` |
 | Jobs (Long-term, Short-term, Closed), New job | `/admin/jobs`, `/admin/jobs/new` | `AgJobs.jsx`, `NewJobV3.jsx` |
 | Get candidates | `/admin/jobs/:id/share` | `GetCandidates.jsx` |
-| Applications (New tab) and scorecard | `/admin/jobs/:id/candidates`; `/admin/candidates/:id` for callers with no job | `Candidates.jsx`, `Scorecard.jsx` |
+| Applications (original job-dashboard layout: job header, four numbers, status tabs, one row per caller with phone) and the scorecard page (navy header, contact, must-have tiles, answers, the call) | `/admin/jobs/:id/candidates`, `/admin/jobs/:id/candidates/:cid`; `/admin/candidates/:id` for callers with no job | `Candidates.jsx`, `CandidatePage.jsx` |
 | Kaamyab leads: For a job, Skilled trades; calls to them | `/admin/leads?job=`, `/admin/leads?view=trades`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
 | All callers | `/admin/callers` | `AllCallers.jsx` |
 | Plan (packs) | `/admin/plan` | `Plan.jsx` |
