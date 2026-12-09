@@ -2,10 +2,18 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Lock, Search } from 'lucide-react';
 import { api } from '../../api.js';
-import Shell, { ErrorBox, JobSelect, Loading, clock, inr } from './Shell.jsx';
+import Shell, { ErrorBox, JobSelect, Loading, ago, clock, inr } from './Shell.jsx';
 import { useAgencyJobs } from './AgJobs.jsx';
 
 const TABS = [['new', 'New'], ['shortlisted', 'Shortlisted'], ['review', 'Needs review'], ['callback', 'Call back'], ['not_fit', 'Not fit'], ['joined', 'Joined']];
+const TAB_HELP = {
+  new: 'Everyone who called since you last opened this job.',
+  shortlisted: 'Met every must-have and picked an interview time. Confirm the interview.',
+  review: 'Kaamyab was not sure about an answer. Read the call and decide.',
+  callback: 'Asked to talk to a person, or the call dropped. Call them back.',
+  not_fit: 'Missed a must-have. Kaamyab offered them your other jobs.',
+  joined: 'Started work. They no longer show to any agency.',
+};
 const STATUS = { fit: ['Shortlisted', 'ok'], rematched: ['Shortlisted (other job)', 'ok'], review: ['Needs review', 'warn'], callback: ['Call back', ''], calling: ['Calling', 'warn'], on_call: ['On the call', 'warn'], not_fit: ['Not fit', 'bad'] };
 const dates = (j) => {
   const f = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -44,6 +52,26 @@ function Scorecard({ id, onChange }) {
           <div className="card-sub">{c.language}{c.area ? ` · lives in ${c.area}${c.km !== null && c.km !== undefined ? `, ${c.km} km` : ''}` : ''}{c.referrer ? ` · referred by ${c.referrer}` : ` · ${c.channel}`}</div>
         </div>
         <span style={{ alignSelf: 'flex-start', fontSize: 14 }}><span className={`dot ${tone}`} />{c.placed ? 'Joined' : label}</span>
+      </div>
+
+      {c.slot && !c.placed && c.status !== 'not_fit' && (
+        <div className="iv-line">
+          <b>Interview: {c.slotLabel}</b>
+          <span>{c.decision === 'confirmed' ? 'Confirmed. After they join, mark them as joined.' : `${firstName} picked this time on the call. Confirm it, or call them to change it.`}</span>
+        </div>
+      )}
+      <ErrorBox error={error} />
+      <div className="sc-actions">
+        {c.placed ? <span className="hint-line"><span className="dot ok" />Joined. Hidden from every other agency's candidate lists.</span> : (
+          <>
+            {canBook && c.decision !== 'confirmed' && <button className="btn btn-black" disabled={busy} onClick={() => act('confirm')}>Confirm interview</button>}
+            {c.decision === 'confirmed' && <button className="btn btn-black" disabled={busy} onClick={() => act('joined')}>Mark as joined</button>}
+            {c.decision !== 'calling_myself' && !c.locked && <button className="btn btn-white" disabled={busy} onClick={() => act('call')}>Call myself</button>}
+            <span className="grow" />
+            {c.decision !== 'not_fit' && c.status !== 'not_fit' && <button className="btn btn-white" disabled={busy} onClick={() => { const r = window.prompt('Why not fit?'); if (r) act('not_fit', { reason: r }); }}>Not fit</button>}
+            {c.decision && <button className="btn btn-ghost" disabled={busy} onClick={() => act('undo')}>Undo</button>}
+          </>
+        )}
       </div>
 
       <div className="score-pair">
@@ -86,19 +114,6 @@ function Scorecard({ id, onChange }) {
         </div>
       </div>
 
-      <ErrorBox error={error} />
-      <div className="sc-actions">
-        {c.placed ? <span className="hint-line"><span className="dot ok" />Joined. Hidden from every other agency's candidate lists.</span> : (
-          <>
-            {canBook && c.decision !== 'confirmed' && <button className="btn btn-black" disabled={busy} onClick={() => act('confirm')}>Book interview · {c.slotLabel}</button>}
-            {c.decision === 'confirmed' && <button className="btn btn-black" disabled={busy} onClick={() => act('joined')}>Mark as joined</button>}
-            {c.decision !== 'calling_myself' && !c.locked && <button className="btn btn-white" disabled={busy} onClick={() => act('call')}>Call myself</button>}
-            <span className="grow" />
-            {c.decision !== 'not_fit' && c.status !== 'not_fit' && <button className="btn btn-white" disabled={busy} onClick={() => { const r = window.prompt('Why not fit?'); if (r) act('not_fit', { reason: r }); }}>Not fit</button>}
-            {c.decision && <button className="btn btn-ghost" disabled={busy} onClick={() => act('undo')}>Undo</button>}
-          </>
-        )}
-      </div>
     </section>
   );
 }
@@ -157,6 +172,7 @@ function Inner({ id, cid, navigate }) {
           <div className="seg" role="group" aria-label="Candidate status">
             {TABS.map(([k, l]) => <button key={k} aria-pressed={(tab || 'shortlisted') === k} onClick={() => { setTab(k); navigate(`/admin/jobs/${id}/candidates`); }}>{l}<span className="c">{d.counts[k]}</span></button>)}
           </div>
+          <p className="tab-help">{TAB_HELP[tab || 'shortlisted']}</p>
           <div className="md">
             <section className="card c-list" aria-label="Candidates">
               {rows.length === 0 && <p className="card-sub" style={{ padding: 16 }}>Nobody here yet.</p>}
@@ -174,7 +190,7 @@ function Inner({ id, cid, navigate }) {
                   <span className="av">{r.initials}</span>
                   <span>
                     <div className="nm">{r.name}{r.isNew && tab !== 'new' && <span className="new-dot" title="New since your last visit" />}</div>
-                    <div className="mt">{[tab === 'new' ? STATUS[r.status]?.[0] : null, r.language, r.area, r.referrer ? 'Referral' : r.channel, clock(r.at)].filter(Boolean).join(' · ')}</div>
+                    <div className="mt">{[tab === 'new' ? STATUS[r.status]?.[0] : null, r.language, r.area, r.referrer ? 'Referral' : r.channel, ago(r.at)].filter(Boolean).join(' · ')}</div>
                   </span>
                   <span className="sc">{r.fit !== null && <div>Fit {r.fit}%</div>}{r.intent !== null && <div className="i">Intent {r.intent}%</div>}</span>
                 </button>

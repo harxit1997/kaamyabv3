@@ -223,3 +223,21 @@
 .bar i { display: block; height: 100%; background: var(--accent); }
 .chip-toggle .c { margin-left: 8px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .check-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); background: #f4f4f1; border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.lead-bar { display: flex; align-items: flex-end; justify-content: flex-start; gap: 16px; flex-wrap: wrap; margin: 8px 0 14px; }
+.lead-bar .fld { min-width: 340px; margin: 0; }
+.chips-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.tbl-foot { padding: 14px 24px 18px; margin: 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+.note-box { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 18px 22px; margin-top: 16px; }
+.note-box h2 { font-size: 16px; margin: 0; }
+.note-box .rules { margin: 12px 0 0; padding: 12px 0 0 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+.note-box .rules li { padding: 3px 0; }
+.guide { margin-bottom: 20px; }
+.guide h2 { font-size: 20px; margin: 0; }
+.guide-steps { list-style: none; padding: 0; margin: 18px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.guide-steps li { display: flex; gap: 12px; }
+.guide-steps .n { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #1a1a1a; font-family: var(--mono); display: grid; place-items: center; font-size: 14px; }
+.guide-steps p { margin: 4px 0 6px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.iv-line { display: flex; flex-direction: column; gap: 4px; background: #fcf8ee; border-radius: 12px; padding: 12px 16px; margin-top: 16px; font-size: 14px; }
+.iv-line b { font-size: 16px; }
+.tab-help { margin: -6px 0 14px; color: var(--muted); font-size: 14px; }
+.tbl td.nowrap { white-space: nowrap; }

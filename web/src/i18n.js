@@ -101,7 +101,7 @@ const S = {
   jobMissing: { hi: 'यह नौकरी अब खुली नहीं है।', mr: 'ही नोकरी आता उपलब्ध नाही.', en: 'This job is no longer open.' },
 
   incoming: { hi: 'Incoming call · कॉल आ रही है', mr: 'Incoming call · कॉल येत आहे', en: 'Incoming call' },
-  autoNote: { hi: 'यह एक ऑटोमेटेड इंटरव्यू कॉल है।\nकरीब 5 मिनट लगेंगे।', mr: 'हा एक ऑटोमेटेड मुलाखत कॉल आहे.\nसाधारण 5 मिनिटं लागतील.', en: 'This is an automated interview call.\nIt takes about 5 minutes.' },
+  autoNote: { hi: 'यह एक ऑटोमेटेड इंटरव्यू कॉल है।\nकरीब 3 मिनट लगेंगे।', mr: 'हा एक ऑटोमेटेड मुलाखत कॉल आहे.\nसाधारण 3 मिनिटं लागतील.', en: 'This is an automated interview call.\nIt takes about 3 minutes.' },
   later: { hi: 'बाद में', mr: 'नंतर', en: 'Later' },
   answer: { hi: 'उठाएँ', mr: 'उचला', en: 'Answer' },
   declined: { hi: 'ठीक है, हम करीब 2 घंटे बाद फिर कॉल करेंगे।', mr: 'ठीक आहे, आम्ही साधारण 2 तासांनी पुन्हा कॉल करू.', en: "Okay, we'll call you again in about 2 hours." },

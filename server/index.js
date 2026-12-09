@@ -387,7 +387,7 @@ admin.get('/preview', (req, res) => {
 // v3 agency screens. One admin login = one agency (ADMIN_AGENCY, default QuickStaff).
 const AG = () => process.env.ADMIN_AGENCY?.trim() || 'quickstaff';
 const baseUrl = (req) => (process.env.PUBLIC_URL?.trim().replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`);
-admin.get('/agency', wrap((req, res) => res.json({ ...agency.agencyInfo(AG()), line: { ready: line.inboundReady(), number: process.env.SARVAM_VA_AGENT_NUMBER || null } })));
+admin.get('/agency', wrap((req, res) => res.json({ ...agency.agencyInfo(AG()), tryJob: agency.agencyJobs(AG()).filter((j) => j.status === 'open').sort((a, b) => Number(b.number) - Number(a.number)).find((j) => j.role_key === 'security_guard')?.number || agency.agencyJobs(AG()).find((j) => j.status === 'open')?.number || '', line: { ready: line.inboundReady(), number: process.env.SARVAM_VA_AGENT_NUMBER || null } })));
 admin.get('/today', wrap((req, res) => res.json(agency.today(AG()))));
 admin.post('/parse-listing', wrap((req, res) => res.json(agency.parseListing(req.body?.text))));
 admin.get('/jobs/:id/share', wrap((req, res) => res.json(agency.shareKit(AG(), req.params.id, Date.now(), baseUrl(req)))));
@@ -396,6 +396,7 @@ admin.post('/jobs/:id/seen', wrap((req, res) => res.json(agency.markSeen(AG(), r
 admin.get('/board', wrap((req, res) => res.json(agency.jobsBoard(AG()))));
 admin.get('/trades', wrap((req, res) => res.json(net.tradeLeads(AG(), { trade: req.query.trade || null }))));
 admin.get('/scorecards/:id', wrap((req, res) => res.json(agency.scorecard(AG(), req.params.id, { recordings: line.recordingsReady() }))));
+admin.get('/leads/summary', wrap((req, res) => res.json(net.leadSummary(AG()))));
 admin.get('/jobs/:id/soft-leads', wrap((req, res) => res.json({ ...net.softLeads(AG(), req.params.id), billing: net.billingSummary(AG()) })));
 admin.post('/jobs/:id/lead-requests', wrap(async (req, res) => {
   const ids = Array.isArray(req.body?.workerIds) ? req.body.workerIds.map(String) : [];

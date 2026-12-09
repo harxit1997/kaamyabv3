@@ -1,14 +1,14 @@
 {
   "_comment": "Everything Kaamyab says, in Hindi (hi), Marathi (mr) and English (en). {placeholders} are filled by the engine. Keep each line short: one question per turn.",
   "greet": {
-    "hi": "नमस्ते {name} जी, मैं रिया, {company} की तरफ़ से कामयाब से बोल रही हूँ, {area} में {role} की नौकरी के बारे में। यह कॉल रिकॉर्ड हो रही है। कामयाब आपसे कभी पैसे नहीं माँगता, एक रुपया भी नहीं। कभी भी 'इंसान से बात' बोलिए। करीब 5 मिनट लगेंगे। शुरू करें?",
-    "mr": "नमस्कार {name}, मी रिया, {company} साठी कामयाबकडून बोलतेय, {area} मधील {role} नोकरीबद्दल. हा कॉल रेकॉर्ड होतोय. कामयाब तुमच्याकडून कधीही एक रुपयाही मागत नाही. कधीही 'माणसाशी बोलायचं' म्हणा. साधारण 5 मिनिटं लागतील. सुरू करूया का?",
-    "en": "Hello {name}, I am Riya, calling from Kaamyab for {company} about the {role} job in {area}. This call is recorded. Kaamyab never asks you for money, not a single rupee. Say 'talk to a person' any time. It takes about 5 minutes. Shall we start?"
+    "hi": "नमस्ते {name} जी, मैं रिया, {company} की तरफ़ से कामयाब से बोल रही हूँ, {area} में {role} की नौकरी के बारे में। यह कॉल रिकॉर्ड हो रही है। कामयाब आपसे कभी पैसे नहीं माँगता, एक रुपया भी नहीं। कभी भी 'इंसान से बात' बोलिए। करीब 3 मिनट लगेंगे। शुरू करें?",
+    "mr": "नमस्कार {name}, मी रिया, {company} साठी कामयाबकडून बोलतेय, {area} मधील {role} नोकरीबद्दल. हा कॉल रेकॉर्ड होतोय. कामयाब तुमच्याकडून कधीही एक रुपयाही मागत नाही. कधीही 'माणसाशी बोलायचं' म्हणा. साधारण 3 मिनिटं लागतील. सुरू करूया का?",
+    "en": "Hello {name}, I am Riya, calling from Kaamyab for {company} about the {role} job in {area}. This call is recorded. Kaamyab never asks you for money, not a single rupee. Say 'talk to a person' any time. It takes about 3 minutes. Shall we start?"
   },
   "greet_simpler": {
-    "hi": "क्या अभी 5 मिनट बात कर सकते हैं? हाँ या नहीं बोलिए।",
-    "mr": "आत्ता 5 मिनिटं बोलू शकता का? हो किंवा नाही सांगा.",
-    "en": "Can you talk for 5 minutes now? Please say yes or no."
+    "hi": "क्या अभी 3 मिनट बात कर सकते हैं? हाँ या नहीं बोलिए।",
+    "mr": "आत्ता 3 मिनिटं बोलू शकता का? हो किंवा नाही सांगा.",
+    "en": "Can you talk for 3 minutes now? Please say yes or no."
   },
   "consent_no": {
     "hi": "कोई बात नहीं। हम आपको बाद में कॉल करेंगे। धन्यवाद।",

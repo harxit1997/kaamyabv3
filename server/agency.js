@@ -11,9 +11,9 @@ import { ROLES, roleName, shiftText, daysText, slotText } from './engine/i18n.js
 const DAY = 86400000;
 const CHANNEL = {
   referral: 'Worker referrals', whatsapp_link: 'WhatsApp groups', missed_call: 'Missed calls', portal: 'Job portals',
-  network: 'Network leads', inbound_call: 'Called the line', pool_invite: 'Your own pool', app: 'Kaamyab app', call_me: 'Asked for a call',
+  network: 'Kaamyab leads', inbound_call: 'Called the line', pool_invite: 'Your own pool', app: 'Job link', call_me: 'Asked for a call',
 };
-const SHORT = { referral: 'Referrals', whatsapp_link: 'WhatsApp', missed_call: 'Missed calls', portal: 'Job portals', network: 'Network leads', inbound_call: 'Direct calls', pool_invite: 'Own pool', app: 'App', call_me: 'Call me' };
+const SHORT = { referral: 'Referrals', whatsapp_link: 'WhatsApp', missed_call: 'Missed calls', portal: 'Job portals', network: 'Kaamyab leads', inbound_call: 'Direct calls', pool_invite: 'Own pool', app: 'Job link', call_me: 'Call me' };
 const SHORTLISTED = new Set(['fit', 'rematched']);
 const label = (j) => (j ? `${roleName(j.role_key, 'en')} · ${areaName(j.area_key, 'en')}` : '');
 
@@ -34,12 +34,7 @@ export function agencyInfo(agencyId) {
   return { id: a.id, slug: a.slug, name: a.name, city: a.city, hiringNumber: a.hiring_number, recruiter: a.recruiter, mobile: a.mobile, roles: a.roles || [], languages: a.languages || ['mr', 'hi', 'en'], leadPack: a.lead_pack || { size: 200, price: 1000 }, referralBonus: a.referral_bonus || 0 };
 }
 
-/** Line-stat rows (seeded demo aggregates) plus the real calls in this database. */
-function statRows(agencyId, where = '', ...args) {
-  return store.db.prepare(`SELECT * FROM line_stats WHERE agency_id = ? ${where}`).all(agencyId, ...args);
-}
-
-/** Per job and source: calls, shortlisted and joined in the last 7 days (demo aggregates + real rows). */
+/** Per job and source: calls, shortlisted and joined in the last 7 days, from real calls only, so the numbers match the job's applications. */
 function sourcesFor(agencyId, jobId, now) {
   const out = {};
   const add = (ch, calls, sl, joined) => {
@@ -47,7 +42,6 @@ function sourcesFor(agencyId, jobId, now) {
     out[k] ||= { key: k, label: CHANNEL[k] || k, calls: 0, shortlisted: 0, joined: 0 };
     out[k].calls += calls; out[k].shortlisted += sl; out[k].joined += joined;
   };
-  for (const r of statRows(agencyId, "AND job_id = ? AND day = '7d'", jobId)) add(r.channel, r.calls, r.shortlisted, r.joined);
   const placed = new Set(store.db.prepare('SELECT candidate_id FROM placements WHERE job_id = ?').all(jobId).map((r) => r.candidate_id));
   for (const c of store.listCandidatesForJob(jobId)) {
     if (now - c.applied_at > 7 * DAY || !c.called_at) continue;
@@ -152,7 +146,7 @@ export function today(agencyId, now = Date.now()) {
   }
   for (const j of openJobs) {
     const yes = net.leadRequestsForJob(agencyId, j.id).filter((l) => l.status === 'accepted');
-    if (yes.length) needs.push({ kind: 'leads', title: `${yes.length} worker${yes.length > 1 ? 's' : ''} said yes to job ${j.number}`, sub: 'Called from your past callers or the network', jobId: j.id, action: 'Open' });
+    if (yes.length) needs.push({ kind: 'leads', title: `${yes.length} worker${yes.length > 1 ? 's' : ''} said yes to job ${j.number} when Kaamyab called`, sub: 'Kaamyab called them for you and they want the job', jobId: j.id, action: 'Open' });
   }
   for (const r of jobRows.filter((x) => x.warning)) needs.push({ kind: 'warning', title: `Job ${r.number}: ${r.warning}`, sub: 'Loosen that requirement with your client to get more candidates', jobId: r.id, action: 'Open' });
 
@@ -163,7 +157,7 @@ export function today(agencyId, now = Date.now()) {
   }
 
   const plan = billing.planView(agencyId, now);
-  if (plan.low) needs.push({ kind: 'plan', title: plan.bill.left ? `Only ${plan.bill.left} candidates left in your pack` : 'Your pack is used up', sub: plan.pack.key === 'trial' ? 'Pick a pack to keep getting candidates' : `Renews on ${new Date(plan.period.renewsOn + IST).toISOString().slice(0, 10)}`, action: 'See plan' });
+  if (plan.low) needs.push({ kind: 'plan', title: plan.bill.left ? `Only ${plan.bill.left} candidates left in your pack` : plan.pack.key === 'trial' ? 'Your free trial is used up' : 'Your pack is used up', sub: plan.pack.key === 'trial' ? 'Pick a pack to keep getting candidates' : `Renews on ${new Date(plan.period.renewsOn + IST).toISOString().slice(0, 10)}`, action: 'See plan' });
 
   return {
     agency, date: now,
@@ -289,7 +283,7 @@ export function shareKit(agencyId, jobId, now = Date.now(), baseUrl = '') {
   const texts = Object.fromEntries(['mr', 'hi', 'en'].map((l) => [l, `${WA[l](j, a.hiringNumber)} ${link}`]));
   const leads = net.softLeads(agencyId, jobId, now);
   const src = sourcesFor(agencyId, jobId, now);
-  const shortlisted = store.listCandidatesForJob(jobId).filter((c) => SHORTLISTED.has(c.status)).length + statRows(agencyId, "AND job_id = ? AND day = '7d'", jobId).reduce((n, r) => n + r.shortlisted, 0);
+  const shortlisted = candidatesForJob(agencyId, jobId).counts.shortlisted;
   return {
     job: { id: j.id, number: j.number, label: label(j), client: j.client, status: j.status },
     hiringNumber: a.hiringNumber, link,

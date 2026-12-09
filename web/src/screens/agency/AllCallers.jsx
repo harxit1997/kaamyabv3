@@ -11,6 +11,7 @@ export default function AllCallers() {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
+  const [status, setStatus] = useState('');
   const navigate = useNavigate();
   useEffect(() => {
     const t = setTimeout(() => api.get(`/admin/callers${q ? `?q=${encodeURIComponent(q)}` : ''}`).then(setRows).catch((e) => setError(e.message)), q ? 250 : 0);
@@ -34,6 +35,14 @@ export default function AllCallers() {
       </div>
       <ErrorBox error={error} />
       {!rows && !error && <Loading />}
+      {rows && rows.length > 0 && (
+        <div className="chips-row" role="group" aria-label="Status" style={{ marginBottom: 14 }}>
+          <button className="chip-toggle" aria-pressed={!status} onClick={() => setStatus('')}>Everyone<span className="c">{rows.length}</span></button>
+          {[...new Set(rows.map((r) => r.status))].map((st) => (
+            <button key={st} className="chip-toggle" aria-pressed={status === st} onClick={() => setStatus(st)}>{st}<span className="c">{rows.filter((r) => r.status === st).length}</span></button>
+          ))}
+        </div>
+      )}
       {rows && (
         <section className="card">
           {rows.length === 0 && <p className="card-sub" style={{ padding: 24 }}>No callers{q ? ' match that search' : ' yet'}.</p>}
@@ -41,7 +50,7 @@ export default function AllCallers() {
             <table className="tbl">
               <thead><tr><th>Caller</th><th>Job</th><th>Status</th><th>Called</th></tr></thead>
               <tbody>
-                {rows.map((r) => (
+                {rows.filter((r) => !status || r.status === status).map((r) => (
                   <tr key={r.id} className="click" onClick={() => open(r)}>
                     <td>{r.name}<div className="sub">{[r.language, r.area, r.channel].filter(Boolean).join(' · ')}</div></td>
                     <td>

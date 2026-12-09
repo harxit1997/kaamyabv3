@@ -26,9 +26,9 @@ export default function GetCandidates() {
           <div className="ag-head">
             <div>
               <div className="crumb"><span className="num-tag">{d.job.number}</span>{d.job.label}{d.job.client ? ` · ${d.job.client}` : ''}</div>
-              <h1>Get candidates</h1>
+              <h1>Share job</h1>
             </div>
-            <div className="actions"><Link className="btn btn-white" to={`/admin/jobs/${id}/candidates`}>See {d.shortlisted} shortlisted</Link></div>
+            <div className="actions"><Link className="btn btn-white" to={`/admin/jobs/${id}/candidates`}>See applications ({d.shortlisted} shortlisted)</Link></div>
           </div>
 
           <section className="card card-pad" style={{ marginBottom: 20 }}>
@@ -38,7 +38,7 @@ export default function GetCandidates() {
               <span className="card-sub">one number for all your jobs</span>
             </div>
             <p className="card-sub" style={{ lineHeight: 1.6 }}>Kaamyab asks the caller where they live and what work they want, then reads your matching jobs. Nobody needs a job ID. A missed call gets a call back.</p>
-            <p className="card-sub">Optional for posters: <span className="num-tag">{d.job.number}</span> lets a caller jump straight to this job</p>
+            <p className="card-sub">On a poster for this job only, add: "Say <span className="num-tag">{d.job.number}</span> when asked which job." Callers who say it skip the job list.</p>
             <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
               <button className="btn btn-white" onClick={() => copy(d.hiringNumber, 'number')}><Copy size={16} /> {copied === 'number' ? 'Copied' : 'Copy number'}</button>
               <button className="btn btn-white" onClick={() => copy(d.link, 'link')}><Copy size={16} /> {copied === 'link' ? 'Copied' : 'Copy job link'}</button>
@@ -61,13 +61,13 @@ export default function GetCandidates() {
 </section>
             <section className="card card-pad tint" style={{ display: 'flex', flexDirection: 'column' }}>
               <h2 style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 16 }}><Layers size={18} strokeWidth={1.6} /> People who already called</h2>
-              <p style={{ fontSize: 15, lineHeight: 1.6 }}><b>{d.softLeads.own + d.softLeads.network} workers</b> fit this job: {d.softLeads.own} of your past callers, {d.softLeads.network} from the Kaamyab network. Kaamyab calls each one first.</p>
-              <Link className="btn btn-white btn-block" style={{ marginTop: 'auto' }} to={`/admin/leads?job=${id}`}>More candidates</Link>
+              <p style={{ fontSize: 15, lineHeight: 1.6 }}><b>{d.softLeads.own + d.softLeads.network} workers</b> fit this job: {d.softLeads.own} of your past callers, {d.softLeads.network} who called other agencies. Kaamyab calls the ones you pick; you get the number of each one who says yes.</p>
+              <Link className="btn btn-white btn-block" style={{ marginTop: 'auto' }} to={`/admin/leads?job=${id}`}>Find more on Kaamyab</Link>
             </section>
           </div>
 
           <section className="card">
-            <div className="card-head"><h2>Where callers came from</h2><span className="meta">Job {d.job.number} · last 7 days · {d.totalCalls} calls</span></div>
+            <div className="card-head"><h2>Where callers came from</h2><span className="meta">Job {d.job.number} · last 7 days · {d.totalCalls} call{d.totalCalls === 1 ? '' : 's'}</span></div>
             <table className="tbl">
               <thead><tr><th>Source</th><th style={{ width: '50%' }}>Calls</th><th className="r">Shortlisted</th><th className="r">Joined</th></tr></thead>
               <tbody>

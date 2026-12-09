@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { api } from '../../api.js';
 import Shell, { ErrorBox, Loading, ago } from './Shell.jsx';
 
@@ -14,8 +14,38 @@ const dateText = (ms) => new Date(ms).toLocaleDateString('en-IN', { day: 'numeri
 
 /** "up from 12 last week" / "down from 30 last week" / "same as last week". */
 function trend(now, prev) {
+  if (!prev) return 'this week';
   if (now === prev) return 'same as last week';
   return `${now > prev ? 'up' : 'down'} from ${prev} last week`;
+}
+
+/** First-run guide: the four steps of using Kaamyab, each a link. Closed for good once dismissed. */
+function HowItWorks() {
+  const [open, setOpen] = useState(() => localStorage.getItem('kaamyab.guide') !== 'closed');
+  if (!open) return null;
+  const close = () => { localStorage.setItem('kaamyab.guide', 'closed'); setOpen(false); };
+  const steps = [
+    ['Add a job', 'What work, where, the pay, and who can do it.', '/admin/jobs/new', 'New job'],
+    ['Share your hiring number', 'Send it on WhatsApp or put it on a poster. Workers just call it.', '/admin/jobs', 'Jobs'],
+    ['Kaamyab interviews every caller', 'Day or night, in Marathi, Hindi or English. Each call takes about 3 minutes.', null, null],
+    ['Meet the shortlisted ones', 'They already picked an interview time. Confirm it, meet them, mark who joined.', '/admin/jobs', 'Applications'],
+  ];
+  return (
+    <section className="guide card card-pad" aria-label="How Kaamyab works">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div><h2>How Kaamyab works</h2><p className="card-sub" style={{ margin: '4px 0 0' }}>Four steps. Kaamyab does the third one for you.</p></div>
+        <button className="btn btn-ghost btn-sm" onClick={close} aria-label="Close this guide"><X size={16} /> Close</button>
+      </div>
+      <ol className="guide-steps">
+        {steps.map(([t, s, to, cta], i) => (
+          <li key={t}>
+            <span className="n">{i + 1}</span>
+            <div><b>{t}</b><p>{s}</p>{to && <Link className="link-accent" to={to}>{cta}</Link>}</div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
 }
 
 const ROLE = { security: 'Security', housekeeping: 'Housekeeping', warehouse: 'Warehouse', delivery: 'Delivery' };
@@ -45,6 +75,7 @@ export default function Today() {
           <Link className="btn btn-black" to="/admin/jobs/new"><Plus size={17} /> New job</Link>
         </div>
       </div>
+      <HowItWorks />
       <ErrorBox error={error} />
       {!d && !error && <Loading />}
       {d && (
@@ -135,7 +166,7 @@ export default function Today() {
                     <td className="r">{j.shortlisted}</td>
                     <td className="r">{j.interviews}</td>
                     <td>{j.lastCall ? ago(j.lastCall) : 'No calls yet'}</td>
-                    <td className="r"><button className="link-accent" onClick={(e) => { e.stopPropagation(); navigate(`/admin/jobs/${j.id}/share`); }}>Get more</button></td>
+                    <td className="r"><button className="link-accent" onClick={(e) => { e.stopPropagation(); navigate(`/admin/jobs/${j.id}/share`); }}>Share</button></td>
                   </tr>
                 ))}
               </tbody>

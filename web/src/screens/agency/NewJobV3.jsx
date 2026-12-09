@@ -261,10 +261,11 @@ function Inner() {
             </div>
             <div className="fgrid" style={{ marginTop: 16 }}>
               <div className="fld"><label htmlFor="iat">Interview at</label><input id="iat" value={f.interview_at} onChange={set('interview_at')} placeholder={`${agency?.name || 'Agency'} office`} /></div>
-              <div className="fld" style={{ gridColumn: 'span 2' }}><label>Interview slots</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8 }}>
+              <div className="fld" style={{ gridColumn: 'span 2' }}><label>Interview times offered on the call</label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 1fr auto 1fr 1fr', gap: 8, alignItems: 'center' }}>
                   {[0, 1].map((i) => (
                     <span key={i} style={{ display: 'contents' }}>
+                      <span className="card-sub" style={{ margin: 0 }}>{i ? 'Or' : 'First'}</span>
                       <select aria-label={`Slot ${i + 1} day`} value={slot(i).split(' ')[0] || 'mon'} onChange={(e) => setSlot(i, 'd', e.target.value)}>{DAYS.map(([d, l]) => <option key={d} value={d}>{l}</option>)}</select>
                       <input aria-label={`Slot ${i + 1} time`} type="time" value={slot(i).split(' ')[1] || '11:00'} onChange={(e) => setSlot(i, 't', e.target.value)} />
                     </span>

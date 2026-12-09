@@ -33,7 +33,12 @@ export default function Plan() {
             <div className="kpi"><div className="k">Calls left</div><div className="v">{d.bill.callsLeft}</div><div className="s">of {d.bill.callsAllowed} answered calls</div></div>
             <div className="kpi"><div className="k">{d.pack.key === 'trial' ? 'Trial started' : 'Renews on'}</div><div className="v" style={{ fontSize: 26 }}>{dateText(d.pack.key === 'trial' ? d.since : d.period.renewsOn)}</div><div className="s">{d.used.network ? `${d.used.network} from the Kaamyab network` : 'All from your own hiring line'}</div></div>
           </div>
-          {d.bill.over && (
+          {d.bill.over && d.pack.key === 'trial' && (
+            <div className="banner" role="status" style={{ marginBottom: 20 }}>
+              <div><b>Your free trial is used up.</b> Pick a pack below to keep getting candidates. Calls are still answered.</div>
+            </div>
+          )}
+          {d.bill.over && d.pack.key !== 'trial' && (
             <div className="banner" role="status" style={{ marginBottom: 20 }}>
               <div><b>Past your pack this period:</b> {d.bill.extraCandidates} extra candidates and {d.bill.extraCalls} extra calls, {inr(d.bill.extra)} on top of the pack. A bigger pack costs less per candidate.</div>
             </div>

@@ -65,14 +65,14 @@ export function agencyByNumber(number) {
 
 // ------------------------------------------------------------------ workers
 
-const rowToWorker = (r) => (r ? { ...r, roles: parse(r.roles, []), aadhaar: r.aadhaar === null ? null : !!r.aadhaar, night_ok: r.night_ok === null ? null : !!r.night_ok, consent: r.consent === null ? null : !!r.consent } : null);
+const rowToWorker = (r) => (r ? { ...r, roles: parse(r.roles, []), trade_info: parse(r.trade_info, null), aadhaar: r.aadhaar === null ? null : !!r.aadhaar, night_ok: r.night_ok === null ? null : !!r.night_ok, consent: r.consent === null ? null : !!r.consent } : null);
 export const getWorker = (id) => rowToWorker(db.prepare('SELECT * FROM workers WHERE id = ?').get(id));
 export const workerByPhone = (phone) => rowToWorker(db.prepare('SELECT * FROM workers WHERE phone = ?').get(digits(phone)));
 export const workerByReferral = (code) => rowToWorker(db.prepare('SELECT * FROM workers WHERE referral_code = ?').get(String(code || '').toUpperCase()));
 export const listWorkers = () => db.prepare('SELECT * FROM workers').all().map(rowToWorker);
 
-const W_COLS = ['phone', 'name', 'lang', 'area_key', 'roles', 'experience_years', 'age', 'aadhaar', 'night_ok', 'expected_pay', 'join_key', 'travel_km', 'consent', 'consent_call_id', 'consent_at', 'status', 'intent_pct', 'intent', 'last_active_at', 'source', 'first_agency_id', 'referral_code', 'skills'];
-const wVal = (k, v) => (v === undefined ? null : k === 'roles' ? JSON.stringify(v || []) : typeof v === 'boolean' ? (v ? 1 : 0) : v);
+const W_COLS = ['phone', 'name', 'lang', 'area_key', 'roles', 'experience_years', 'age', 'aadhaar', 'night_ok', 'expected_pay', 'join_key', 'travel_km', 'consent', 'consent_call_id', 'consent_at', 'status', 'intent_pct', 'intent', 'last_active_at', 'source', 'first_agency_id', 'referral_code', 'skills', 'trade_info'];
+const wVal = (k, v) => (v === undefined ? null : k === 'roles' || k === 'trade_info' ? JSON.stringify(v ?? null) : typeof v === 'boolean' ? (v ? 1 : 0) : v);
 
 export function insertWorker(w, now = Date.now()) {
   const id = w.id || `w-${randomUUID().slice(0, 8)}`;
@@ -226,9 +226,12 @@ export function tradeLeads(agencyId, { trade = null, now = Date.now() } = {}) {
     if (!mine.length || (trade && !mine.includes(trade))) continue;
     if (w.status === 'placed' || hasOpenPlacement(w.id) || !eligibleForLeads(w, { now })) continue;
     const job = jobs.find((j) => mine.includes(j.role_key));
+    const info = w.trade_info || {};
     rows.push({
       id: w.id, name: maskedName(w.name), trade: mine.map((r) => roleName(r, 'en')).join(', '), tradeKeys: mine,
       area: areaName(w.area_key, 'en'), experience: w.experience_years, skills: w.skills || '', languages: [w.lang].filter(Boolean),
+      level: info.level || null, tools: info.tools ?? null, lastPlace: info.lastPlace || null, workType: info.workType || null,
+      payUnit: info.payUnit || 'month', travelKm: w.travel_km ?? null, age: w.age ?? null, aadhaar: w.aadhaar ?? null,
       expectedPay: w.expected_pay, joinKey: w.join_key, lastActive: w.last_active_at,
       phoneChecked: PHONE_CHANNELS.has(w.source), source: (w.first_agency_id || 'quickstaff') === agencyId ? 'own' : 'network',
       jobId: job?.id || null, asked: requested.has(w.id),
@@ -236,6 +239,14 @@ export function tradeLeads(agencyId, { trade = null, now = Date.now() } = {}) {
   }
   rows.sort((a, b) => b.lastActive - a.lastActive);
   return { trades: trades.map((k) => ({ key: k, name: roleName(k, 'en'), count: rows.filter((r) => r.tradeKeys.includes(k)).length })), workers: rows };
+}
+
+/** For the job picker on Kaamyab leads: how many workers each open job could call, most first. */
+export function leadSummary(agencyId, now = Date.now()) {
+  return store.listJobs()
+    .filter((j) => (j.agency_id || 'quickstaff') === agencyId && j.status === 'open')
+    .map((j) => { const { own, network } = softLeads(agencyId, j.id, now); return { jobId: j.id, number: j.number, own: own.length, network: network.length }; })
+    .sort((a, b) => (b.own + b.network) - (a.own + a.network) || Number(b.number) - Number(a.number));
 }
 
 /** Masked soft leads for a job: the agency's own callers (free) and the Kaamyab network (lead pack). */

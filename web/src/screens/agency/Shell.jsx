@@ -36,7 +36,8 @@ export default function Shell({ children }) {
             <div className="ag-line">
               <div className="k">Your hiring line</div>
               <div className="n">{agency.hiringNumber}</div>
-              <div className="s"><span className={`dot ${agency.line?.ready ? 'ok' : 'warn'}`} />{agency.line?.ready ? 'Answering 24×7' : 'Demo: calls run in the browser'}</div>
+              <div className="s"><span className={`dot ${agency.line?.ready ? 'ok' : 'warn'}`} />{agency.line?.ready ? 'Answering 24×7' : 'Not on a phone line yet'}</div>
+              {!agency.line?.ready && <a className="link-accent" href={`/j/${agency.slug || 'quickstaff'}/${agency.tryJob || ''}`} target="_blank" rel="noreferrer" style={{ fontSize: 14, display: 'inline-block', marginTop: 8 }}>Try a call as a worker</a>}
             </div>
           )}
           <div className="ag-foot">
