@@ -198,14 +198,14 @@ export default function Scorecard() {
           </div>
           <div className="rec-label">TRANSCRIPT · {LANG_EN[c.lang]?.toUpperCase()}{showGloss ? ' WITH ENGLISH' : ''}</div>
           <div className="rec-scroll">
-            {c.turns.length === 0 && <p style={{ color: '#b5b5af', fontSize: 14 }}>No conversation yet.</p>}
+            {c.turns.length === 0 && <p style={{ color: 'var(--faint)', fontSize: 14 }}>No conversation yet.</p>}
             <div className="bubbles">
               {c.turns.map((t, i) => (
                 <div
                   key={t.id}
                   ref={(el) => { bubbleRefs.current[t.id] = el; }}
                   className={`bubble ${t.speaker === 'bot' ? 'bot' : 'me'} ${replay.index === i ? 'speaking-now' : ''}`}
-                  style={t.kind === 'readback' ? { border: '1.5px solid #e9a21b' } : undefined}
+                  style={t.kind === 'readback' ? { border: '1.5px solid var(--accent)' } : undefined}
                 >
                   <div lang={c.lang}>{t.text}</div>
                   {showGloss && t.text_en && <div className="gloss">{t.text_en}</div>}

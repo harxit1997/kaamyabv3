@@ -149,7 +149,9 @@ Worker:
 
 Design follows the unslop rules:
 
-- Quiet greys, one marigold accent (`#e9a21b`), dark text on the accent. Agency screens only: worker screens (worker app, incoming call, the call, Done) are black, grey and white with no marigold, and follow the layout of the original worker app.
+- Palette "Workwear" (chosen by the team): uniform navy `#1d2b44` for structure (job headers, main buttons, the interview pass), safety orange `#ef5b1c` with white text only for what is new or needs action (new calls, warnings, the live call's mic and progress), concrete white `#f4f2ed` pages, green only for good outcomes, night navy `#111a29` call screens.
+- Every colour is a token on `:root` in `web/src/styles.css` (`--primary`, `--accent`, `--fill`, `--track`, `--call-*`, status pairs). Never hardcode a hex in CSS or JSX; add a token instead.
+- Worker screens follow the layout of the original worker app.
 - Instrument Sans, Mukta for Devanagari, IBM Plex Mono for numbers.
 - No purple, no gradients or glows, no emoji, no exclamation marks.
 - Touch targets of at least 48px on worker screens.

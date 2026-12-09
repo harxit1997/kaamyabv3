@@ -82,7 +82,7 @@ Logins:
 
 Supporting files:
 
-- **Styles:** `styles.css` (tokens) and `v3.css` (v3 layouts). Marigold `#e9a21b`; Instrument Sans, Mukta and IBM Plex Mono.
+- **Styles:** `styles.css` (tokens) and `v3.css` (v3 layouts). Workwear palette (navy `#1d2b44`, safety orange `#ef5b1c`, concrete white), all colours as tokens on `:root`; Instrument Sans, Mukta and IBM Plex Mono.
 - **Worker strings:** `i18n.js`.
 - **Call voice:** `voice.js` and `realtime.js`.
 

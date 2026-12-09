@@ -158,7 +158,7 @@ export default function Today() {
                     </td>
                     <td style={{ minWidth: 140 }}>
                       <div style={{ fontSize: 14 }}>{j.filled} of {j.openings}</div>
-                      <div style={{ height: 6, borderRadius: 3, background: '#ecece8', marginTop: 6 }} aria-hidden="true">
+                      <div style={{ height: 6, borderRadius: 3, background: 'var(--track)', marginTop: 6 }} aria-hidden="true">
                         <div style={{ height: 6, borderRadius: 3, width: `${j.openings ? Math.min(100, (j.filled / j.openings) * 100) : 0}%`, background: 'var(--accent)' }} />
                       </div>
                     </td>

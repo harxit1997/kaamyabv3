@@ -51,7 +51,7 @@ export default function GetCandidates() {
               <div className="seg seg-fit" style={{ marginTop: 12 }} role="group" aria-label="Message language">
                 {[['mr', 'मराठी'], ['hi', 'हिंदी'], ['en', 'English']].map(([k, l]) => <button key={k} aria-pressed={lang === k} onClick={() => setLang(k)} lang={k}>{l}</button>)}
               </div>
-              <p lang={lang} style={{ background: '#f4f4f1', borderRadius: 12, padding: 12, fontSize: 15, lineHeight: 1.6, margin: 0, wordBreak: 'break-word' }}>{d.whatsapp[lang]}</p>
+              <p lang={lang} style={{ background: 'var(--fill)', borderRadius: 12, padding: 12, fontSize: 15, lineHeight: 1.6, margin: 0, wordBreak: 'break-word' }}>{d.whatsapp[lang]}</p>
               <a className="btn btn-black btn-block" style={{ marginTop: 12 }} href={`https://wa.me/?text=${encodeURIComponent(d.whatsapp[lang])}`} target="_blank" rel="noreferrer">Share on WhatsApp</a>
               <p className="card-sub">Includes a link that rings the worker back</p>
             </section>
@@ -74,7 +74,7 @@ export default function GetCandidates() {
                 {d.sources.map((s, i) => (
                   <tr key={s.key}>
                     <td>{s.label}</td>
-                    <td><div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><div style={{ height: 6, borderRadius: 3, width: `${(s.calls / max) * 80}%`, background: i === 0 ? 'var(--accent)' : '#d6d6d1' }} /><span className="mono" style={{ fontSize: 13 }}>{s.calls}</span></div></td>
+                    <td><div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><div style={{ height: 6, borderRadius: 3, width: `${(s.calls / max) * 80}%`, background: i === 0 ? 'var(--accent)' : 'var(--border-strong)' }} /><span className="mono" style={{ fontSize: 13 }}>{s.calls}</span></div></td>
                     <td className="r">{s.shortlisted}</td>
                     <td className="r">{s.joined}</td>
                   </tr>
