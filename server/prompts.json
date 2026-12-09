@@ -196,9 +196,9 @@
     "en": "This job does not include PF."
   },
   "topic_pay": {
-    "hi": "तनख्वाह ₹{pay} महीना है।",
-    "mr": "पगार महिन्याला ₹{pay} आहे.",
-    "en": "The pay is ₹{pay} a month."
+    "hi": "तनख्वाह {payText} है।",
+    "mr": "पगार {payText} आहे.",
+    "en": "The pay is {payText}."
   },
   "topic_weekly_off": {
     "hi": "हफ्ते में {workCount} दिन काम है, छुट्टी {offDays} को।",
@@ -206,9 +206,9 @@
     "en": "It is {workCount} working days a week, with {offDays} off."
   },
   "topic_weekly_off_none": {
-    "hi": "यह हफ्ते के सातों दिन का काम है।",
-    "mr": "हे आठवड्याचे सातही दिवस काम आहे.",
-    "en": "This job is all 7 days of the week."
+    "hi": "इस नौकरी में हफ्ते की छुट्टी नहीं है, पूरे महीने काम है।",
+    "mr": "या नोकरीत आठवड्याची सुट्टी नाही, पूर्ण महिना काम आहे.",
+    "en": "This job has no weekly off: it is every day of the month."
   },
   "topic_timing": {
     "hi": "टाइमिंग है: {shift}।",
@@ -396,9 +396,9 @@
     "en": "There are {count} jobs for you. {list} Which one do you want? Say the number."
   },
   "pick_item": {
-    "hi": "{n}: {area} में {role}, {pay} रुपये महीना, {shiftName}।",
-    "mr": "{n}: {area} मध्ये {role}, महिना {pay} रुपये, {shiftName}.",
-    "en": "{n}: {role} in {area}, {pay} rupees a month, {shiftName}."
+    "hi": "{n}: {area} में {role}, {payText}, {shiftName}।",
+    "mr": "{n}: {area} मध्ये {role}, {payText}, {shiftName}.",
+    "en": "{n}: {role} in {area}, {payText}, {shiftName}."
   },
   "pick_simpler": {
     "hi": "नंबर बोलिए: {nums}। या 'कोई भी' बोलिए।",
@@ -406,9 +406,9 @@
     "en": "Say the number: {nums}. Or say 'any'."
   },
   "pick_one": {
-    "hi": "आपके लिए एक नौकरी है: {area} में {role}, {pay} रुपये महीना, {shiftName}। इसके लिए बात करें?",
-    "mr": "तुमच्यासाठी एक नोकरी आहे: {area} मध्ये {role}, महिना {pay} रुपये, {shiftName}. यासाठी बोलूया का?",
-    "en": "There is one job for you: {role} in {area}, {pay} rupees a month, {shiftName}. Shall we talk about it?"
+    "hi": "आपके लिए एक नौकरी है: {area} में {role}, {payText}, {shiftName}। इसके लिए बात करें?",
+    "mr": "तुमच्यासाठी एक नोकरी आहे: {area} मध्ये {role}, {payText}, {shiftName}. यासाठी बोलूया का?",
+    "en": "There is one job for you: {role} in {area}, {payText}, {shiftName}. Shall we talk about it?"
   },
   "pick_done": {
     "hi": "ठीक है, {area} में {role} की नौकरी, नंबर {num}।",
@@ -436,14 +436,14 @@
     "en": "Can you travel up to 10 kilometres? Yes or no."
   },
   "terms_ask": {
-    "hi": "मैं नौकरी की बातें पढ़ देती हूँ। तनख्वाह {pay} रुपये महीना, {shift}, {days}। इस नौकरी के लिए कोई फीस नहीं है। क्या यह ठीक है?",
-    "mr": "मी नोकरीची माहिती परत वाचते. पगार महिना {pay} रुपये, {shift}, {days}. या नोकरीसाठी कोणतीही फी नाही. हे बरोबर आहे का?",
-    "en": "Let me read the job back. Pay {pay} rupees a month, {shift}, {days}. There is no fee for this job. Is that okay?"
+    "hi": "मैं नौकरी की बातें पढ़ देती हूँ। तनख्वाह {payText}, {shift}, {days}{offText}{pfText}। इस नौकरी के लिए कोई फीस नहीं है। क्या यह ठीक है?",
+    "mr": "मी नोकरीची माहिती परत वाचते. पगार {payText}, {shift}, {days}{offText}{pfText}. या नोकरीसाठी कोणतीही फी नाही. हे बरोबर आहे का?",
+    "en": "Let me read the job back. Pay {payText}, {shift}, {days}{offText}{pfText}. There is no fee for this job. Is that okay?"
   },
   "terms_simpler": {
-    "hi": "तनख्वाह {pay} रुपये महीना, {shift}। यह ठीक है? हाँ या नहीं।",
-    "mr": "पगार महिना {pay} रुपये, {shift}. हे चालेल का? हो किंवा नाही.",
-    "en": "Pay {pay} rupees a month, {shift}. Is that okay? Yes or no."
+    "hi": "तनख्वाह {payText}, {shift}। यह ठीक है? हाँ या नहीं।",
+    "mr": "पगार {payText}, {shift}. हे चालेल का? हो किंवा नाही.",
+    "en": "Pay {payText}, {shift}. Is that okay? Yes or no."
   },
   "terms_no": {
     "hi": "ठीक है, मैंने नोट कर लिया, टीम आपसे बात करेगी।",
@@ -476,9 +476,9 @@
     "en": "{n} days a week"
   },
   "invite_greet": {
-    "hi": "नमस्ते {name} जी, मैं रिया, {company} के लिए कामयाब से बोल रही हूँ। आपने कहा था कि दूसरी नौकरियों के लिए कॉल कर सकते हैं। {area} में {role} की नौकरी है, {pay} रुपये महीना। यह कॉल रिकॉर्ड हो रही है और कामयाब कभी पैसे नहीं माँगता। क्या आप यह नौकरी चाहते हैं?",
-    "mr": "नमस्कार {name}, मी रिया, {company} साठी कामयाबकडून बोलतेय. तुम्ही इतर नोकऱ्यांसाठी कॉल करायला हो म्हणाला होतात. {area} मध्ये {role}ची नोकरी आहे, महिना {pay} रुपये. हा कॉल रेकॉर्ड होतोय आणि कामयाब कधीही पैसे मागत नाही. तुम्हाला ही नोकरी हवी आहे का?",
-    "en": "Hello {name}, I am Riya, calling from Kaamyab for {company}. You said we could call you about other jobs. There is a {role} job in {area}, {pay} rupees a month. This call is recorded, and Kaamyab never asks for money. Do you want this job?"
+    "hi": "नमस्ते {name} जी, मैं रिया, {company} के लिए कामयाब से बोल रही हूँ। आपने कहा था कि दूसरी नौकरियों के लिए कॉल कर सकते हैं। {area} में {role} की नौकरी है, {payText}। यह कॉल रिकॉर्ड हो रही है और कामयाब कभी पैसे नहीं माँगता। क्या आप यह नौकरी चाहते हैं?",
+    "mr": "नमस्कार {name}, मी रिया, {company} साठी कामयाबकडून बोलतेय. तुम्ही इतर नोकऱ्यांसाठी कॉल करायला हो म्हणाला होतात. {area} मध्ये {role}ची नोकरी आहे, {payText}. हा कॉल रेकॉर्ड होतोय आणि कामयाब कधीही पैसे मागत नाही. तुम्हाला ही नोकरी हवी आहे का?",
+    "en": "Hello {name}, I am Riya, calling from Kaamyab for {company}. You said we could call you about other jobs. There is a {role} job in {area}, {payText}. This call is recorded, and Kaamyab never asks for money. Do you want this job?"
   },
   "reason_age_range": {
     "hi": "{ageMin} से {ageMax} साल की उम्र",
@@ -554,5 +554,160 @@
     "hi": "ठीक है, मैंने नोट कर लिया।",
     "mr": "ठीक आहे, मी नोंद केली.",
     "en": "Okay, I have noted that."
+  },
+  "pay_month": {
+    "hi": "{pay} रुपये महीना",
+    "mr": "महिना {pay} रुपये",
+    "en": "{pay} rupees a month"
+  },
+  "pay_day": {
+    "hi": "{pay} रुपये रोज़",
+    "mr": "रोज {pay} रुपये",
+    "en": "{pay} rupees a day"
+  },
+  "dates_range": {
+    "hi": "{from} से {to} तक",
+    "mr": "{from} ते {to}",
+    "en": "{from} to {to}"
+  },
+  "dates_ask": {
+    "hi": "यह काम {dates} के लिए है। क्या आप उन दिनों में आ सकते हैं?",
+    "mr": "हे काम {dates} साठी आहे. तुम्ही त्या दिवसांत येऊ शकता का?",
+    "en": "This work is for {dates}. Can you come on those days?"
+  },
+  "dates_simpler": {
+    "hi": "{dates}, आप आ सकते हैं? बस हाँ या नहीं बोलिए।",
+    "mr": "{dates}, तुम्ही येऊ शकता का? फक्त हो किंवा नाही सांगा.",
+    "en": "{dates}, can you come? Just say yes or no."
+  },
+  "read_ask": {
+    "hi": "क्या आप हिंदी या मराठी पढ़ लेते हैं?",
+    "mr": "तुम्हाला मराठी किंवा हिंदी वाचता येतं का?",
+    "en": "Can you read Hindi, Marathi or English?"
+  },
+  "read_simpler": {
+    "hi": "क्या आप पढ़ लेते हैं? बस हाँ या नहीं बोलिए।",
+    "mr": "तुम्हाला वाचता येतं का? फक्त हो किंवा नाही सांगा.",
+    "en": "Can you read? Just say yes or no."
+  },
+  "police_ask": {
+    "hi": "इस नौकरी के लिए पुलिस वेरिफिकेशन होगा। आप करवा लेंगे?",
+    "mr": "या नोकरीसाठी पोलीस व्हेरिफिकेशन होईल. तुम्ही करून घ्याल का?",
+    "en": "This job needs police verification. Will you get it done?"
+  },
+  "police_simpler": {
+    "hi": "पुलिस वेरिफिकेशन करवा लेंगे? बस हाँ या नहीं बोलिए।",
+    "mr": "पोलीस व्हेरिफिकेशन करून घ्याल का? फक्त हो किंवा नाही सांगा.",
+    "en": "Will you do police verification? Just say yes or no."
+  },
+  "rb_dates_yes": {
+    "hi": "आप {dates} आ सकते हैं",
+    "mr": "तुम्ही {dates} येऊ शकता",
+    "en": "you can come {dates}"
+  },
+  "rb_dates_no": {
+    "hi": "आप {dates} नहीं आ सकते",
+    "mr": "तुम्ही {dates} येऊ शकत नाही",
+    "en": "you can't come {dates}"
+  },
+  "rb_read_yes": {
+    "hi": "आप पढ़ लेते हैं",
+    "mr": "तुम्हाला वाचता येतं",
+    "en": "you can read"
+  },
+  "rb_read_no": {
+    "hi": "आप पढ़ नहीं पाते",
+    "mr": "तुम्हाला वाचता येत नाही",
+    "en": "you can't read"
+  },
+  "rb_police_yes": {
+    "hi": "आप पुलिस वेरिफिकेशन करवा लेंगे",
+    "mr": "तुम्ही पोलीस व्हेरिफिकेशन करून घ्याल",
+    "en": "you'll do police verification"
+  },
+  "rb_police_no": {
+    "hi": "आप पुलिस वेरिफिकेशन नहीं करवाएँगे",
+    "mr": "तुम्ही पोलीस व्हेरिफिकेशन करणार नाही",
+    "en": "you won't do police verification"
+  },
+  "reason_dates": {
+    "hi": "{dates} काम पर आना",
+    "mr": "{dates} कामावर येणं",
+    "en": "coming to work {dates}"
+  },
+  "reason_read": {
+    "hi": "पढ़ना आना",
+    "mr": "वाचता येणं",
+    "en": "being able to read"
+  },
+  "reason_police": {
+    "hi": "पुलिस वेरिफिकेशन",
+    "mr": "पोलीस व्हेरिफिकेशन",
+    "en": "police verification"
+  },
+  "correct_noted": {
+    "hi": "ठीक है, {item}।",
+    "mr": "ठीक आहे, {item}.",
+    "en": "Okay, {item}."
+  },
+  "topic_weekly_off_month": {
+    "hi": "इसमें महीने में {days} काम है।",
+    "mr": "यात महिन्याला {days} काम आहे.",
+    "en": "It is {days} of work."
+  },
+  "topic_weekly_off_yes": {
+    "hi": "हर हफ्ते एक दिन छुट्टी है।",
+    "mr": "दर आठवड्याला एक दिवस सुट्टी आहे.",
+    "en": "There is one day off every week."
+  },
+  "topic_food_yes": {
+    "hi": "हाँ, खाना मिलता है।",
+    "mr": "हो, जेवण मिळतं.",
+    "en": "Yes, food is given."
+  },
+  "topic_food_no": {
+    "hi": "इस नौकरी में खाना नहीं मिलता।",
+    "mr": "या नोकरीत जेवण मिळत नाही.",
+    "en": "This job does not give food."
+  },
+  "topic_stay_yes": {
+    "hi": "हाँ, रहने की जगह मिलती है।",
+    "mr": "हो, राहायची सोय आहे.",
+    "en": "Yes, a place to stay is given."
+  },
+  "topic_stay_no": {
+    "hi": "इस नौकरी में रहने की जगह नहीं मिलती।",
+    "mr": "या नोकरीत राहायची सोय नाही.",
+    "en": "This job does not give a place to stay."
+  },
+  "topic_pf_esic": {
+    "hi": "हाँ, इसमें PF और ESIC दोनों हैं।",
+    "mr": "हो, यात PF आणि ESIC दोन्ही आहेत.",
+    "en": "Yes, this job includes PF and ESIC."
+  },
+  "other_roles_ask_list": {
+    "hi": "क्या आप {families} का काम भी करेंगे?",
+    "mr": "तुम्ही {families} चं कामही कराल का?",
+    "en": "Would you also do {families} work?"
+  },
+  "off_none": {
+    "hi": ", हफ्ते की छुट्टी नहीं",
+    "mr": ", आठवड्याची सुट्टी नाही",
+    "en": ", no weekly off"
+  },
+  "off_weekly": {
+    "hi": ", हफ्ते में एक छुट्टी",
+    "mr": ", आठवड्याला एक सुट्टी",
+    "en": ", one day off a week"
+  },
+  "pf_yes": {
+    "hi": ", PF मिलेगा",
+    "mr": ", PF मिळेल",
+    "en": ", with PF"
+  },
+  "pf_no": {
+    "hi": ", PF नहीं",
+    "mr": ", PF नाही",
+    "en": ", no PF"
   }
 }

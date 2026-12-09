@@ -115,7 +115,7 @@ app.get('/api/status', (req, res) => {
 app.get('/api/agency', (req, res) => res.json(AGENCY));
 app.get('/api/areas', (req, res) => res.json(AREAS.map((a) => ({ key: a.key, en: a.en, hi: a.hi, mr: a.mr })).sort((a, b) => a.en.localeCompare(b.en))));
 app.get('/api/perks', (req, res) => res.json(Object.entries(PERKS).map(([key, label]) => ({ key, ...label }))));
-app.get('/api/roles',(req, res) => res.json(Object.entries(ROLES).map(([key, r]) => ({ key, name: r.name, description: r.description, defaults: r.defaults, questions: r.questions }))));
+app.get('/api/roles',(req, res) => res.json(Object.entries(ROLES).filter(([key]) => !key.startsWith('_')).map(([key, r]) => ({ key, name: r.name, description: r.description, defaults: r.defaults, questions: r.questions, trade: !!r.trade }))));
 
 // ------------------------------------------------------------------ admin login
 

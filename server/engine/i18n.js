@@ -131,7 +131,29 @@ export function jobVars(job, lang, agency) {
     days: daysText(job, lang),
     num: job.number || '',
     client: job.client || '',
+    payText: t(job.pay_unit === 'day' ? 'pay_day' : 'pay_month', lang, { pay: Number(job.pay).toLocaleString('en-IN') }),
+    dates: datesText(job, lang),
+    offText: job.weekly_off === true ? t('off_weekly', lang) : job.weekly_off === false ? t('off_none', lang) : '',
+    pfText: job.pf === true ? t('pf_yes', lang) : job.pf === false && job.site_type ? t('pf_no', lang) : '',
   };
+}
+
+const MONTHS = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  hi: ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'],
+  mr: ['जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'],
+};
+function dayText(iso, lang) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? `${Number(m[3])} ${MONTHS[lang][Number(m[2]) - 1]}` : '';
+}
+
+/** "24 अक्टूबर से 26 अक्टूबर तक" for a short-term job; one date for a one-day event. */
+export function datesText(job, lang) {
+  const from = dayText(job.start_date, lang);
+  const to = dayText(job.end_date, lang);
+  if (!from) return '';
+  return to && to !== from ? t('dates_range', lang, { from, to }) : from;
 }
 
 /** "26 days a month" (when the job says so) or "6 days a week", read back word for word. */

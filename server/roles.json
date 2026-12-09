@@ -251,5 +251,312 @@
         "mr": "तुम्ही किती वर्षं सिक्युरिटीमध्ये काम केलं आहे, आणि टीम सांभाळली आहे का?"
       }
     ]
+  },
+  "waiter": {
+    "name": {
+      "en": "Waiter",
+      "hi": "वेटर",
+      "mr": "वेटर"
+    },
+    "description": {
+      "en": "Take orders, serve food and drinks, clear and set tables, and keep the floor clean.",
+      "hi": "ऑर्डर लेना, खाना और पानी परोसना, टेबल साफ़ करना और लगाना।",
+      "mr": "ऑर्डर घेणे, जेवण आणि पाणी वाढणे, टेबल साफ करणे आणि लावणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "11:00",
+      "shift_end": "23:00",
+      "pay": 14000,
+      "pf": false
+    },
+    "questions": [
+      {
+        "id": "waiter_experience",
+        "label": "Experience",
+        "en": "Have you worked in a hotel or restaurant before? For how long?",
+        "hi": "क्या आपने पहले होटल या रेस्टोरेंट में काम किया है? कितने समय?",
+        "mr": "तुम्ही आधी हॉटेल किंवा रेस्टॉरंटमध्ये काम केलं आहे का? किती काळ?"
+      },
+      {
+        "id": "waiter_late",
+        "label": "Late hours",
+        "en": "A customer is angry that the food is late. What will you do?",
+        "hi": "ग्राहक नाराज़ है कि खाना देर से आया। आप क्या करेंगे?",
+        "mr": "जेवण उशिरा आलं म्हणून ग्राहक नाराज आहे. तुम्ही काय कराल?"
+      }
+    ]
+  },
+  "kitchen_helper": {
+    "name": {
+      "en": "Kitchen helper",
+      "hi": "किचन हेल्पर",
+      "mr": "किचन हेल्पर"
+    },
+    "description": {
+      "en": "Cut vegetables, wash utensils, keep the kitchen clean and help the cook.",
+      "hi": "सब्ज़ी काटना, बर्तन धोना, किचन साफ़ रखना और कुक की मदद करना।",
+      "mr": "भाजी चिरणे, भांडी धुणे, किचन स्वच्छ ठेवणे आणि कुकला मदत करणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "09:00",
+      "shift_end": "21:00",
+      "pay": 12000,
+      "pf": false
+    },
+    "questions": [
+      {
+        "id": "kh_experience",
+        "label": "Experience",
+        "en": "Have you worked in a kitchen before? Where?",
+        "hi": "क्या आपने पहले किचन में काम किया है? कहाँ?",
+        "mr": "तुम्ही आधी किचनमध्ये काम केलं आहे का? कुठे?"
+      }
+    ]
+  },
+  "cook": {
+    "name": {
+      "en": "Cook",
+      "hi": "कुक",
+      "mr": "कुक"
+    },
+    "description": {
+      "en": "Cook the menu dishes, keep the kitchen clean and manage the helpers.",
+      "hi": "मेन्यू का खाना बनाना, किचन साफ़ रखना और हेल्पर से काम करवाना।",
+      "mr": "मेन्यूचे पदार्थ बनवणे, किचन स्वच्छ ठेवणे आणि हेल्परकडून काम करून घेणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "09:00",
+      "shift_end": "21:00",
+      "pay": 20000,
+      "pf": false
+    },
+    "questions": [
+      {
+        "id": "cook_cuisine",
+        "label": "What they cook",
+        "en": "What can you cook: veg, non-veg, Chinese, South Indian?",
+        "hi": "आप क्या बना लेते हैं: वेज, नॉन-वेज, चाइनीज़, साउथ इंडियन?",
+        "mr": "तुम्ही काय बनवू शकता: व्हेज, नॉन-व्हेज, चायनीज, साउथ इंडियन?"
+      },
+      {
+        "id": "cook_experience",
+        "label": "Experience",
+        "en": "How many years have you worked as a cook? Where?",
+        "hi": "आपने कितने साल कुक का काम किया है? कहाँ?",
+        "mr": "तुम्ही किती वर्षं कुकचं काम केलं आहे? कुठे?"
+      }
+    ],
+    "trade": true
+  },
+  "shop_helper": {
+    "name": {
+      "en": "Shop helper",
+      "hi": "दुकान हेल्पर",
+      "mr": "दुकान हेल्पर"
+    },
+    "description": {
+      "en": "Arrange stock, help customers, carry goods and keep the shop clean.",
+      "hi": "सामान लगाना, ग्राहकों की मदद करना, माल उठाना और दुकान साफ़ रखना।",
+      "mr": "माल लावणे, ग्राहकांना मदत करणे, सामान उचलणे आणि दुकान स्वच्छ ठेवणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "10:00",
+      "shift_end": "21:00",
+      "pay": 12000,
+      "pf": false
+    },
+    "questions": [
+      {
+        "id": "shop_billing",
+        "label": "Billing",
+        "en": "Can you lift heavy goods? Can you do billing?",
+        "hi": "क्या आप भारी सामान उठा लेते हैं? बिलिंग कर लेते हैं?",
+        "mr": "तुम्ही जड सामान उचलू शकता का? बिलिंग करता येतं का?"
+      }
+    ]
+  },
+  "bouncer": {
+    "name": {
+      "en": "Bouncer",
+      "hi": "बाउंसर",
+      "mr": "बाउन्सर"
+    },
+    "description": {
+      "en": "Manage the crowd at the entry, check passes and keep the event safe.",
+      "hi": "गेट पर भीड़ संभालना, पास चेक करना और इवेंट को सुरक्षित रखना।",
+      "mr": "गेटवर गर्दी सांभाळणे, पास तपासणे आणि कार्यक्रम सुरक्षित ठेवणे."
+    },
+    "defaults": {
+      "shift_type": "night",
+      "shift_start": "18:00",
+      "shift_end": "02:00",
+      "pay": 1200,
+      "pf": false,
+      "pay_unit": "day"
+    },
+    "questions": [
+      {
+        "id": "bouncer_events",
+        "label": "Event work",
+        "en": "Have you worked at events before? What is your height?",
+        "hi": "क्या आपने पहले इवेंट में काम किया है? आपकी लंबाई कितनी है?",
+        "mr": "तुम्ही आधी कार्यक्रमांमध्ये काम केलं आहे का? तुमची उंची किती आहे?"
+      }
+    ]
+  },
+  "gardener": {
+    "name": {
+      "en": "Gardener",
+      "hi": "माली",
+      "mr": "माळी"
+    },
+    "description": {
+      "en": "Water and cut plants, keep the garden and lawn clean.",
+      "hi": "पौधों को पानी देना और काटना, बगीचा और लॉन साफ़ रखना।",
+      "mr": "झाडांना पाणी देणे आणि छाटणे, बाग आणि लॉन स्वच्छ ठेवणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "07:00",
+      "shift_end": "15:00",
+      "pay": 13000,
+      "pf": false
+    },
+    "questions": [
+      {
+        "id": "garden_experience",
+        "label": "Experience",
+        "en": "How many years have you done garden work? Where?",
+        "hi": "आपने कितने साल माली का काम किया है? कहाँ?",
+        "mr": "तुम्ही किती वर्षं माळीकाम केलं आहे? कुठे?"
+      }
+    ]
+  },
+  "plumber": {
+    "name": {
+      "en": "Plumber",
+      "hi": "प्लंबर",
+      "mr": "प्लंबर"
+    },
+    "description": {
+      "en": "Fix taps, pipes, leaks and tanks in the buildings.",
+      "hi": "बिल्डिंग में नल, पाइप, लीकेज और टंकी ठीक करना।",
+      "mr": "इमारतीत नळ, पाईप, गळती आणि टाकी दुरुस्त करणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "pay": 18000,
+      "pf": false
+    },
+    "questions": [
+      {
+        "id": "plumber_experience",
+        "label": "Experience",
+        "en": "How many years have you done plumbing? Do you have your own tools?",
+        "hi": "आपने कितने साल प्लंबिंग का काम किया है? अपने औज़ार हैं?",
+        "mr": "तुम्ही किती वर्षं प्लंबिंग केलं आहे? स्वतःची हत्यारं आहेत का?"
+      }
+    ],
+    "trade": true
+  },
+  "electrician": {
+    "name": {
+      "en": "Electrician",
+      "hi": "इलेक्ट्रीशियन",
+      "mr": "इलेक्ट्रिशियन"
+    },
+    "description": {
+      "en": "Fix lights, switches, wiring and small electrical faults.",
+      "hi": "लाइट, स्विच, वायरिंग और छोटी बिजली की खराबी ठीक करना।",
+      "mr": "लाईट, स्विच, वायरिंग आणि छोटे विजेचे बिघाड दुरुस्त करणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "09:00",
+      "shift_end": "18:00",
+      "pay": 18000,
+      "pf": false
+    },
+    "questions": [
+      {
+        "id": "electrician_experience",
+        "label": "Experience",
+        "en": "How many years have you done electrical work? Do you have your own tools?",
+        "hi": "आपने कितने साल बिजली का काम किया है? अपने औज़ार हैं?",
+        "mr": "तुम्ही किती वर्षं इलेक्ट्रिकचं काम केलं आहे? स्वतःची हत्यारं आहेत का?"
+      }
+    ],
+    "trade": true
+  },
+  "barber": {
+    "name": {
+      "en": "Barber",
+      "hi": "नाई",
+      "mr": "न्हावी"
+    },
+    "description": {
+      "en": "Haircuts, shaves and beard styling for salon customers.",
+      "hi": "सैलून में ग्राहकों के बाल काटना, शेव और दाढ़ी बनाना।",
+      "mr": "सलूनमध्ये ग्राहकांचे केस कापणे, दाढी करणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "10:00",
+      "shift_end": "21:00",
+      "pay": 15000,
+      "pf": false
+    },
+    "questions": [
+      {
+        "id": "barber_skills",
+        "label": "Skills",
+        "en": "Which of these do you do: haircut, shave, beard styling, facial, hair colour?",
+        "hi": "आप इनमें से क्या करते हैं: बाल काटना, शेव, दाढ़ी की स्टाइल, फेशियल, हेयर कलर?",
+        "mr": "तुम्ही यापैकी काय करता: केस कापणे, दाढी, दाढीची स्टाईल, फेशियल, हेअर कलर?"
+      },
+      {
+        "id": "barber_experience",
+        "label": "Experience",
+        "en": "How many years have you worked in a salon? Where?",
+        "hi": "आपने कितने साल सैलून में काम किया है? कहाँ?",
+        "mr": "तुम्ही किती वर्षं सलूनमध्ये काम केलं आहे? कुठे?"
+      }
+    ],
+    "trade": true
+  },
+  "carpenter": {
+    "name": {
+      "en": "Carpenter",
+      "hi": "बढ़ई",
+      "mr": "सुतार"
+    },
+    "description": {
+      "en": "Make and repair furniture, doors and fittings.",
+      "hi": "फर्नीचर, दरवाज़े और फिटिंग बनाना और ठीक करना।",
+      "mr": "फर्निचर, दरवाजे आणि फिटिंग बनवणे आणि दुरुस्त करणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "09:00",
+      "shift_end": "19:00",
+      "pay": 18000,
+      "pf": false
+    },
+    "questions": [
+      {
+        "id": "carpenter_work",
+        "label": "Work done",
+        "en": "What work have you done: furniture, doors, modular kitchen? For how many years?",
+        "hi": "आपने क्या काम किया है: फर्नीचर, दरवाज़े, मॉड्यूलर किचन? कितने साल?",
+        "mr": "तुम्ही काय काम केलं आहे: फर्निचर, दरवाजे, मॉड्युलर किचन? किती वर्षं?"
+      }
+    ],
+    "trade": true
   }
 }

@@ -363,10 +363,11 @@ export function wantsRepeat(text) {
 const TOPICS = [
   { key: 'pf', words: ['pf', 'provident', 'पीएफ', 'पी एफ', 'esi', 'esic', 'ईएसआई', 'insurance', 'बीमा', 'विमा'] },
   { key: 'pay', words: ['salary', 'pay', 'paisa', 'paise', 'pagar', 'pagaar', 'tankha', 'tankhwah', 'वेतन', 'सैलरी', 'तनख्वाह', 'पगार', 'पैसे', 'पैसा', 'पेमेंट', 'payment'] },
-  { key: 'weekly_off', words: ['off', 'chhutti', 'chutti', 'holiday', 'leave', 'weekly', 'week off', 'सुट्टी', 'छुट्टी', 'रजा', 'सुटी', 'ऑफ', 'sutti'] },
+  { key: 'weekly_off', words: ['off', 'chhutti', 'chutti', 'holiday', 'leave', 'weekly', 'week off', 'सुट्टी', 'सुट्ट्या', 'सुट्या', 'छुट्टी', 'छुट्टियाँ', 'छुट्टियां', 'रजा', 'सुटी', 'ऑफ', 'sutti'] },
   { key: 'timing', words: ['timing', 'time', 'hours', 'shift', 'samay', 'वेळ', 'समय', 'टाइमिंग', 'शिफ्ट', 'ghante', 'घंटे', 'तास'] },
   { key: 'transport', words: ['transport', 'bus', 'cab', 'pickup', 'drop', 'travel', 'gaadi', 'गाडी', 'गाड़ी', 'कैब', 'ट्रान्सपोर्ट', 'ट्रांसपोर्ट'] },
   { key: 'food', words: ['food', 'canteen', 'khana', 'jevan', 'खाना', 'जेवण', 'कैंटीन', 'कॅन्टीन', 'meal', 'nashta', 'नाश्ता'] },
+  { key: 'stay', words: ['room', 'rehna', 'rehne', 'rahne', 'kholi', 'accommodation', 'stay', 'hostel', 'रूम', 'रहना', 'रहने', 'खोली', 'राहायची', 'राहण्याची', 'हॉस्टेल'] },
   { key: 'uniform', words: ['uniform', 'dress', 'वर्दी', 'यूनिफॉर्म', 'युनिफॉर्म', 'ड्रेस', 'shoes', 'जूते'] },
   { key: 'overtime', words: ['overtime', 'ot', 'ओवरटाइम', 'ओव्हरटाइम', 'extra'] },
   { key: 'work', words: ['kaam kya', 'kya kaam', 'kaam kaisa', 'काम क्या', 'क्या काम', 'काम कैसा', 'काम काय', 'काय काम', 'what work', 'what is the work', 'what job', 'which work', 'duty kya', 'ड्यूटी क्या'] },
@@ -431,6 +432,16 @@ const ROLE_WORDS = [
   { key: 'housekeeping', words: ['housekeeping', 'house keeping', 'cleaning', 'safai', 'saaf safai', 'हाउसकीपिंग', 'हाऊसकीपिंग', 'सफाई', 'साफसफाई', 'साफ सफाई', 'स्वच्छता', 'क्लीनिंग'] },
   { key: 'warehouse', words: ['warehouse', 'godown', 'godam', 'picker', 'packer', 'packing', 'loader', 'loading', 'helper', 'वेयरहाउस', 'वेअरहाउस', 'वेअरहाऊस', 'गोदाम', 'गोडाउन', 'पिकर', 'पैकर', 'पॅकर', 'पैकिंग', 'पॅकिंग', 'लोडर', 'लोडिंग', 'हेल्पर', 'factory', 'फैक्ट्री', 'फॅक्टरी', 'कारखाना'] },
   { key: 'delivery_rider', words: ['delivery', 'rider', 'bike', 'डिलीवरी', 'डिलिव्हरी', 'राइडर', 'रायडर'] },
+  { key: 'waiter', words: ['waiter', 'steward', 'hotel', 'restaurant', 'cafe', 'वेटर', 'होटल', 'हॉटेल', 'रेस्टोरेंट', 'रेस्टॉरंट', 'कैफे', 'कॅफे'] },
+  { key: 'kitchen_helper', words: ['kitchen', 'bartan', 'किचन', 'रसोई', 'बर्तन', 'भांडी'] },
+  { key: 'cook', words: ['cook', 'chef', 'khana banana', 'rasoiya', 'कुक', 'शेफ', 'रसोइया', 'खाना बनाना', 'स्वयंपाक', 'आचारी'] },
+  { key: 'shop_helper', words: ['shop', 'dukan', 'store', 'दुकान', 'शॉप', 'स्टोर'] },
+  { key: 'bouncer', words: ['bouncer', 'bouncers', 'बाउंसर', 'बाउन्सर'] },
+  { key: 'gardener', words: ['gardener', 'garden', 'mali', 'माली', 'माळी', 'गार्डन', 'बगीचा', 'बाग'] },
+  { key: 'plumber', words: ['plumber', 'plumbing', 'प्लंबर', 'प्लम्बर', 'नल'] },
+  { key: 'electrician', words: ['electrician', 'electric', 'wireman', 'इलेक्ट्रीशियन', 'इलेक्ट्रिशियन', 'बिजली', 'वायरमन', 'लाइट फिटिंग'] },
+  { key: 'barber', words: ['barber', 'salon', 'haircut', 'nai', 'नाई', 'न्हावी', 'सैलून', 'सलून', 'हेयर कटिंग', 'कटिंग'] },
+  { key: 'carpenter', words: ['carpenter', 'furniture', 'badhai', 'बढ़ई', 'सुतार', 'कारपेंटर', 'फर्नीचर', 'फर्निचर'] },
 ];
 const ANY_WORDS = ['any', 'anything', 'any job', 'any work', 'koi bhi', 'kuch bhi', 'kahi pan', 'kahihi', 'konatahi', 'कोई भी', 'कुछ भी', 'कोणतंही', 'कोणतेही', 'काहीही', 'काही पण', 'कोणतेपण', 'कुठलंही', 'कोई सी', 'कोई सा', 'koi si', 'koi sa', 'सब', 'sab'];
 export const WAREHOUSE_ROLES = ['picker', 'packer', 'loader'];

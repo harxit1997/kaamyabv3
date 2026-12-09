@@ -5,7 +5,7 @@ import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import * as store from './db.js';
 import { AGENCY } from './seed-data.js';
 import { AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
-import { DAY_KEYS, PERKS, ROLES, roleName, shiftText, slotText, slotShort, LANGS, offDaysText, workDaysOf, daysText } from './engine/i18n.js';
+import { DAY_KEYS, PERKS, ROLES, roleName, shiftText, slotText, slotShort, LANGS, offDaysText, workDaysOf, daysText, datesText } from './engine/i18n.js';
 import { createState, findOffers, PROGRESS_STEPS, progressOf, promptFor, respond, start } from './engine/interview.js';
 import { buildScorecard, summarize } from './engine/scorecard.js';
 import { STEP_OF_SLOT, buildTurnContext, composeReply, currentJob, validateTurn } from './engine/conversation.js';
@@ -88,7 +88,20 @@ export function jobSummary(job, lang = 'en', homeKey = null) {
     maxKm: job.max_km || 10,
     ageMin: job.age_min || 18,
     ageMax: job.age_max || null,
-    referralBonus: job.referral_bonus || 0,
+    siteType: job.site_type || null,
+    duration: job.duration || 'permanent',
+    startDate: job.start_date || null,
+    endDate: job.end_date || null,
+    dates: datesText(job, lang),
+    datesEn: datesText(job, 'en'),
+    payUnit: job.pay_unit || 'month',
+    weeklyOff: job.weekly_off ?? null,
+    esic: job.esic ?? null,
+    insurance: job.insurance ?? null,
+    room: job.room ?? null,
+    food: job.food ?? null,
+    trade: !!ROLES[job.role_key]?.trade,
+    mustHaves: job.must_haves || {},
   };
 }
 
@@ -120,6 +133,12 @@ export function nextJobNumber(agencyId) {
   return String(Math.max(100, ...used) + 1);
 }
 
+function level(v, dflt) {
+  if (v === 'preferred') return 'preferred';
+  if (v === undefined || v === null) return dflt;
+  return v === true || v === 'must';
+}
+
 export function createJob(input) {
   const role = ROLES[input.role_key];
   if (!role) throw httpError(400, 'Unknown role');
@@ -141,20 +160,34 @@ export function createJob(input) {
     pay: Math.max(0, Math.round(Number(input.pay) || role.defaults.pay)),
     pf: !!input.pf,
     slots: cleanSlots(input.slots),
-    question_ids: questionIds.length ? questionIds : role.questions.slice(0, 2).map((q) => q.id),
+    // One role question keeps the call near 3 minutes; the agency can pick a second.
+    question_ids: questionIds.length ? questionIds : role.questions.slice(0, 1).map((q) => q.id),
     languages,
     perks: (Array.isArray(input.perks) ? input.perks : []).filter((k) => PERKS[k]).slice(0, 12),
     notes: Object.fromEntries(['en', 'hi', 'mr'].map((l) => [l, String((typeof input.notes === 'string' ? (l === 'en' ? input.notes : '') : input.notes?.[l]) || '').trim().slice(0, 300)])),
     work_days: cleanWorkDays(input.work_days, input.days_per_week),
     days_per_week: cleanWorkDays(input.work_days, input.days_per_week).length,
     openings: Math.min(500, Math.max(1, Math.round(Number(input.openings) || 1))),
+    // Each requirement is true (must), 'preferred' (a no only lowers the rank) or false (not asked).
     must_haves: {
-      distance: input.must_haves?.distance !== false,
-      shift: input.must_haves?.shift !== false,
-      aadhaar: input.must_haves?.aadhaar !== false,
-      age: input.must_haves?.age !== false,
+      distance: level(input.must_haves?.distance, true),
+      shift: level(input.must_haves?.shift, true),
+      aadhaar: level(input.must_haves?.aadhaar, true),
+      age: level(input.must_haves?.age, true),
+      read: level(input.must_haves?.read, false),
+      police: level(input.must_haves?.police, false),
     },
   };
+  // What the owner of a guard agency asked for: the kind of site sets the usual hours, PF and days off.
+  job.site_type = ['society', 'company', 'shop'].includes(input.site_type) ? input.site_type : null;
+  job.duration = ['permanent', 'temporary', 'event'].includes(input.duration) ? input.duration : 'permanent';
+  const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
+  job.start_date = job.duration === 'permanent' ? null : iso(input.start_date);
+  job.end_date = job.duration === 'permanent' ? null : iso(input.end_date) || job.start_date;
+  if (job.duration !== 'permanent' && !job.start_date) throw httpError(400, 'Pick the dates for a short-term job');
+  if (job.end_date && job.start_date && job.end_date < job.start_date) throw httpError(400, 'The end date is before the start date');
+  job.pay_unit = input.pay_unit === 'day' ? 'day' : 'month';
+  for (const k of ['weekly_off', 'esic', 'insurance', 'room', 'food', 'overtime_paid']) job[k] = typeof input[k] === 'boolean' ? input[k] : null;
   // v3: the agency, its client, a 3-digit job number callers can say, and the read-back facts.
   const int = (v, lo, hi) => (Number.isFinite(Number(v)) && String(v).trim() !== '' ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : null);
   job.agency_id = String(input.agency_id || 'quickstaff');
@@ -166,7 +199,6 @@ export function createJob(input) {
   job.age_min = int(input.age_min, 18, 70) || 18;
   job.age_max = int(input.age_max, 18, 70);
   if (job.age_max && job.age_max < job.age_min) job.age_max = null;
-  job.referral_bonus = int(input.referral_bonus, 0, 10000) || 0;
   job.listing = String(input.listing || '').slice(0, 2000) || null;
   store.insertJob(job);
   return findJob(id);

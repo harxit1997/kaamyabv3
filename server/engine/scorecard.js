@@ -49,9 +49,20 @@ export function buildScorecard(state, job, jobs) {
       detail: e.pass === true ? `${range} met` : e.pass === false ? `Needs ${range}` : 'Not understood',
     });
   }
+  // Short-term dates, reading and police verification: plain yes/no answers.
+  const YN = { dates: ['Dates', 'Can come', "Can't come"], read: ['Can read', 'Yes', 'No'], police: ['Police verification', 'Will do it', "Won't do it"] };
+  for (const key of ['dates', 'read', 'police']) {
+    if (!evidence[key]) continue;
+    const e = evidence[key];
+    const [label, yes, no] = YN[key];
+    must.push({ key, label: key === 'dates' && job.start_date ? `Dates ${job.start_date}${job.end_date && job.end_date !== job.start_date ? ` to ${job.end_date}` : ''}` : label, pass: e.pass ?? null, value: e.pass === true ? yes : e.pass === false ? no : 'Unclear', detail: confirmed ? 'Confirmed on read-back' : 'Not read back' });
+  }
+  // Preferred requirements: shown with the rest, but they do not count towards fit.
+  for (const m of must) if (evidence[m.key]?.preferred) m.preferred = true;
   // A call that ended before any must-have was answered has no "x of 4".
   const anyAnswered = must.some((m) => m.pass !== null);
-  const met = must.filter((m) => m.pass === true).length;
+  const counted = must.filter((m) => !m.preferred);
+  const met = counted.filter((m) => m.pass === true).length;
 
   const answers = ['q1', 'q2']
     .map((k, i) => (a[k] ? { label: a[k].label || job.questions?.[i]?.label || `Question ${i + 1}`, text: a[k].text, text_en: a[k].text_en, unclear: !!a[k].unclear } : null))
@@ -61,7 +72,7 @@ export function buildScorecard(state, job, jobs) {
   return {
     must,
     met,
-    total: anyAnswered ? must.length : 0,
+    total: anyAnswered ? counted.length : 0,
     answers,
     pay: a.pay?.value ?? null,
     join: joinText(a.join?.key) ?? null,

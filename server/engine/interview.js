@@ -33,36 +33,42 @@ import { ROLES, jobVars, joinText, roleName, shiftText, slotText, t, workDaysOf 
 
 const JOIN_KEYS = ['today', 'tomorrow', 'dayafter', 'immediately', 'nextweek', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
-export const MUST_HAVES = ['distance', 'shift', 'aadhaar', 'age'];
-const STEP_FOR_MUST = { distance: 'area', shift: 'shift', aadhaar: 'aadhaar', age: 'age' };
-const MUST_FOR_STEP = { area: 'distance', shift: 'shift', aadhaar: 'aadhaar', age: 'age' };
+export const MUST_HAVES = ['distance', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police'];
+const STEP_FOR_MUST = { distance: 'area', dates: 'dates', shift: 'shift', aadhaar: 'aadhaar', age: 'age', read: 'read', police: 'police' };
+const MUST_FOR_STEP = Object.fromEntries(Object.entries(STEP_FOR_MUST).map(([k, v]) => [v, k]));
+// The order the call asks them in. Area comes first (before the job is picked on the hiring line).
+const MUST_STEPS = ['area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police'];
+// Yes/no requirements that need no special extraction: the answer is stored as { ok, text }.
+const YESNO_MUSTS = new Set(['dates', 'read', 'police']);
+// Requirements a job only has when the agency turns them on (the first four are on unless turned off).
+const OPT_IN_MUSTS = new Set(['read', 'police']);
 
 const MAX_KM = 10;
 const LOW_CONFIDENCE = 0.55;
 const AI_CONFIDENCE = 0.7; // a model's reading counts as "fairly sure", never as certain
 const MAX_ASIDES = 3; // worker questions / off-topic turns answered mid-step, per call
-const ASIDE_STEPS = new Set(['area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'terms', 'pool', 'offer', 'slot']);
-const SCRIPTED_TOPICS = new Set(['pay', 'timing', 'weekly_off', 'pf', 'work', 'location', 'documents']); // answered from the job by prompts.json
+const ASIDE_STEPS = new Set(['area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'terms', 'pool', 'offer', 'slot']);
+const SCRIPTED_TOPICS = new Set(['pay', 'timing', 'weekly_off', 'pf', 'work', 'location', 'documents', 'food', 'stay']); // answered from the job by prompts.json
 // LLM TurnResult names -> the engine's own names.
 const INTENT_OF = { ANSWER: 'answer', JOB_QUESTION: 'question', REPEAT_REQUEST: 'repeat', CLARIFICATION_NEEDED: 'unclear', HUMAN_REQUEST: 'human', OFF_TOPIC: 'offtopic', UNCLEAR: 'unclear', JOB_CHANGE: 'change' };
-const TOPIC_OF = { work: 'work', pay: 'pay', shift: 'timing', location: 'location', pf: 'pf', documents: 'documents', other: 'other' };
+const TOPIC_OF = { work: 'work', pay: 'pay', shift: 'timing', weekly_off: 'weekly_off', location: 'location', pf: 'pf', documents: 'documents', food: 'food', stay: 'stay', other: 'other' };
 const STEP_OF_SLOT = { area: 'area', shift_ok: 'shift', aadhaar: 'aadhaar', age: 'age', expected_pay: 'pay', joining_date: 'join', role_q1: 'q1', role_q2: 'q2' };
-const STEP_ORDER = ['language', 'name', 'consent', 'area', 'work', 'pick', 'prefer', 'shift', 'aadhaar', 'age', 'readback', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'questions', 'terms', 'pool', 'slot'];
-const COLLECT_STEPS = new Set(['consent', 'area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'pay', 'join']);
+const STEP_ORDER = ['language', 'name', 'consent', 'area', 'work', 'pick', 'prefer', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'readback', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'questions', 'terms', 'pool', 'slot'];
+const COLLECT_STEPS = new Set(['consent', 'area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'q1', 'q2', 'pay', 'join']);
 
 // Progress bar on the call screen has 9 segments.
-const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, prefer: 1, shift: 2, aadhaar: 2, age: 3, readback: 3, correct: 3, q1: 4, q2: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, pool: 8, offer: 8, slot: 8, end: 9 };
+const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, prefer: 1, dates: 2, shift: 2, aadhaar: 2, age: 3, read: 3, police: 3, readback: 3, correct: 3, q1: 4, q2: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, pool: 8, offer: 8, slot: 8, end: 9 };
 export const PROGRESS_STEPS = 9;
 
 // Which steps expect a yes/no answer (the UI shows quick-reply buttons for these).
-const YESNO_STEPS = new Set(['consent', 'shift', 'aadhaar', 'readback', 'offer', 'slot', 'other_roles', 'terms', 'pool']);
+const YESNO_STEPS = new Set(['consent', 'dates', 'shift', 'aadhaar', 'read', 'police', 'readback', 'offer', 'slot', 'other_roles', 'terms', 'pool']);
 
 // Kinds of work ("families"): a caller asks for security, not for "security supervisor".
 const FAMILY_OF = { security_guard: 'security', security_supervisor: 'security', housekeeping: 'housekeeping', picker: 'warehouse', packer: 'warehouse', loader: 'warehouse', warehouse: 'warehouse', delivery_rider: 'delivery' };
 const FAMILIES = ['security', 'housekeeping', 'warehouse', 'delivery'];
 // Hiring-line steps where "I want a different job" takes the caller back to the job list. Not the
 // steps that ask about other work on purpose (other_roles, pool) or come before a job is chosen.
-const CHANGE_STEPS = new Set(['pick', 'shift', 'aadhaar', 'age', 'readback', 'correct', 'q1', 'q2', 'pay', 'join', 'travel', 'questions', 'terms', 'offer', 'slot']);
+const CHANGE_STEPS = new Set(['pick', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'readback', 'correct', 'q1', 'q2', 'pay', 'join', 'travel', 'questions', 'terms', 'offer', 'slot']);
 
 const YES_WORD = { hi: 'हाँ', mr: 'हो', en: 'Yes' };
 const NO_WORD = { hi: 'नहीं', mr: 'नाही', en: 'No' };
@@ -110,8 +116,22 @@ function currentJob(state, ctx) {
   return ctx.jobs.find((j) => j.id === state.jobId) || ctx.job;
 }
 
+/** The requirements this job asks about: "must" ones fail the caller, "preferred" ones only lower the rank. */
 function enabledMust(job) {
-  return MUST_HAVES.filter((m) => job.must_haves?.[m] !== false);
+  return MUST_HAVES.filter((m) => {
+    if (m === 'dates') return isShortTerm(job);
+    const v = job.must_haves?.[m];
+    return OPT_IN_MUSTS.has(m) ? !!v : v !== false;
+  });
+}
+
+export function isShortTerm(job) {
+  return !!job && (job.duration === 'temporary' || job.duration === 'event') && !!job.start_date;
+}
+
+/** A requirement the agency marked "preferred": a no lowers the rank, it does not fail the caller. */
+export function isPreferred(job, must) {
+  return job?.must_haves?.[must] === 'preferred';
 }
 
 // ------------------------------------------------------------------ messages
@@ -167,8 +187,13 @@ export function promptFor(state, ctx) {
       return preferMessage(state, ctx);
     case 'pick':
       return pickMessage(state, ctx);
-    case 'other_roles':
-      return bot(state, 'other_roles_ask', both, { expect });
+    case 'other_roles': {
+      // Name the other kinds of work this agency has open, not a fixed list.
+      const fams = familiesOf(openJobs(state, ctx)).filter((f) => f !== familyOf(job?.role_key)).slice(0, 3);
+      if (!fams.length) return bot(state, 'other_roles_ask', both, { expect });
+      const fv = { ...both, families: familyText(fams, state.lang, 'or'), __en: { ...vEn, families: familyText(fams, 'en', 'or') } };
+      return bot(state, 'other_roles_ask_list', fv, { expect });
+    }
     case 'travel':
       return bot(state, m === 'yesno' ? 'travel_yesno' : 'travel_ask', both, { expect });
     case 'terms':
@@ -184,6 +209,10 @@ export function promptFor(state, ctx) {
       return bot(state, m === 'ask' ? 'shift_ask' : 'shift_simpler', both, { expect });
     case 'aadhaar':
       return bot(state, m === 'ask' ? 'aadhaar_ask' : 'aadhaar_simpler', both, { expect });
+    case 'dates':
+    case 'read':
+    case 'police':
+      return bot(state, `${state.step}_${m === 'ask' ? 'ask' : 'simpler'}`, both, { expect });
     case 'age':
       return bot(state, m === 'ask' ? 'age_ask' : m === 'simpler' ? 'age_simpler' : job.age_max ? 'age_yesno_range' : 'age_yesno', both, { expect });
     case 'readback':
@@ -223,7 +252,10 @@ function readbackMessage(state, ctx) {
     const v = vars(state, ctx, lang);
     const a = state.answers;
     const parts = [];
+    const only = state.readbackOnly;
     for (const must of enabledMust(job)) {
+      if (only && must !== only) continue;
+      if (YESNO_MUSTS.has(must) && a[must] && a[must].ok !== null && a[must].ok !== undefined) parts.push(t(`rb_${must}_${a[must].ok ? 'yes' : 'no'}`, lang, v));
       if (must === 'distance' && a.area) {
         if (a.area.key) parts.push(t('rb_area', lang, { candArea: areaName(a.area.key, lang) }));
         else if (a.area.near !== null && a.area.near !== undefined) parts.push(t(a.area.near ? 'rb_area_near' : 'rb_area_far', lang));
@@ -308,7 +340,7 @@ function pickMessage(state, ctx) {
 
 /** Next step once a hiring-line caller has a job: the remaining must-haves (area is already known). */
 function stepAfterPick(job) {
-  const rest = ['shift', 'aadhaar', 'age'].filter((st) => enabledMust(job).includes(MUST_FOR_STEP[st]));
+  const rest = MUST_STEPS.slice(1).filter((st) => enabledMust(job).includes(MUST_FOR_STEP[st]));
   if (rest.length) return rest[0];
   if (enabledMust(job).includes('distance')) return 'readback';
   return job.questions?.length ? 'q1' : 'pay';
@@ -344,17 +376,19 @@ function nextAfterMust(state, ctx) {
     return goTo(state, stepAfterPick(preset));
   }
   if (state.returnToReadback) {
+    // After a correction, read back only the answer that changed.
     state.returnToReadback = false;
+    state.readbackOnly = MUST_FOR_STEP[state.step] || null;
     return goTo(state, 'readback');
   }
   const job = currentJob(state, ctx);
-  const order = ['area', 'shift', 'aadhaar', 'age'].filter((s) => enabledMust(job).includes(MUST_FOR_STEP[s]));
+  const order = MUST_STEPS.filter((s) => enabledMust(job).includes(MUST_FOR_STEP[s]));
   const idx = order.indexOf(state.step);
   goTo(state, idx >= 0 && idx < order.length - 1 ? order[idx + 1] : 'readback');
 }
 
 function firstMustStep(job) {
-  const order = ['area', 'shift', 'aadhaar', 'age'].filter((s) => enabledMust(job).includes(MUST_FOR_STEP[s]));
+  const order = MUST_STEPS.filter((s) => enabledMust(job).includes(MUST_FOR_STEP[s]));
   return order[0] || (job.questions?.length ? 'q1' : 'pay');
 }
 
@@ -371,12 +405,38 @@ function addReview(state, reason) {
   if (!state.review.includes(reason)) state.review.push(reason);
 }
 
+/** After the read-back: decide must-haves, then go on to the role questions or to other jobs. */
+function finishReadback(s, ctx, messages, job, lang, { confirmed = true } = {}) {
+  if (confirmed) s.answers.readbackConfirmed = true;
+  s.readbackOnly = null;
+  const { failed } = evaluateMustHaves(s, job);
+  s.failed = failed;
+  if (!failed.length) return goTo(s, job.questions?.length ? 'q1' : 'pay');
+  const reasonVars = (l) => ({ reason: t(`reason_${failed[0]}`, l, vars(s, ctx, l)) });
+  const sorry = bot(s, 'notfit', { ...reasonVars(lang), __en: reasonVars('en') });
+  s.offers = findOffers(s, ctx);
+  goTo(s, s.offers.length ? 'offer' : 'pool');
+  messages.push(combine(sorry, promptFor(s, ctx)));
+}
+
+/** "How far can you travel?" is only asked when the caller's area is not known. */
+function travelOrQuestions(s) {
+  return s.answers.area?.key ? 'questions' : 'travel';
+}
+
 /** Decides which must-haves failed, based on the confirmed answers. */
 export function evaluateMustHaves(state, job) {
   const a = state.answers;
   const failed = [];
+  const missedPreferred = [];
   const evidence = {};
   for (const must of enabledMust(job)) {
+    if (YESNO_MUSTS.has(must)) {
+      const pass = a[must]?.ok ?? null;
+      evidence[must] = { pass };
+      if (pass === false) failed.push(must);
+      if (pass === null) addReview(state, `${MUST_LABEL[must]} answer unclear`);
+    }
     if (must === 'distance') {
       const km = a.area?.key ? distanceKm(AREA_BY_KEY[a.area.key], AREA_BY_KEY[job.area_key]) : null;
       const pass = km !== null ? km <= (job.max_km || MAX_KM) : a.area?.near ?? null;
@@ -404,8 +464,17 @@ export function evaluateMustHaves(state, job) {
       if (pass === null) addReview(state, 'Age unclear');
     }
   }
-  return { failed, evidence };
+  // Preferred requirements are asked and shown, but a "no" does not make the caller not fit.
+  for (const must of [...failed]) {
+    if (!isPreferred(job, must)) continue;
+    failed.splice(failed.indexOf(must), 1);
+    missedPreferred.push(must);
+  }
+  for (const must of Object.keys(evidence)) if (isPreferred(job, must)) evidence[must].preferred = true;
+  return { failed, evidence, missedPreferred };
 }
+
+const MUST_LABEL = { dates: 'Dates', read: 'Reading', police: 'Police verification' };
 
 /** Up to two other open jobs this candidate already qualifies for, nearest first. */
 export function findOffers(state, ctx) {
@@ -453,10 +522,13 @@ function topicReply(s, ctx, topics) {
   const keys = [];
   for (const topic of topics) {
     if (topic !== 'other' && !s.answers.topics.includes(topic)) s.answers.topics.push(topic);
-    const allWeek = workDaysOf(job).length >= 7;
-    const key = topic === 'pf' ? (job.pf ? 'topic_pf_yes' : 'topic_pf_no')
-      : topic === 'weekly_off' ? (allWeek ? 'topic_weekly_off_none' : 'topic_weekly_off')
-        : ['pay', 'timing', 'work', 'location', 'documents'].includes(topic) ? `topic_${topic}` : 'topic_other';
+    const allWeek = job.weekly_off === false || workDaysOf(job).length >= 7;
+    const weeklyOff = allWeek ? 'topic_weekly_off_none' : job.weekly_off === true ? 'topic_weekly_off_yes' : job.days_month ? 'topic_weekly_off_month' : 'topic_weekly_off';
+    const key = topic === 'pf' ? (job.pf ? (job.esic ? 'topic_pf_esic' : 'topic_pf_yes') : 'topic_pf_no')
+      : topic === 'weekly_off' ? weeklyOff
+        : topic === 'food' && typeof job.food === 'boolean' ? (job.food ? 'topic_food_yes' : 'topic_food_no')
+          : topic === 'stay' && typeof job.room === 'boolean' ? (job.room ? 'topic_stay_yes' : 'topic_stay_no')
+            : ['pay', 'timing', 'work', 'location', 'documents'].includes(topic) ? `topic_${topic}` : 'topic_other';
     if (!keys.includes(key)) keys.push(key);
   }
   const duties = (l) => ROLES[job.role_key]?.description?.[l] || ROLES[job.role_key]?.description?.en || '';
@@ -523,6 +595,7 @@ function applyPending(s, ctx) {
         break;
       case 'shift': s.answers.shift = { ok: p.ok, text: p.text }; nextAfterMust(s, ctx); break;
       case 'aadhaar': s.answers.aadhaar = { has: p.has, text: p.text }; nextAfterMust(s, ctx); break;
+      case 'dates': case 'read': case 'police': s.answers[s.step] = { ok: p.ok, text: p.text }; nextAfterMust(s, ctx); break;
       case 'age': s.answers.age = { value: p.value, adult: p.value >= 18, text: p.text }; nextAfterMust(s, ctx); break;
       case 'q1':
       case 'q2': {
@@ -533,7 +606,7 @@ function applyPending(s, ctx) {
       }
       case 'pay': s.answers.pay = { value: p.value, text: p.text }; goTo(s, 'join'); break;
       case 'join': s.answers.join = { key: p.key, text: p.text }; goTo(s, 'other_roles'); break;
-      case 'other_roles': s.answers.otherRoles = p; goTo(s, 'travel'); break;
+      case 'other_roles': s.answers.otherRoles = p; goTo(s, travelOrQuestions(s)); break;
       case 'travel': s.answers.travel = p; goTo(s, 'questions'); break;
       default: return;
     }
@@ -865,9 +938,12 @@ export function respond(state, input, ctx) {
     }
 
     case 'shift':
-    case 'aadhaar': {
+    case 'aadhaar':
+    case 'dates':
+    case 'read':
+    case 'police': {
       extracted = yesNo();
-      const field = s.step === 'shift' ? 'ok' : 'has';
+      const field = s.step === 'aadhaar' ? 'has' : 'ok';
       if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
         s.answers[s.step] = { [field]: extracted.value, text };
         nextAfterMust(s, ctx);
@@ -907,41 +983,30 @@ export function respond(state, input, ctx) {
 
     case 'readback': {
       extracted = yesNo();
+      // "No, I live in Hinjewadi": the corrected area is in the same answer, so take it and go on.
+      const said = extractArea(text);
+      if (extracted.value !== true && said.value && said.confidence >= 0.8 && enabledMust(job).includes('distance')) {
+        s.corrections += 1;
+        s.answers.area = { key: said.value, near: null, text, km: distanceKm(AREA_BY_KEY[said.value], AREA_BY_KEY[job.area_key]) };
+        messages.push(bot(s, 'correct_noted', { item: t('rb_area', lang, { candArea: areaName(said.value, lang) }), __en: { item: t('rb_area', 'en', { candArea: areaName(said.value, 'en') }) } }));
+        finishReadback(s, ctx, messages, job, lang);
+        break;
+      }
       if (extracted.value === true && conf(extracted) >= LOW_CONFIDENCE) {
-        s.answers.readbackConfirmed = true;
-        const { failed } = evaluateMustHaves(s, job);
-        s.failed = failed;
-        if (failed.length) {
-          const reasonVars = (l) => ({ reason: t(`reason_${failed[0]}`, l, vars(s, ctx, l)) });
-          const sorry = bot(s, 'notfit', { ...reasonVars(lang), __en: reasonVars('en') });
-          s.offers = findOffers(s, ctx);
-          if (s.offers.length) {
-            goTo(s, 'offer');
-            messages.push(combine(sorry, promptFor(s, ctx)));
-          } else {
-            goTo(s, 'pool');
-            messages.push(combine(sorry, promptFor(s, ctx)));
-          }
-        } else {
-          goTo(s, job.questions?.length ? 'q1' : 'pay');
-        }
+        finishReadback(s, ctx, messages, job, lang);
         break;
       }
       if (extracted.value === false && conf(extracted) >= LOW_CONFIDENCE) {
         s.corrections += 1;
-        if (s.corrections > 2) {
+        // One correction round per call. A second "no" goes to the agency to check, not round again.
+        if (s.corrections > 1) {
           addReview(s, 'Read-back not confirmed');
           messages.push(bot(s, 'move_on', {}));
-          goTo(s, job.questions?.length ? 'q1' : 'pay');
+          finishReadback(s, ctx, messages, job, lang, { confirmed: false });
           break;
         }
-        // The candidate may already say what is wrong: "nahi, main Kharadi mein rehta hoon".
         const target = extractCorrectionTarget(text);
-        const area = extractArea(text);
-        if (area.value && area.confidence >= 0.8) {
-          s.answers.area = { key: area.value, near: null, text, km: distanceKm(AREA_BY_KEY[area.value], AREA_BY_KEY[job.area_key]) };
-          goTo(s, 'readback');
-        } else if (target) {
+        if (target) {
           s.returnToReadback = true;
           messages.push(bot(s, 'correct_ok', {}));
           goTo(s, STEP_FOR_MUST[target === 'area' ? 'distance' : target]);
@@ -953,7 +1018,7 @@ export function respond(state, input, ctx) {
       retryOr(false, () => {
         addReview(s, 'Read-back not confirmed');
         messages.push(bot(s, 'move_on', {}));
-        goTo(s, job.questions?.length ? 'q1' : 'pay');
+        finishReadback(s, ctx, messages, job, lang, { confirmed: false });
       });
       break;
     }
@@ -963,12 +1028,18 @@ export function respond(state, input, ctx) {
       const area = extractArea(text);
       if (area.value && area.confidence >= 0.8 && enabledMust(job).includes('distance')) {
         s.answers.area = { key: area.value, near: null, text, km: distanceKm(AREA_BY_KEY[area.value], AREA_BY_KEY[job.area_key]) };
-        goTo(s, 'readback');
-      } else {
-        // Unknown which part: walk through the must-haves again, then read back.
-        s.returnToReadback = !!target;
+        messages.push(bot(s, 'correct_noted', { item: t('rb_area', lang, { candArea: areaName(area.value, lang) }), __en: { item: t('rb_area', 'en', { candArea: areaName(area.value, 'en') }) } }));
+        finishReadback(s, ctx, messages, job, lang);
+      } else if (target && enabledMust(job).includes(target === 'area' ? 'distance' : target)) {
+        // Ask that one thing again, then read back only that answer.
+        s.returnToReadback = true;
         messages.push(bot(s, 'correct_ok', {}));
-        goTo(s, target ? STEP_FOR_MUST[target === 'area' ? 'distance' : target] : firstMustStep(job));
+        goTo(s, STEP_FOR_MUST[target === 'area' ? 'distance' : target]);
+      } else {
+        // Still not clear what is wrong: never walk the whole list again. The agency checks it.
+        addReview(s, 'Caller said the read-back was wrong');
+        messages.push(bot(s, 'move_on', {}));
+        finishReadback(s, ctx, messages, job, lang, { confirmed: false });
       }
       break;
     }
@@ -1255,12 +1326,12 @@ export function respond(state, input, ctx) {
       if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
         const roles = extractRoles(text).filter((r) => r !== 'any');
         s.answers.otherRoles = { ok: extracted.value, roles, text };
-        goTo(s, 'travel');
+        goTo(s, travelOrQuestions(s));
         break;
       }
       retryOr(false, () => {
         s.answers.otherRoles = { ok: null, roles: [], text };
-        goTo(s, 'travel');
+        goTo(s, travelOrQuestions(s));
       });
       break;
     }

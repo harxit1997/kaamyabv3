@@ -29,7 +29,7 @@ async function lineCall(answers, { lang = 'mr', phone = newPhone(), jobId = null
 }
 
 const GUARD_214 = ['मराठी', 'संतोष पवार', 'पिंपरी', 'सिक्युरिटी', '214', 'हो चालेल', 'हो आहे', 'चौतीस', 'हो बरोबर',
-  'त्याला थांबवून सुपरवायझरला फोन करेन', 'दोन वर्षं सोसायटीत', 'सोळा हजार', 'सोमवारपासून', 'हो', 'बारा किलोमीटर', 'नाही', 'हो', 'हो', 'हो'];
+  'त्याला थांबवून सुपरवायझरला फोन करेन', 'दोन वर्षं सोसायटीत', 'सोळा हजार', 'सोमवारपासून', 'हो', 'नाही', 'हो', 'हो', 'हो'];
 
 // ------------------------------------------------------------------ the call
 
@@ -44,7 +44,7 @@ test('line call: the greeting gives the agent name, agency, recording and the no
 });
 
 test('line call: a caller who never says a job number lands on the right job', async () => {
-  const c = await lineCall(['हिंदी', 'रवि कुमार', 'थेरगांव', 'सिक्योरिटी', 'पहला', 'हाँ', 'हाँ है', 'अट्ठाईस', 'हाँ', 'उसे रोकूँगा और सुपरवाइज़र को बताऊँगा', 'तीन साल मॉल में', 'सोलह हज़ार', 'कल से', 'हाँ', 'दस किलोमीटर', 'नहीं', 'हाँ', 'हाँ', 'हाँ']);
+  const c = await lineCall(['हिंदी', 'रवि कुमार', 'थेरगांव', 'सिक्योरिटी', 'पहला', 'हाँ', 'हाँ है', 'अट्ठाईस', 'हाँ', 'उसे रोकूँगा और सुपरवाइज़र को बताऊँगा', 'तीन साल मॉल में', 'सोलह हज़ार', 'कल से', 'हाँ', 'नहीं', 'हाँ', 'हाँ', 'हाँ']);
   assert.equal(c.job_id, 'job-214', 'Thergaon + security -> nearest guard job is 214 (Wakad)');
   assert.equal(c.status, 'fit');
   assert.equal(c.lang, 'hi');
@@ -96,7 +96,7 @@ test('terms read-back: pay, shift, days and "no fee" are read word for word, and
 
 test('terms read-back: a "no" is recorded and the call goes to review', async () => {
   const answers = [...GUARD_214];
-  answers[16] = 'नाही, पगार कमी आहे';
+  answers[15] = 'नाही, पगार कमी आहे';
   const c = await lineCall(answers);
   assert.equal(c.state.answers.terms.ok, false);
   assert.ok(c.state.review.includes('Did not accept the pay, shift or days'));
@@ -194,7 +194,7 @@ test('the number unlocks only after the worker says yes to the new job on the ca
   const [lr] = net.requestLeads('quickstaff', 'job-214', [lead.id]);
   assert.throws(() => net.revealContact('quickstaff', lr.id), /unlocks when the worker says yes/);
   answerCall(lr.candidate_id);
-  for (const a of ['हो', 'रावेत', 'हो', 'हो आहे', 'अडतीस', 'हो', 'थांबवेन आणि सुपरवायझरला सांगेन', 'सहा वर्षं गार्ड', 'सतरा हजार', 'उद्या', 'हो', 'दहा किलोमीटर', 'नाही', 'हो', 'हो', 'हो']) {
+  for (const a of ['हो', 'रावेत', 'हो', 'हो आहे', 'अडतीस', 'हो', 'थांबवेन आणि सुपरवायझरला सांगेन', 'सहा वर्षं गार्ड', 'सतरा हजार', 'उद्या', 'हो', 'नाही', 'हो', 'हो', 'हो']) {
     const v = await submitTurn(lr.candidate_id, { text: a, confidence: 0.9 });
     if (v.done) break;
   }

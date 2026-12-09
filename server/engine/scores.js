@@ -9,17 +9,20 @@ import { evaluateMustHaves } from './interview.js';
 
 const SOON = new Set(['today', 'tomorrow', 'dayafter', 'immediately', 'thisweek', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']);
 const UNFINISHED = new Set(['silence', 'human', 'declined', 'opt_out']);
-const MUST_LABEL = { distance: 'Lives close enough', shift: 'Shift suits', aadhaar: 'Has Aadhaar', age: 'Age in range' };
+const MUST_LABEL = { distance: 'Lives close enough', shift: 'Shift suits', aadhaar: 'Has Aadhaar', age: 'Age in range', dates: 'Free on the dates', read: 'Can read', police: 'Will do police verification' };
 
 /** Fit for a job from a finished (or partial) interview state. */
 export function fitScore(state, job) {
   if (!job) return { pct: null, met: 0, total: 0, items: [] };
   const { evidence } = evaluateMustHaves(structuredClone(state), job);
-  const items = Object.entries(evidence).map(([key, e]) => ({ key, label: MUST_LABEL[key] || key, pass: e.pass ?? null }));
-  const total = items.length;
-  const met = items.filter((i) => i.pass === true).length;
+  const items = Object.entries(evidence).map(([key, e]) => ({ key, label: MUST_LABEL[key] || key, pass: e.pass ?? null, preferred: !!e.preferred }));
+  // Fit counts the must-haves only. Preferred ones are listed, and rank candidates with equal fit.
+  const musts = items.filter((i) => !i.preferred);
+  const total = musts.length;
+  const met = musts.filter((i) => i.pass === true).length;
   const answered = items.some((i) => i.pass !== null);
-  return { pct: total && answered ? Math.round((met / total) * 100) : null, met, total, items };
+  const preferredMet = items.filter((i) => i.preferred && i.pass === true).length;
+  return { pct: total && answered ? Math.round((met / total) * 100) : null, met, total, items, preferredMet };
 }
 
 /** The six intent signals, each with whether it was met and why (for the dashboard). */
@@ -56,7 +59,7 @@ export function intentSignals(state, job) {
     {
       key: 'open_similar', label: 'Open to similar roles',
       met: a.otherRoles?.ok === true,
-      why: a.otherRoles?.ok === true ? 'Would also do security, housekeeping or warehouse work' : a.otherRoles?.ok === false ? 'Only this kind of work' : 'Not asked',
+      why: a.otherRoles?.ok === true ? 'Would also do other kinds of work' : a.otherRoles?.ok === false ? 'Only this kind of work' : 'Not asked',
     },
   ];
   return signals;
