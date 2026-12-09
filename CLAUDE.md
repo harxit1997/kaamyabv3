@@ -6,9 +6,10 @@ Read this file before every task. If anything older in the repo disagrees with i
 
 Kaamyab gives a small staffing agency one phone number that interviews every caller by voice, in Marathi, Hindi or English, any time of day. Each call becomes a reusable worker profile.
 
-- **Customer:** small agencies filling their own clients' jobs (security guards, housekeeping, facility staff, factory and warehouse helpers), starting in Pune.
+- **Customer:** small agencies filling their own clients' jobs (security guards, housekeeping, facility staff, factory and warehouse helpers, waiters and kitchen staff, event staff), starting in Pune. Local shops, cafes and hotels with urgent needs (a new cafe needs waiters, one left and did not return) are served through the same flow.
+- **Skilled trades:** barbers, cooks, carpenters, plumbers and electricians are a separate tab on Kaamyab leads. The only check shown is that the worker called from their own phone; no reference calls, trial shifts or ID badges.
 - **End user:** a blue-collar worker who may have only a keypad phone and may not read English. The whole journey must work on one phone call. Nothing may require typing, an app or WhatsApp.
-- **Not our model:** a marketplace that takes big-brand mandates and pays agencies per placement (that is Vahan). Never build towards it.
+- **Not our model:** big-brand mandates, or paying agencies per placement (that is Vahan). Never build towards it. Local shops may request workers; workers never pay.
 
 ## Before you change anything
 
@@ -36,14 +37,13 @@ Steps, in order. One short question per turn.
 1. **Greeting and trust.** The agent's name and the agency, for example "Namaste, main Riya, QuickStaff ki taraf se, Kaamyab se baat kar rahi hoon". Then say the call is recorded, and that **Kaamyab never asks for any money, not a single rupee**.
 2. **Language.** Marathi, Hindi or English. It stays fixed for the rest of the call.
 3. **Job pick.** There is no job ID to remember. Ask where they live and what work they want, then read up to 3 matching open jobs of this agency (role, area, pay) and let them choose by voice. A spoken 3-digit job number is also accepted, and "any job" is allowed.
-4. **Must-haves** for that job (for example age, night shift, distance, Aadhaar).
+4. **Must-haves** for that job (distance from their area, dates for a short-term job, shift, Aadhaar, age; reading and police verification only if the job turns them on). Each is Must (a no fails), Preferred (asked, a no does not fail) or Off. Distance comes from the area they named; travel is not asked again.
 5. **Role questions**, then expected pay and earliest join date.
 6. **Generic intent questions,** asked on every call:
-   - "Would you also do security, housekeeping or warehouse work?"
-   - "How far can you travel?"
+   - "Would you also do other work?" naming this agency's other open kinds of work.
    - "When can you start?"
 7. **Worker's questions.** Answer only from the job record. Otherwise say "I will ask the agency" and flag it.
-8. **Read-back.** Read pay, shift, days and "no fee" word for word from the job record. Save the worker's yes with a timestamp.
+8. **Read-back.** Read pay, shift, days and "no fee" word for word from the job record. Save the worker's yes with a timestamp. If the worker corrects one item, re-ask only that item and repeat only that line. A second "no" goes to review; never re-walk every must-have.
 9. **Consent:** "Can we call you about other jobs? We stop once you get a job."
 10. **Outcome:**
     - Fit → offer an interview slot.
@@ -131,12 +131,14 @@ The agency pays for shortlisted candidates, not for calls. Rules live in `server
 
 Agency (laptop):
 
-The menu has four items: Today, Jobs, All callers, Plan.
+The menu has five items: Today, Jobs, Kaamyab leads, All callers, Plan.
 
 - **Today:** real numbers for the last 7 days (calls answered and how many after office hours, shortlisted, interviews coming up, joined against openings), a needs-you list, upcoming interviews, open jobs with progress, the pack balance, and work callers asked for that the agency has no job for.
-- **New job:** paste a listing; the fields fill themselves.
+- **Jobs:** Long-term, Short-term and Closed. Long-term rows show new calls since the last visit, shortlisted, needs review, interviews and filled against openings. Short-term cards show the dates, when it starts and how many said yes against the headcount.
+- **New job:** kind of site (society, company or factory, shop or hotel) presets the usual terms; permanent, short-term or one event with dates; pay per month or per day; days off and benefits; each requirement Must, Preferred or Off. Pasting a listing is optional.
 - **Share job:** the hiring number and ready-to-forward WhatsApp text. One screen only. No poster or QR designer.
-- **Job candidates and scorecard:** per job, tabs Shortlisted, Needs review, Call back, Not fit, Joined, with recording and transcript. "More candidates" opens past callers and the Kaamyab network for that job, ranked by fit, then intent; placed workers hidden.
+- **Job applications and scorecard:** per job, tabs New, Shortlisted, Needs review, Call back, Not fit, Joined, with recording and transcript. "Find more on Kaamyab" opens Kaamyab leads for that job.
+- **Kaamyab leads:** For a job (past callers and the network, ranked by fit, then intent; placed workers hidden) and Skilled trades.
 - **All callers:** every call across jobs, including callers with no matching job.
 - **Plan:** the packs, what this period used, and how it is counted.
 
@@ -165,7 +167,7 @@ Fill these in from the repo on first run and keep them current:
 ## Do not
 
 - Do not fine-tune models.
-- Do not add a marketplace, brand mandates or per-placement payouts to agencies.
+- Do not add brand mandates or per-placement payouts to agencies.
 - Do not ask a worker for money, card details or OTPs, and do not let the agent promise anything that is not in the job record.
 - Do not build poster generation.
 - Do not commit secrets, real worker phone numbers or call recordings.
@@ -178,8 +180,8 @@ Fill these in from the repo on first run and keep them current:
 - **Engine:** `server/engine/interview.js` is the call state machine (pure `createState`, `start`, `respond`). `extract.js` holds the rule extractors; a "no" must never become "yes". `scorecard.js` and `scores.js` compute must-haves, fit and intent. Bot lines are in `server/prompts.json`, role questions in `server/roles.json`, all in hi, mr and en.
 - **LLM converses, engine decides:** `CONVERSATION_MODE=llm` (default with a key) runs one sarvam-105b call per turn (`server/engine/conversation.js`, `providers/sarvam-converse.js`, `server/prompts/interviewer_system.md`). Its slots are validated and replayed through `respond()`; failures fall back to the rules.
 - **Hiring line (real inbound calls):** `server/voice-line.js`. A Sarvam Voice Agent on the agency number calls our tools `POST /api/voice/sarvam/start` and `/turn` (header `X-Kaamyab-Key`), so every turn runs through the engine. The end-of-call webhook is `/api/webhooks/sarvam-inbound`. Setup: `docs/sarvam-inbound.md`. Outbound (call-me, soft-lead calls): `server/phone.js`, `providers/sarvam-phone.js`.
-- **Agency side:** `server/agency.js` (Today, All callers, paste-a-listing parser, share kit, candidates, scorecard), `server/network.js` (workers, soft leads, placements), `server/billing.js` (packs). Screens are in `web/src/screens/agency/`. One admin login = one agency (`ADMIN_AGENCY`).
-- **Worker side:** the call screen `web/src/screens/Call.jsx` at `/line/:id` (hiring line) and `/call/:id` (worker app), the job link `web/src/screens/JobLink.jsx` at `/j/:agency/:num`, and the result `Done.jsx`. Job-link callers have no login; they get a per-call token (`web/src/callAuth.js`, `callToken` in `server/service.js`). Worker strings are in `web/src/i18n.js` (hi, mr, en). Agency screens are English.
+- **Agency side:** `server/agency.js` (Today, Jobs board `jobsBoard`, All callers, paste-a-listing parser, share kit, candidates, scorecard), `server/network.js` (workers, soft leads, skilled trades `tradeLeads`, placements), `server/billing.js` (packs). Screens are in `web/src/screens/agency/`. One admin login = one agency (`ADMIN_AGENCY`).
+- **Worker side:** no worker app or login. The call screen `web/src/screens/Call.jsx` at `/line/:id` (hiring line), the job link `web/src/screens/JobLink.jsx` at `/j/:agency/:num`, and the result `Done.jsx`. Job-link callers have no login; they get a per-call token (`web/src/callAuth.js`, `callToken` in `server/service.js`). Worker strings are in `web/src/i18n.js` (hi, mr, en). Agency screens are English.
 - **Voice in the browser:** `web/src/voice.js` (Demo: Web Speech; record mode: `/api/stt`, `/api/tts`) and `web/src/realtime.js` + `server/realtime.js` (Sarvam realtime STT/TTS with barge-in).
 - **Limits for a public link:** `server/limits.js`. Over a limit, a call runs fully in Demo mode.
 - **Seed:** `server/seed.js` plays `seed-data.js` through the real engine; `seed-v3.js` adds agencies, workers, soft leads and placements. After changing prompts or extraction, delete `data/` and check the seeded outcomes.

@@ -60,7 +60,7 @@ Logins:
 | Public | `GET /api/status`, `GET /api/line/:slug/jobs/:num`, `POST /api/line/:slug/jobs/:num/call`, `POST /api/line/:slug/try` |
 | Sarvam | `POST /api/voice/sarvam/start`, `POST /api/voice/sarvam/turn` (header `X-Kaamyab-Key`), `POST /api/webhooks/sarvam-inbound`, `POST /api/webhooks/sarvam-voice/:id` |
 | Calls | `/api/sessions/:id/*`, allowed for that call's worker, the admin, or a per-call token |
-| Agency | `/api/admin/*`, covering today, parse-listing, jobs, share, candidates, scorecards, soft-leads, lead-requests, placements, plan, callers, billing and phone-line |
+| Agency | `/api/admin/*`, covering today, board (Jobs screen), parse-listing, jobs, jobs/:id/seen, share, trades, candidates, scorecards, soft-leads, lead-requests, placements, plan, callers, billing and phone-line |
 | Worker app | `/api/w/*` |
 
 ## Web (`web/src/`)
@@ -68,16 +68,16 @@ Logins:
 | Screen | Route | File |
 |---|---|---|
 | Today | `/admin` | `screens/agency/Today.jsx` |
-| Jobs, New job (paste a listing) | `/admin/jobs`, `/admin/jobs/new` | `AgJobs.jsx`, `NewJobV3.jsx` |
+| Jobs (Long-term, Short-term, Closed), New job | `/admin/jobs`, `/admin/jobs/new` | `AgJobs.jsx`, `NewJobV3.jsx` |
 | Get candidates | `/admin/jobs/:id/share` | `GetCandidates.jsx` |
-| Candidates and scorecard | `/admin/jobs/:id/candidates`, `/admin/candidates` | `Candidates.jsx` |
-| More candidates (past callers and network), calls to them | `/admin/leads?job=`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
+| Applications (New tab) and scorecard | `/admin/jobs/:id/candidates`; `/admin/candidates/:id` for callers with no job | `Candidates.jsx`, `Scorecard.jsx` |
+| Kaamyab leads: For a job, Skilled trades; calls to them | `/admin/leads?job=`, `/admin/leads?view=trades`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
 | All callers | `/admin/callers` | `AllCallers.jsx` |
 | Plan (packs) | `/admin/plan` | `Plan.jsx` |
 | Job link (worker) | `/j/:agency/:num` | `screens/JobLink.jsx` |
 | The call | `/line/:id` (hiring line), `/call/:id` (worker app) | `screens/Call.jsx` |
 | Result | `/line/:id/done`, `/call/:id/done` | `screens/Done.jsx` |
-| Worker app | `/`, `/login`, `/jobs`, `/my` | `screens/*` |
+| Front door | `/` (old worker-app links `/login`, `/jobs`, `/my` go here) | `screens/Welcome.jsx` |
 
 Supporting files:
 
@@ -110,3 +110,5 @@ Inbound phone line:
 - **Check-in calls on day 7.** Placements are recorded and can be checked in by hand; no automatic call is placed.
 - **Billing.** Record only, by design: lead-pack and on-joining events are logged, and nothing is charged.
 - **Lint.** None is set up.
+- **Pricing change.** Proposed (hiring line free for 20 calls a month, ₹1,999 new-site push, ₹199 per worker who says yes) but not built; the packs in `billing.js` still apply.
+- **Shop owner login.** Shops are served through an agency login today; no separate shop screens.
