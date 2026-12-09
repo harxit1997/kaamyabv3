@@ -206,3 +206,9 @@
 }
 .seg.seg-fit { display: flex; flex-wrap: nowrap; }
 .seg.seg-fit > button { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+
+/* New job form: small number inputs inside a sentence ("Lives within 10 km") */
+.num-in { width: 64px; min-height: 40px; border: 1px solid #dcdcd7; border-radius: 10px; padding: 0 10px; font-size: 15px; }
+.must-list .seg { flex-wrap: nowrap; }
+.must-list .seg button { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.fld input.chk { width: 20px; min-height: 20px; height: 20px; padding: 0; flex: none; margin-top: 2px; }
