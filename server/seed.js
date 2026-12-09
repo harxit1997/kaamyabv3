@@ -45,6 +45,32 @@ async function play(id, script, startAt, { auto = null } = {}) {
   return t;
 }
 
+/**
+ * Demo data added after a database was first seeded (skilled-trade workers, the short-term wedding job).
+ * Runs on every start, only on the demo database (agency "quickstaff" exists), and only adds what is
+ * missing: an existing worker or job is never changed.
+ */
+export function topUpDemo({ quiet = false } = {}) {
+  if (!net.getAgency('quickstaff')) return 0;
+  let added = 0;
+  const now = Date.now();
+  for (const w of POOL_WORKERS.filter((x) => x.trade_info)) {
+    if (net.workerByPhone(w.phone)) continue;
+    const { daysAgo, first, ...row } = w;
+    const at = now - daysAgo * D;
+    net.insertWorker({ ...row, last_active_at: at, first_agency_id: first, consent_at: row.consent ? at : null }, at - D);
+    added++;
+  }
+  const numbers = new Set(store.listJobs().map((j) => j.number));
+  for (const job of V3_JOBS.filter((j) => j.duration && j.duration !== 'permanent')) {
+    if (store.getJob(job.id) || numbers.has(job.number)) continue;
+    store.insertJob(job, now - D);
+    added++;
+  }
+  if (added && !quiet) console.log(`Added ${added} demo records (skilled trades, short-term job).`);
+  return added;
+}
+
 export async function seedIfEmpty({ quiet = false } = {}) {
   if (store.jobCount() > 0) return false;
   const now = Date.now();

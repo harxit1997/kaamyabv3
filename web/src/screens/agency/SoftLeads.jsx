@@ -177,29 +177,34 @@ function ForJob() {
 
 // ------------------------------------------------------------------ skilled trades
 
-/** Barbers, cooks, carpenters, plumbers, electricians who called Kaamyab and want work. */
+const initials = (name) => name.replace('.', '').split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+const SOON = new Set(['today', 'thisweek']);
+
+/**
+ * Barbers, cooks, carpenters, plumbers, electricians who called Kaamyab and want work. Each card shows
+ * what an employer decides on (skills, level, tools, last job, pay, when they can start); the full
+ * name, number and call recording unlock when the worker says yes to the agency's job.
+ */
 function Trades() {
   const { jobs } = useAgencyJobs();
   const navigate = useNavigate();
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [trade, setTrade] = useState('');
-  const [focus, setFocus] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState('');
   useEffect(() => { api.get('/admin/trades').then(setD).catch((e) => setError(e.message)); }, []);
   const rows = (d?.workers || []).filter((w) => !trade || w.tradeKeys.includes(trade));
-  const f = rows.find((w) => w.id === focus) || rows[0];
   const jobFor = (w) => (jobs || []).find((j) => j.id === w.jobId);
   const ask = async (w) => {
-    setBusy(true); setError('');
+    setBusy(w.id); setError('');
     try {
       await api.post(`/admin/jobs/${w.jobId}/lead-requests`, { workerIds: [w.id] });
       navigate(`/admin/jobs/${w.jobId}/lead-requests`);
-    } catch (e) { setError(e.message); setBusy(false); }
+    } catch (e) { setError(e.message); setBusy(''); }
   };
-  const pay = (w) => (w.expectedPay ? `${rupees(w.expectedPay)} ${UNIT[w.payUnit] || 'a month'}` : 'Not said');
-  const j = f && jobFor(f);
-  const first = f?.name.split(' ')[0];
+  const soon = rows.filter((w) => SOON.has(w.joinKey)).length;
+  const tradeWord = (w) => w.trade.split(',')[0].toLowerCase();
+  const tradeName = trade ? d?.trades.find((t) => t.key === trade)?.name.toLowerCase() : null;
 
   return (
     <>
@@ -213,69 +218,64 @@ function Trades() {
               {d.trades.map((t) => <button key={t.key} className="chip-toggle" aria-pressed={trade === t.key} onClick={() => setTrade(t.key)}>{t.name}<span className="c">{t.count}</span></button>)}
             </div>
           </div>
-          <div className="grid-2">
-            <div>
-              <section className="card">
-                <table className="tbl">
-                  <thead><tr><th>Worker</th><th>Lives in</th><th className="r">Expects</th><th>Can start</th><th className="r">Last checked in</th></tr></thead>
-                  <tbody>
-                    {rows.map((w) => (
-                      <tr key={w.id} className={`click ${f?.id === w.id ? 'sel' : ''}`} onClick={() => setFocus(w.id)}>
-                        <td><div>{w.name}</div><div className="sub">{[w.trade, w.experience ? `${w.experience} years` : null, LEVEL[w.level]].filter(Boolean).join(' · ')}</div></td>
-                        <td>{w.area}<div className="sub">{w.travelKm ? `Up to ${w.travelKm} km` : ''}</div></td>
-                        <td className="r nowrap"><span className="mono">{w.expectedPay ? rupees(w.expectedPay) : '–'}</span><div className="sub">{w.expectedPay ? UNIT[w.payUnit] || 'a month' : ''}</div></td>
-                        <td className="nowrap">{JOIN[w.joinKey] || ''}<div className="sub">{WORK[w.workType] || ''}</div></td>
-                        <td className="r nowrap">{ago(w.lastActive)}</td>
-                      </tr>
-                    ))}
-                    {rows.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--muted)' }}>Nobody in this trade has checked in during the last 30 days.</td></tr>}
-                  </tbody>
-                </table>
-                <p className="tbl-foot">Most recent first. Everything here is what the worker told Kaamyab on their last call.</p>
-              </section>
-              <HowItWorks
-                steps={['Pick a worker and open their details.', 'Kaamyab calls them about your job and asks its questions.', 'If they say yes, you get their number and the full call in that job\'s applications.']}
-                rules={[
-                  'Kaamyab checks one thing: they called from their own phone number.',
-                  'Skills, documents and past work are what they told us. Meet them, see their work and check their Aadhaar before they start.',
-                  'You need an open job for the trade so Kaamyab knows what to ask. It takes two minutes to add.',
-                ]}
-              />
-            </div>
+          {rows.length > 0 && (
+            <p className="trade-sum">
+              <b>{rows.length} {tradeName ? `${tradeName}${rows.length > 1 ? 's' : ''}` : `skilled worker${rows.length > 1 ? 's' : ''}`}</b> want work in Pune
+              {soon ? `, ${soon} can start this week` : ''}. Everyone here spoke to Kaamyab in the last 30 days.
+            </p>
+          )}
+          {rows.length === 0 && <p className="card-sub">Nobody in this trade has checked in during the last 30 days.</p>}
 
-            {f ? (
-              <section className="card card-pad lead-side">
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-                  <h2 style={{ fontSize: 24 }}>{f.name}</h2>
-                  {f.phoneChecked && <span className="check-badge"><PhoneCall size={13} /> Phone checked</span>}
-                </div>
-                <div className="card-sub">{f.trade}{f.experience ? ` · ${f.experience} years` : ''} · {f.languages.map((l) => LANG[l]).join(', ')}</div>
-                <div className="kv">
-                  <div><span className="k">Good at</span><span className="v">{f.skills || 'Not said'}</span></div>
-                  <div><span className="k">Level</span><span className="v">{LEVEL[f.level] || 'Not said'}</span></div>
-                  <div><span className="k">Last worked</span><span className="v">{f.lastPlace || 'Not said'}</span></div>
-                  <div><span className="k">Own tools</span><span className="v">{f.tools ? 'Yes' : f.tools === false ? 'No' : 'Not said'}</span></div>
-                  <div><span className="k">Wants</span><span className="v">{[WORK[f.workType], pay(f)].filter(Boolean).join(', ')}</span></div>
-                  <div><span className="k">Can start</span><span className="v">{JOIN[f.joinKey] || 'Not said'}</span></div>
-                  <div><span className="k">Lives in</span><span className="v">{f.area}{f.travelKm ? `, travels up to ${f.travelKm} km` : ''}</span></div>
-                  <div><span className="k">Age</span><span className="v">{f.age || 'Not said'}</span></div>
-                  <div><span className="k">Aadhaar</span><span className="v">{f.aadhaar === true ? 'Says they have it' : f.aadhaar === false ? 'Does not have it' : 'Not said'}</span></div>
-                  <div><span className="k">Last checked in</span><span className="v">{ago(f.lastActive)}</span></div>
-                  <div><span className="k">Phone number</span><span className="v hint-line" style={{ justifyContent: 'flex-end' }}><Lock size={14} /> After they say yes</span></div>
-                </div>
-                <div style={{ marginTop: 18 }}>
-                  {f.asked ? <p className="card-sub">Kaamyab has already called {first} for you.</p>
-                    : j ? <button className="btn btn-black" style={{ width: '100%' }} disabled={busy} onClick={() => ask(f)}>Call {first} about job {j.number}</button>
-                      : (
-                        <>
-                          <Link className="btn btn-black" style={{ width: '100%' }} to="/admin/jobs/new">Add a {f.trade.split(',')[0].toLowerCase()} job</Link>
-                          <p className="card-sub" style={{ marginTop: 10 }}>You have no open {f.trade.split(',')[0].toLowerCase()} job. Add one, then come back here to call {first}.</p>
-                        </>
-                      )}
-                </div>
-              </section>
-            ) : <div />}
+          <div className="trade-list">
+            {rows.map((w) => {
+              const j = jobFor(w);
+              return (
+                <article key={w.id} className="trade-card card">
+                  <div className="tc-main">
+                    <div className="tc-who">
+                      <span className="av">{initials(w.name)}</span>
+                      <div>
+                        <div className="tc-name">{w.name}{w.phoneChecked && <span className="check-badge" style={{ marginLeft: 10 }}><PhoneCall size={12} /> Phone checked</span>}</div>
+                        <div className="sub">{[w.trade, w.experience ? `${w.experience} years` : null, LEVEL[w.level]].filter(Boolean).join(' · ')}</div>
+                      </div>
+                    </div>
+                    {(w.skills || w.tools) && (
+                      <div className="tc-skills">
+                        {(w.skills || '').split(/,\s*|;\s*/).filter((s) => s && !/own tools/i.test(s)).map((s) => <span key={s} className="skill">{s.charAt(0).toUpperCase() + s.slice(1)}</span>)}
+                        {w.tools && <span className="skill tools">Own tools</span>}
+                      </div>
+                    )}
+                    <dl className="tc-facts">
+                      <div><dt>Last worked</dt><dd>{w.lastPlace || 'Not said'}</dd></div>
+                      <div><dt>Lives in</dt><dd>{w.area}{w.travelKm ? `, travels up to ${w.travelKm} km` : ''}</dd></div>
+                      <div><dt>Can start</dt><dd>{[JOIN[w.joinKey], WORK[w.workType]].filter(Boolean).join(' · ') || 'Not said'}</dd></div>
+                      <div><dt>Also</dt><dd>{[w.age ? `${w.age} years old` : null, w.aadhaar ? 'Has Aadhaar' : null, w.languages.map((l) => LANG[l]).join(', ')].filter(Boolean).join(' · ')}</dd></div>
+                    </dl>
+                  </div>
+                  <div className="tc-side">
+                    <div className="tc-pay mono">{w.expectedPay ? rupees(w.expectedPay) : '–'}</div>
+                    <div className="sub">{w.expectedPay ? `expects ${UNIT[w.payUnit] || 'a month'}` : 'Pay not said'}</div>
+                    <div className="sub" style={{ marginTop: 6 }}>Checked in {ago(w.lastActive)}</div>
+                    <div style={{ marginTop: 'auto', paddingTop: 14 }}>
+                      {w.asked ? <span className="card-sub">Kaamyab has called them for you</span>
+                        : j ? <button className="btn btn-black" style={{ width: '100%' }} disabled={busy === w.id} onClick={() => ask(w)}>Call about job {j.number}</button>
+                          : <Link className="btn btn-white" style={{ width: '100%' }} to="/admin/jobs/new">Add a {tradeWord(w)} job</Link>}
+                    </div>
+                  </div>
+                  <div className="tc-lock"><Lock size={13} /> When they say yes to your job you get their full name, phone number and the call recording.</div>
+                </article>
+              );
+            })}
           </div>
+
+          <HowItWorks
+            steps={['Find a worker you like.', 'Kaamyab calls them about your job and asks its questions. You need an open job for that trade; adding one takes two minutes.', 'If they say yes, you get their full name, number and the call, in that job\'s applications.']}
+            rules={[
+              'Phone checked: they called Kaamyab from their own number.',
+              'Skills, past work and documents are what they told Kaamyab. Meet them, see their work and check their Aadhaar before they start.',
+              'No answer, or not interested: nothing is used from your pack.',
+            ]}
+          />
         </>
       )}
     </>

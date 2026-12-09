@@ -52,7 +52,7 @@ No screen said this. A recruiter landing on Today saw numbers and a to-do list w
 | "Last active" did not say active where. | Fixed: renamed "Last checked in": the last time the worker spoke to Kaamyab and said they want work. |
 | A loose line, "8 workers hidden because they are in a job", and a paragraph of fine print. | Fixed: replaced by one "How this works" note in three steps, with the hidden-workers rule as one bullet. |
 | "count as 1 / count as 2" on the tabs. | Fixed: the tabs are "Your past callers" and "Callers of other agencies". The cost sits in the side panel ("Uses 2 candidates from your pack if shortlisted"). |
-| Skilled trades listed only the trade and skills. An employer hiring a cook or barber needs the level, specialities, own tools, last workplace, full-time or per-day, pay unit, how far they travel and when they can start. | Fixed: these are in the list and in a side panel, which also has the next steps. |
+| Skilled trades listed only the trade and skills, and the details sat in a side panel. An employer decides on level, specialities, own tools, last workplace, full-time or per day, pay, travel and when they can start. | Fixed: each worker is a card with all of that on the main screen. What unlocks on a yes (full name, phone number, call recording) is spelled out on every card. |
 
 ### All callers
 
@@ -75,6 +75,8 @@ No screen said this. A recruiter landing on Today saw numbers and a to-do list w
 | Two day-and-time pickers labelled only "Interview slots": it was not clear they are the two times the call offers. | Fixed: the label is "Interview times offered on the call", and the two pickers are marked "First" and "Or". |
 
 ## Still open
+
+- **Demo data on the live site.** The live database was seeded before the trade workers and the wedding job existed. `topUpDemo` in `server/seed.js` now adds missing demo records on each start (demo database only; it never changes an existing record). The demo trade workers drop off the list 30 days after they are added, like any worker who has not checked in.
 
 - **Shop owners** (a cafe that needs a waiter tomorrow) use the agency screens. They need a two-step version: what work, which day. Not built; the flow and pricing are not decided.
 - **Pricing change** (hiring line free for 20 calls a month, ₹1,999 new-site push, ₹199 per worker who says yes) is proposed, not built.

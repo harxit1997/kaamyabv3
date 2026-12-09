@@ -23,7 +23,7 @@ if (existsSync(join(root, '.env'))) {
 // On Render the public https address is known without setting it by hand.
 if (!process.env.PUBLIC_URL?.trim() && process.env.RENDER_EXTERNAL_URL) process.env.PUBLIC_URL = process.env.RENDER_EXTERNAL_URL;
 
-const { seedIfEmpty } = await import('./seed.js');
+const { seedIfEmpty, topUpDemo } = await import('./seed.js');
 const svc = await import('./service.js');
 const auth = await import('./auth.js');
 const providers = await import('./providers/index.js');
@@ -52,6 +52,7 @@ if (pgStore) {
   }
 }
 await seedIfEmpty();
+topUpDemo();
 if (pgStore) {
   await pgStore.save();
   pgStore.start();

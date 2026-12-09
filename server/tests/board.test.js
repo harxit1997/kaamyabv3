@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as store from '../db.js';
 import * as net from '../network.js';
 import * as agency from '../agency.js';
-import { seedIfEmpty } from '../seed.js';
+import { seedIfEmpty, topUpDemo } from '../seed.js';
 
 await seedIfEmpty({ quiet: true });
 
@@ -79,4 +79,16 @@ test('skilled trades: the details an employer needs, and still no phone', () => 
   assert.equal(w.travelKm, 20);
   assert.ok(w.lastPlace);
   assert.equal(w.phone, undefined);
+});
+
+test('demo top-up: adds missing trade workers to an existing database, never twice, never changes one', () => {
+  assert.equal(topUpDemo({ quiet: true }), 0); // a fresh seed already has them
+  const w = net.workerByPhone('9822041761');
+  store.db.prepare('DELETE FROM workers WHERE id = ?').run(w.id);
+  const keep = net.workerByPhone('9822041762');
+  net.updateWorker(keep.id, { expected_pay: 21000 });
+  assert.equal(topUpDemo({ quiet: true }), 1);
+  assert.ok(net.workerByPhone('9822041761'));
+  assert.equal(net.workerByPhone('9822041762').expected_pay, 21000);
+  assert.equal(topUpDemo({ quiet: true }), 0);
 });
