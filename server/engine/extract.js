@@ -432,7 +432,7 @@ const ROLE_WORDS = [
   { key: 'warehouse', words: ['warehouse', 'godown', 'godam', 'picker', 'packer', 'packing', 'loader', 'loading', 'helper', 'वेयरहाउस', 'वेअरहाउस', 'वेअरहाऊस', 'गोदाम', 'गोडाउन', 'पिकर', 'पैकर', 'पॅकर', 'पैकिंग', 'पॅकिंग', 'लोडर', 'लोडिंग', 'हेल्पर', 'factory', 'फैक्ट्री', 'फॅक्टरी', 'कारखाना'] },
   { key: 'delivery_rider', words: ['delivery', 'rider', 'bike', 'डिलीवरी', 'डिलिव्हरी', 'राइडर', 'रायडर'] },
 ];
-const ANY_WORDS = ['any', 'anything', 'any job', 'any work', 'koi bhi', 'kuch bhi', 'kahi pan', 'kahihi', 'konatahi', 'कोई भी', 'कुछ भी', 'कोणतंही', 'कोणतेही', 'काहीही', 'काही पण', 'कोणतेपण', 'कुठलंही', 'सब', 'sab'];
+const ANY_WORDS = ['any', 'anything', 'any job', 'any work', 'koi bhi', 'kuch bhi', 'kahi pan', 'kahihi', 'konatahi', 'कोई भी', 'कुछ भी', 'कोणतंही', 'कोणतेही', 'काहीही', 'काही पण', 'कोणतेपण', 'कुठलंही', 'कोई सी', 'कोई सा', 'koi si', 'koi sa', 'सब', 'sab'];
 export const WAREHOUSE_ROLES = ['picker', 'packer', 'loader'];
 
 /** Kinds of work named in an answer: ["security_guard", "warehouse"], or ["any"]. */
@@ -441,6 +441,68 @@ export function extractRoles(text) {
   const hits = ROLE_WORDS.filter((r) => hasPhrase(norm, r.words)).map((r) => r.key);
   if (hits.length) return hits;
   return hasPhrase(norm, ANY_WORDS) ? ['any'] : [];
+}
+
+// "Other than security" / "सिक्योरिटी छोड़िए" / "सिक्युरिटी सोडून": the role named just before
+// (Hindi, Marathi) or just after (English) one of these is work the caller does NOT want.
+const EXCLUDE_AFTER_ROLE = ['के अलावा', 'के अलावे', 'के सिवा', 'के सिवाय', 'को छोड़कर', 'छोड़कर', 'छोड़ के', 'छोड़ो', 'छोड़िए', 'छोड़िये', 'छोड़ दो', 'छोड़ दीजिए', 'नहीं चाहिए', 'नहीं करना', 'नहीं करनी', 'नहीं',
+  'सोडून', 'शिवाय', 'व्यतिरिक्त', 'नको', 'नाही करायचं', 'नाही',
+  'ke alawa', 'ke alava', 'ke siva', 'ke sivay', 'chhodkar', 'chodkar', 'chhodo', 'chodo', 'chhodiye', 'chodiye', 'nahi chahiye', 'nahi', 'nahin', 'sodun', 'shivay', 'nako'];
+const GAP_WORDS = new Set(['की', 'का', 'के', 'वाली', 'वाला', 'वाले', 'नौकरी', 'जॉब', 'काम', 'ची', 'चा', 'चे', 'चं', 'चीच', 'नोकरी', 'वाली', 'ki', 'ka', 'ke', 'wali', 'wala', 'naukri', 'job', 'kaam', 'work', 'ची']);
+const PLAIN_NO = new Set(['नहीं', 'नाही', 'nahi', 'nahin']);
+const VERB_AFTER_NO = new Set(['किया', 'की', 'किए', 'करता', 'करती', 'था', 'थी', 'आता', 'आती', 'केलं', 'केले', 'केला', 'केली', 'करतो', 'करते', 'होतं', 'होता', 'kiya', 'kela', 'aata', 'tha']);
+const EXCLUDE_BEFORE_ROLE = ['other than', 'besides', 'except', 'apart from', 'instead of', 'not'];
+// "Is there another job?" in so many words. Strong phrases cannot be a pick from a numbered list
+// ("दूसरी" alone is "the second one").
+const OTHER_JOB_STRONG = ['दूसरी कोई', 'कोई दूसरी', 'दूसरा कोई', 'कोई दूसरा', 'कोई और', 'और कोई', 'अलग काम', 'अलग नौकरी', 'अलग जॉब', 'कुछ और',
+  'दुसरी कोणती', 'दुसरं काही', 'दुसरे काही', 'दुसरं कोणतं', 'वेगळी नोकरी', 'वेगळं काम', 'वेगळा जॉब', 'आणखी कोणती', 'इतर नोकरी', 'इतर काम',
+  'another job', 'other jobs', 'different job', 'different work', 'something else', 'any other', 'anything else', 'other work', 'other kind',
+  'koi aur', 'aur koi', 'dusri koi', 'koi dusri', 'kuch aur', 'alag kaam', 'dusra kahi', 'vegli naukri'];
+const OTHER_JOB_WEAK = ['दूसरी जॉब', 'दूसरी नौकरी', 'दूसरा काम', 'दुसरी नोकरी', 'दुसरी जॉब', 'दुसरं काम', 'दुसरे काम', 'other job', 'dusri job', 'doosri job', 'dusri naukri', 'dusra kaam'];
+// "I want housekeeping" / "is there a housekeeping job?"
+const WANT_WORK = ['चाहिए', 'चाहता', 'चाहती', 'करना है', 'करनी है', 'नौकरी है', 'जॉब है', 'काम है', 'हवं', 'हवी', 'हवे', 'हवा', 'पाहिजे', 'करायचं', 'नोकरी आहे', 'जॉब आहे', 'काम आहे',
+  'want', 'need', 'looking for', 'is there', 'do you have', 'chahiye', 'karna hai', 'job hai', 'naukri hai', 'hava', 'havi', 'pahije'];
+
+/** Every [start, end) span where one of `phrases` occurs in the padded text (word-bounded). */
+function spansOf(padded, phrases) {
+  const out = [];
+  for (const p of phrases) {
+    const needle = ` ${p} `;
+    for (let i = padded.indexOf(needle); i >= 0; i = padded.indexOf(needle, i + 1)) out.push([i, i + needle.length - 1]);
+  }
+  return out;
+}
+
+/**
+ * Does the caller want a different job or kind of work? Returns null when nothing in the words
+ * says so, else { other: 'strong'|'weak'|null, exclude: [role families named as unwanted],
+ * want: [role families named as wanted], wants: true when they asked for or about work }.
+ * Role keys are extractRoles' keys. The engine decides what to do with it.
+ */
+export function extractJobChange(text) {
+  const norm = normalize(text);
+  if (!norm) return null;
+  const padded = ` ${norm} `;
+  const roleSpans = ROLE_WORDS.flatMap((r) => spansOf(padded, r.words).map(([s, e]) => ({ key: r.key, s, e })));
+  const after = spansOf(padded, EXCLUDE_AFTER_ROLE);
+  const before = spansOf(padded, EXCLUDE_BEFORE_ROLE);
+  const excluded = new Set();
+  const gap = (from, to) => padded.slice(from, to).trim().split(' ').filter(Boolean);
+  for (const r of roleSpans) {
+    // A marker right after the role, with only words like "की नौकरी" / "वाली" in between
+    // ("सिक्योरिटी वाली छोड़िए", "सिक्योरिटी की नौकरी नहीं चाहिए"). A bare "नहीं" followed by a verb
+    // is about the past ("सिक्योरिटी का काम नहीं किया"), not a refusal.
+    if (after.some(([s, e]) => s >= r.e && gap(r.e, s).every((w) => GAP_WORDS.has(w)) && gap(r.e, s).length <= 3
+      && !(PLAIN_NO.has(padded.slice(s, e).trim()) && VERB_AFTER_NO.has(padded.slice(e).trim().split(' ')[0])))) excluded.add(r);
+    // "other than security", "not the security one".
+    if (before.some(([, e]) => e <= r.s && padded.slice(e, r.s).trim().split(' ').filter(Boolean).length <= 1)) excluded.add(r);
+  }
+  const exclude = [...new Set([...excluded].map((r) => r.key))];
+  const want = [...new Set(roleSpans.filter((r) => !excluded.has(r)).map((r) => r.key))].filter((k) => !exclude.includes(k));
+  const other = hasPhrase(norm, OTHER_JOB_STRONG) ? 'strong' : hasPhrase(norm, OTHER_JOB_WEAK) ? 'weak' : null;
+  const wants = !!hasPhrase(norm, WANT_WORK);
+  if (!other && !exclude.length && !(want.length && wants)) return null;
+  return { other, exclude, want, wants };
 }
 
 /** A spoken 3-digit job number ("214", "दोन एक चार" is not supported; digits only). */
@@ -474,12 +536,16 @@ export function extractKm(text, lang) {
 const OPT_OUT = [
   /call (mat|na) kar/, /phone (mat|na) kar/, /mat (call|phone) kar/, /stop calling/, /dont call/, /do not call/, /no more calls/,
   /कॉल (मत|ना) कर/, /फ़?फोन (मत|ना) कर/, /मत कॉल कर/, /कॉल करू नका/, /फोन करू नका/, /call karu naka/, /phone karu naka/,
-  /मला कॉल नको/, /कॉल नको/, /naukri nahi chahiye/, /नौकरी नहीं चाहिए/, /नोकरी नको/, /not looking/,
+  /मला कॉल नको/, /कॉल नको/, /not looking/,
 ];
+// "I don't want a job" opts out only when no kind of work is named: "सिक्योरिटी की नौकरी नहीं
+// चाहिए" turns down security work, not every call.
+const NO_JOB = [/naukri nahi chahiye/, /नौकरी नहीं चाहिए/, /नोकरी नको/];
 /** "Stop calling me": the worker opts out of every future call. */
 export function wantsOptOut(text) {
   const norm = normalize(text);
-  return OPT_OUT.some((re) => re.test(norm));
+  if (OPT_OUT.some((re) => re.test(norm))) return true;
+  return NO_JOB.some((re) => re.test(norm)) && !ROLE_WORDS.some((r) => hasPhrase(norm, r.words)) && !hasPhrase(norm, OTHER_JOB_STRONG) && !hasPhrase(norm, OTHER_JOB_WEAK);
 }
 
 const NAME_FILLERS = new Set(['mera', 'naam', 'nam', 'hai', 'he', 'maza', 'majha', 'maj', 'nav', 'naav', 'aahe', 'ahe', 'my', 'name', 'is', 'i', 'am', 'im', 'this', 'ji', 'sir', 'madam', 'main', 'mai', 'me', 'mi', 'hoon', 'hu', 'bol', 'raha', 'rahi', 'boltoy', 'boltey', 'speaking',

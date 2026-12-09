@@ -381,14 +381,14 @@
     "en": "Okay, let us speak in {language}."
   },
   "work_ask": {
-    "hi": "आप कौन सा काम चाहते हैं? जैसे सिक्योरिटी, हाउसकीपिंग या वेयरहाउस। नौकरी का नंबर पता हो तो वो भी बोल सकते हैं।",
-    "mr": "तुम्हाला कोणतं काम हवं आहे? जसं सिक्युरिटी, हाउसकीपिंग किंवा वेअरहाउस. नोकरीचा नंबर माहीत असेल तर तोही सांगू शकता.",
-    "en": "What work do you want? For example security, housekeeping or warehouse. If you know the job number, you can say that too."
+    "hi": "अभी हमारे पास {families} की नौकरियाँ हैं। आप कौन सा काम चाहते हैं?",
+    "mr": "आत्ता आमच्याकडे {families}च्या नोकऱ्या आहेत. तुम्हाला कोणतं काम हवं आहे?",
+    "en": "Right now we have {families} jobs. What work do you want?"
   },
   "work_simpler": {
-    "hi": "सिक्योरिटी, हाउसकीपिंग, वेयरहाउस, या कोई भी काम?",
-    "mr": "सिक्युरिटी, हाउसकीपिंग, वेअरहाउस, की कोणतंही काम?",
-    "en": "Security, housekeeping, warehouse, or any work?"
+    "hi": "{families}, या कोई भी काम?",
+    "mr": "{families}, की कोणतंही काम?",
+    "en": "{families}, or any work?"
   },
   "pick_list": {
     "hi": "आपके लिए {count} नौकरियाँ हैं। {list} कौन सी चाहिए? नंबर बोलिए।",
@@ -494,5 +494,65 @@
     "hi": "आपका नाम क्या है?",
     "mr": "तुमचं नाव काय?",
     "en": "What is your name?"
+  },
+  "work_ask_none": {
+    "hi": "आप कौन सा काम चाहते हैं?",
+    "mr": "तुम्हाला कोणतं काम हवं आहे?",
+    "en": "What work do you want?"
+  },
+  "family_security": {
+    "hi": "सिक्योरिटी",
+    "mr": "सिक्युरिटी",
+    "en": "security"
+  },
+  "family_housekeeping": {
+    "hi": "हाउसकीपिंग",
+    "mr": "हाउसकीपिंग",
+    "en": "housekeeping"
+  },
+  "family_warehouse": {
+    "hi": "वेयरहाउस",
+    "mr": "वेअरहाउस",
+    "en": "warehouse"
+  },
+  "family_delivery": {
+    "hi": "डिलीवरी",
+    "mr": "डिलिव्हरी",
+    "en": "delivery"
+  },
+  "family_or": {
+    "hi": "या",
+    "mr": "किंवा",
+    "en": "or"
+  },
+  "switch_ack": {
+    "hi": "ठीक है, दूसरी नौकरियाँ देखती हूँ।",
+    "mr": "ठीक आहे, दुसऱ्या नोकऱ्या पाहते.",
+    "en": "Okay, let me look at other jobs."
+  },
+  "nomatch_named": {
+    "hi": "अभी {wanted} की कोई नौकरी नहीं है, सिर्फ़ {families} की नौकरियाँ हैं। इनमें से चाहिए तो हाँ बोलिए, नहीं तो बताइए आप कौन सा काम चाहते हैं, ऐसी नौकरी आने पर हम कॉल करेंगे।",
+    "mr": "आत्ता {wanted}ची नोकरी नाही, फक्त {families}च्या नोकऱ्या आहेत. त्यातली हवी असेल तर हो म्हणा, नाहीतर तुम्हाला कोणतं काम हवं ते सांगा, अशी नोकरी आली की आम्ही कॉल करू.",
+    "en": "Right now we have no {wanted} jobs, only {families} jobs. Say yes if you want one of those. Otherwise tell me the work you want, and we will call you when such a job opens."
+  },
+  "nomatch_other": {
+    "hi": "अभी हमारे पास सिर्फ़ {families} की नौकरियाँ हैं। इनमें से चाहिए तो हाँ बोलिए, नहीं तो बताइए आप कौन सा काम चाहते हैं, ऐसी नौकरी आने पर हम कॉल करेंगे।",
+    "mr": "आत्ता आमच्याकडे फक्त {families}च्या नोकऱ्या आहेत. त्यातली हवी असेल तर हो म्हणा, नाहीतर तुम्हाला कोणतं काम हवं ते सांगा, अशी नोकरी आली की आम्ही कॉल करू.",
+    "en": "Right now we only have {families} jobs. Say yes if you want one of those. Otherwise tell me the work you want, and we will call you when such a job opens."
+  },
+  "prefer_simpler": {
+    "hi": "{families} की नौकरी चाहिए तो हाँ बोलिए, नहीं तो अपना काम बताइए।",
+    "mr": "{families}ची नोकरी हवी असेल तर हो म्हणा, नाहीतर तुमचं काम सांगा.",
+    "en": "Say yes for a {families} job, or tell me the work you want."
+  },
+  "prefer_noted": {
+    "hi": "ठीक है, मैंने {wanted} का काम नोट कर लिया।",
+    "mr": "ठीक आहे, मी {wanted}चं काम नोंदवलं.",
+    "en": "Okay, I have noted {wanted} work."
+  },
+  "prefer_noted_any": {
+    "hi": "ठीक है, मैंने नोट कर लिया।",
+    "mr": "ठीक आहे, मी नोंद केली.",
+    "en": "Okay, I have noted that."
   }
 }

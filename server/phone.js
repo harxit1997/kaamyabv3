@@ -73,6 +73,7 @@ function answerFor(state, v) {
     case 'language': return pick('language') ?? 'not given';
     case 'work': return pick('job_number', 'work_type') ?? 'any job';
     case 'pick': return pick('job_number', 'job_choice') ?? 'any job';
+    case 'prefer': return pick('preferred_work', 'work_type') ?? 'no';
     case 'other_roles': return pick('other_roles_ok', 'open_to_other_roles');
     case 'travel': return pick('travel_km');
     case 'terms': return pick('terms_confirmed');

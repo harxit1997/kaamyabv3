@@ -418,13 +418,20 @@ export async function submitTurn(id, input, { now = Date.now(), translate = null
   for (const m of result.messages) store.insertTurn(id, m, t++);
   const patch = { state: result.state };
   if (result.state.flow === 'line') {
-    if (!c.job_id && result.state.originalJobId) patch.job_id = result.state.originalJobId;
+    const lineJob = lineJobId(c, result.state);
+    if (lineJob !== c.job_id) patch.job_id = lineJob;
     if (result.state.answers?.name?.value && (!c.name || c.name === 'Caller')) patch.name = result.state.answers.name.value;
     if (result.state.lang !== c.lang) patch.lang = result.state.lang;
   }
   store.updateCandidate(id, patch);
   if (result.done) finalize(id, result.state, now);
   return { ...sessionView(id), newMessages: result.messages, candidateTurn: result.candidate };
+}
+
+/** A hiring-line call belongs to the job being discussed; after "I want a different job" with none picked yet, to no job. */
+function lineJobId(c, state) {
+  if (state.originalJobId) return state.originalJobId;
+  return state.declinedJobs?.length ? '' : c.job_id;
 }
 
 /** Saves the outcome, scorecard and dashboard summary once the call ends. */
@@ -459,7 +466,10 @@ export function finalize(id, state, now = Date.now()) {
   }
   if (state.endReason === 'opt_out') patch.summary = 'Asked not to be called again.';
   if (state.endReason === 'declined' && state.flow === 'invite') patch.summary = 'Not interested in this job. Still open to other jobs.';
-  if (!c.job_id && state.originalJobId) patch.job_id = state.originalJobId;
+  if (state.flow === 'line') {
+    const lineJob = lineJobId(c, state);
+    if (lineJob !== c.job_id) patch.job_id = lineJob;
+  } else if (!c.job_id && state.originalJobId) patch.job_id = state.originalJobId;
   store.updateCandidate(id, patch);
   // The worker profile (one per phone number) and any network-lead request this call answered.
   try {

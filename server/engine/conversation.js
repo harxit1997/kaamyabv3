@@ -22,7 +22,7 @@ import { promptFor } from './interview.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_TEMPLATE = readFileSync(join(here, '..', 'prompts', 'interviewer_system.md'), 'utf8');
 
-export const INTENTS = ['ANSWER', 'JOB_QUESTION', 'REPEAT_REQUEST', 'CLARIFICATION_NEEDED', 'HUMAN_REQUEST', 'OFF_TOPIC', 'UNCLEAR'];
+export const INTENTS = ['ANSWER', 'JOB_QUESTION', 'REPEAT_REQUEST', 'CLARIFICATION_NEEDED', 'HUMAN_REQUEST', 'OFF_TOPIC', 'UNCLEAR', 'JOB_CHANGE'];
 export const TOPICS = ['work', 'pay', 'shift', 'location', 'pf', 'documents', 'other'];
 export const SLOT_NAMES = ['area', 'shift_ok', 'aadhaar', 'age', 'expected_pay', 'joining_date', 'role_q1', 'role_q2'];
 export const MIN_CONFIDENCE = 0.75;

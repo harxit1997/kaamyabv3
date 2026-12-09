@@ -27,6 +27,7 @@ import {
   extractAge, extractArea, extractChoice, extractCorrectionTarget, extractJoinDate, extractPay,
   extractTopics, extractYesNo, wantsHuman, wantsRepeat, normalize, DAY_WORDS,
   extractLanguage, extractRoles, extractJobNumber, extractPick, extractKm, extractName, wantsOptOut, WAREHOUSE_ROLES,
+  extractJobChange,
 } from './extract.js';
 import { ROLES, jobVars, joinText, roleName, shiftText, slotText, t, workDaysOf } from './i18n.js';
 
@@ -43,18 +44,25 @@ const MAX_ASIDES = 3; // worker questions / off-topic turns answered mid-step, p
 const ASIDE_STEPS = new Set(['area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'terms', 'pool', 'offer', 'slot']);
 const SCRIPTED_TOPICS = new Set(['pay', 'timing', 'weekly_off', 'pf', 'work', 'location', 'documents']); // answered from the job by prompts.json
 // LLM TurnResult names -> the engine's own names.
-const INTENT_OF = { ANSWER: 'answer', JOB_QUESTION: 'question', REPEAT_REQUEST: 'repeat', CLARIFICATION_NEEDED: 'unclear', HUMAN_REQUEST: 'human', OFF_TOPIC: 'offtopic', UNCLEAR: 'unclear' };
+const INTENT_OF = { ANSWER: 'answer', JOB_QUESTION: 'question', REPEAT_REQUEST: 'repeat', CLARIFICATION_NEEDED: 'unclear', HUMAN_REQUEST: 'human', OFF_TOPIC: 'offtopic', UNCLEAR: 'unclear', JOB_CHANGE: 'change' };
 const TOPIC_OF = { work: 'work', pay: 'pay', shift: 'timing', location: 'location', pf: 'pf', documents: 'documents', other: 'other' };
 const STEP_OF_SLOT = { area: 'area', shift_ok: 'shift', aadhaar: 'aadhaar', age: 'age', expected_pay: 'pay', joining_date: 'join', role_q1: 'q1', role_q2: 'q2' };
-const STEP_ORDER = ['language', 'name', 'consent', 'area', 'work', 'pick', 'shift', 'aadhaar', 'age', 'readback', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'questions', 'terms', 'pool', 'slot'];
+const STEP_ORDER = ['language', 'name', 'consent', 'area', 'work', 'pick', 'prefer', 'shift', 'aadhaar', 'age', 'readback', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'questions', 'terms', 'pool', 'slot'];
 const COLLECT_STEPS = new Set(['consent', 'area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'pay', 'join']);
 
 // Progress bar on the call screen has 9 segments.
-const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, shift: 2, aadhaar: 2, age: 3, readback: 3, correct: 3, q1: 4, q2: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, pool: 8, offer: 8, slot: 8, end: 9 };
+const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, prefer: 1, shift: 2, aadhaar: 2, age: 3, readback: 3, correct: 3, q1: 4, q2: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, pool: 8, offer: 8, slot: 8, end: 9 };
 export const PROGRESS_STEPS = 9;
 
 // Which steps expect a yes/no answer (the UI shows quick-reply buttons for these).
 const YESNO_STEPS = new Set(['consent', 'shift', 'aadhaar', 'readback', 'offer', 'slot', 'other_roles', 'terms', 'pool']);
+
+// Kinds of work ("families"): a caller asks for security, not for "security supervisor".
+const FAMILY_OF = { security_guard: 'security', security_supervisor: 'security', housekeeping: 'housekeeping', picker: 'warehouse', packer: 'warehouse', loader: 'warehouse', warehouse: 'warehouse', delivery_rider: 'delivery' };
+const FAMILIES = ['security', 'housekeeping', 'warehouse', 'delivery'];
+// Hiring-line steps where "I want a different job" takes the caller back to the job list. Not the
+// steps that ask about other work on purpose (other_roles, pool) or come before a job is chosen.
+const CHANGE_STEPS = new Set(['pick', 'shift', 'aadhaar', 'age', 'readback', 'correct', 'q1', 'q2', 'pay', 'join', 'travel', 'questions', 'terms', 'offer', 'slot']);
 
 const YES_WORD = { hi: 'हाँ', mr: 'हो', en: 'Yes' };
 const NO_WORD = { hi: 'नहीं', mr: 'नाही', en: 'No' };
@@ -149,8 +157,14 @@ export function promptFor(state, ctx) {
       return bot(state, m === 'ask' ? 'line_greet' : 'language_simpler', both, { expect: 'free' });
     case 'name':
       return bot(state, 'name_ask', both, { expect: 'free' });
-    case 'work':
-      return bot(state, m === 'ask' ? 'work_ask' : 'work_simpler', both, { expect: 'free' });
+    case 'work': {
+      // Name only the kinds of work this agency has open jobs for right now.
+      const fams = familiesOf(openJobs(state, ctx));
+      const fv = { ...both, families: familyText(fams, state.lang, 'and'), __en: { ...vEn, families: familyText(fams, 'en', 'and') } };
+      return bot(state, !fams.length ? 'work_ask_none' : m === 'ask' ? 'work_ask' : 'work_simpler', fv, { expect: 'free' });
+    }
+    case 'prefer':
+      return preferMessage(state, ctx);
     case 'pick':
       return pickMessage(state, ctx);
     case 'other_roles':
@@ -229,18 +243,57 @@ function readbackMessage(state, ctx) {
   return botRaw(state, 'readback', build(state.lang), build('en'), { kind: 'readback', expect: 'yesno' });
 }
 
-/** Open jobs for a hiring-line caller: the work they named (or any), nearest first, at most 3. */
-export function matchJobs(state, ctx, roles = []) {
+/** Open jobs a hiring-line caller can be offered (this agency's, in the call's language). */
+function openJobs(state, ctx) {
+  return ctx.jobs.filter((j) => j.status === 'open' && (!j.languages || j.languages.includes(state.lang)));
+}
+
+/** Kind of work of a role key ("security_supervisor" -> "security"). */
+export function familyOf(roleKey) {
+  return FAMILY_OF[roleKey] || roleKey;
+}
+
+function familiesOf(jobs) {
+  const set = new Set(jobs.map((j) => familyOf(j.role_key)));
+  return [...FAMILIES.filter((f) => set.has(f)), ...[...set].filter((f) => !FAMILIES.includes(f))];
+}
+
+/** "security, housekeeping and warehouse" in the call's language. */
+function familyText(fams, lang, joiner) {
+  const names = fams.map((f) => (FAMILIES.includes(f) ? t(`family_${f}`, lang) : roleName(f, lang)));
+  if (names.length < 2) return names[0] || '';
+  const word = joiner === 'or' ? t('family_or', lang) : t('rb_and', lang);
+  return `${names.slice(0, -1).join(', ')} ${word} ${names[names.length - 1]}`;
+}
+
+/** Nearest first, at most 3. */
+function rankJobs(state, jobs) {
   const home = AREA_BY_KEY[state.answers.area?.key];
-  const want = new Set(roles.flatMap((r) => (r === 'warehouse' ? WAREHOUSE_ROLES : r === 'security_guard' ? ['security_guard', 'security_supervisor'] : [r])));
-  const open = ctx.jobs.filter((j) => j.status === 'open' && (!j.languages || j.languages.includes(state.lang)));
-  const rank = (list) => list
+  return jobs
     .map((j) => ({ j, km: home ? distanceKm(home, AREA_BY_KEY[j.area_key]) ?? 99 : 99 }))
     .sort((a, b) => a.km - b.km || String(a.j.number || '').localeCompare(String(b.j.number || '')))
     .slice(0, 3)
     .map(({ j }) => j.id);
-  const named = roles.includes('any') || !want.size ? [] : open.filter((j) => want.has(j.role_key));
-  return named.length ? rank(named) : rank(open);
+}
+
+/** Open jobs for a hiring-line caller: the work they named (or any), nearest first, at most 3. */
+export function matchJobs(state, ctx, roles = []) {
+  const want = new Set(roles.filter((r) => r !== 'any').map(familyOf));
+  const open = openJobs(state, ctx);
+  const named = want.size ? open.filter((j) => want.has(familyOf(j.role_key))) : [];
+  return named.length ? rankJobs(state, named) : rankJobs(state, open);
+}
+
+/** "We have no X jobs, only Y. Want one of those, or tell me the work you want." */
+function preferMessage(state, ctx) {
+  const p = state.prefer || {};
+  const fams = p.families || familiesOf((p.picks || []).map((id) => ctx.jobs.find((j) => j.id === id)).filter(Boolean));
+  const mk = (lang) => ({ families: familyText(fams, lang, 'and'), wanted: familyText(p.want || [], lang, 'or') });
+  if (state.mode !== 'ask') {
+    const simple = (lang) => ({ families: familyText(fams, lang, 'or') });
+    return bot(state, 'prefer_simpler', { ...simple(state.lang), __en: simple('en') }, { expect: 'free' });
+  }
+  return bot(state, p.want?.length ? 'nomatch_named' : 'nomatch_other', { ...mk(state.lang), __en: mk('en') }, { expect: 'free' });
 }
 
 function pickMessage(state, ctx) {
@@ -480,6 +533,8 @@ function applyPending(s, ctx) {
       }
       case 'pay': s.answers.pay = { value: p.value, text: p.text }; goTo(s, 'join'); break;
       case 'join': s.answers.join = { key: p.key, text: p.text }; goTo(s, 'other_roles'); break;
+      case 'other_roles': s.answers.otherRoles = p; goTo(s, 'travel'); break;
+      case 'travel': s.answers.travel = p; goTo(s, 'questions'); break;
       default: return;
     }
   }
@@ -513,16 +568,84 @@ function gloss(step, extracted, text, lang) {
   return null;
 }
 
-/** A hiring-line caller has named the work they want: read out up to 3 matching jobs. */
-function startPick(s, ctx, roles, messages) {
-  s.picks = matchJobs(s, ctx, roles);
-  if (!s.picks.length) {
+/**
+ * A hiring-line caller has named the work they want (or not wanted): read out up to 3 matching
+ * jobs. When none match, say which kinds of work are open and let them pick one of those or tell
+ * us what they want (step "prefer"). With no open job at all, go to pool consent.
+ */
+function startPick(s, ctx, roles, messages, { exclude = [], skip = [] } = {}) {
+  const want = [...new Set(roles.filter((r) => r !== 'any').map(familyOf))];
+  const out = new Set(exclude.map(familyOf));
+  const open = openJobs(s, ctx).filter((j) => !skip.includes(j.id));
+  const allowed = open.filter((j) => !out.has(familyOf(j.role_key)));
+  const matching = want.length ? allowed.filter((j) => want.includes(familyOf(j.role_key))) : allowed;
+  s.answers.work = { ...(s.answers.work || {}), roles: want.length ? want : s.answers.work?.roles || roles, excluded: [...out] };
+  if (matching.length) {
+    s.prefer = null;
+    s.picks = rankJobs(s, matching);
+    goTo(s, 'pick');
+    return;
+  }
+  // Nothing they asked for. Offer what is open (even the kind they turned down: they may still want it).
+  const offer = open.length ? open : openJobs(s, ctx);
+  if (!offer.length) {
     messages.push(bot(s, 'no_jobs', {}));
     s.noJob = true;
     goTo(s, 'pool');
     return;
   }
-  goTo(s, 'pick');
+  s.prefer = { want, picks: rankJobs(s, offer), families: familiesOf(offer) };
+  goTo(s, 'prefer');
+}
+
+/**
+ * The caller wants a different job (or kind of work) than the one being discussed or the ones just
+ * read out. Forget everything that belonged to that job, keep what is about the worker (Aadhaar,
+ * age, pay, join date...) to be filled in again without asking, and read out other jobs.
+ */
+function switchJob(s, ctx, change, text, messages) {
+  const leaving = s.jobId;
+  if (leaving) s.declinedJobs = [...new Set([...(s.declinedJobs || []), leaving])];
+  s.switches = [...(s.switches || []), { from: leaving || null, step: s.step, text }];
+  const keep = {};
+  const a = s.answers;
+  if (a.aadhaar && a.aadhaar.has !== null && a.aadhaar.has !== undefined) keep.aadhaar = { has: a.aadhaar.has, text: a.aadhaar.text };
+  if (a.age?.value) keep.age = { value: a.age.value, text: a.age.text };
+  if (a.pay?.value) keep.pay = { value: a.pay.value, text: a.pay.text };
+  if (a.join?.key) keep.join = { key: a.join.key, text: a.join.text };
+  if (a.otherRoles && a.otherRoles.ok !== null && a.otherRoles.ok !== undefined) keep.other_roles = a.otherRoles;
+  if (a.travel) keep.travel = a.travel;
+  const pending = { ...(s.pending || {}) };
+  for (const k of ['shift', 'q1', 'q2']) delete pending[k];
+  s.pending = { ...pending, ...keep };
+  for (const k of ['shift', 'aadhaar', 'age', 'readbackConfirmed', 'q1', 'q2', 'pay', 'join', 'otherRoles', 'travel', 'terms']) delete a[k];
+  Object.assign(s, { jobId: null, originalJobId: null, failed: [], review: [], offers: [], offerIdx: 0, rematchJobId: null, slot: null, slotTry: 0, returnToReadback: false, corrections: 0, noJob: false, questionRounds: 0 });
+  messages.push(bot(s, 'switch_ack', {}));
+  startPick(s, ctx, change.want, messages, { exclude: change.exclude, skip: s.declinedJobs || [] });
+}
+
+/**
+ * Engine decision: do these words ask for a different job? Uses the rules' reading; the model's
+ * JOB_CHANGE intent counts too, but only to leave the current job (it never names the new one).
+ */
+function jobChangeOf(s, ctx, text, ai) {
+  if (s.flow !== 'line' || !CHANGE_STEPS.has(s.step)) return null;
+  const x = extractJobChange(text);
+  const job = currentJob(s, ctx);
+  const current = s.step === 'pick'
+    ? [...new Set(s.picks.map((id) => ctx.jobs.find((j) => j.id === id)).filter(Boolean).map((j) => familyOf(j.role_key)))]
+    : job ? [familyOf(job.role_key)] : [];
+  if (!current.length) return null;
+  const exclude = (x?.exclude || []).map(familyOf);
+  const want = (x?.want || []).map(familyOf);
+  // At the list, a plain "दूसरी नौकरी" is "the second one", and naming a listed kind is a pick.
+  const strongOther = x?.other === 'strong' || (x?.other === 'weak' && s.step !== 'pick');
+  let change = strongOther || exclude.some((f) => current.includes(f));
+  if (!change && x?.wants && want.length && !want.some((f) => current.includes(f))) change = true;
+  if (!change && ai?.intent === 'change') change = true;
+  if (!change) return null;
+  const leave = exclude.length ? exclude : want.length ? [] : current;
+  return { exclude: leave, want: want.filter((f) => !leave.includes(f)) };
 }
 
 /** The hiring-line caller picked a job: the rest of the interview is about it. */
@@ -530,6 +653,7 @@ function chooseJob(s, ctx, jobId, messages) {
   const job = ctx.jobs.find((j) => j.id === jobId);
   s.jobId = jobId;
   s.originalJobId = jobId;
+  s.prefer = null;
   if (s.answers.area?.key) s.answers.area.km = distanceKm(AREA_BY_KEY[s.answers.area.key], AREA_BY_KEY[job.area_key]);
   const v = (l) => jobVars(job, l, ctx.agency);
   messages.push(bot(s, 'pick_done', { ...v(s.lang), __en: v('en') }));
@@ -626,6 +750,21 @@ export function respond(state, input, ctx) {
     if (s.mode === 'ask') s.mode = 'simpler';
     messages.push(promptFor(s, ctx));
     return { state: s, candidate, messages, done: false };
+  }
+
+  // ---- "I want a different job" (hiring line), at any step after the job list: back to the list
+  // with other jobs, or "we have no such job, tell us what you want".
+  const change = text && !input.action ? jobChangeOf(s, ctx, text, ai) : null;
+  if (change) {
+    candidate.text_en = candidate.text_en || 'Asked for a different job.';
+    switchJob(s, ctx, change, text, messages);
+    if (!s.done && !messages.some((m) => m.step === s.step && m.expect)) {
+      const next = promptFor(s, ctx);
+      const last = messages.pop();
+      messages.push(last ? combine(last, next) : next);
+    }
+    for (const m of messages) m.progress = PROGRESS[s.step];
+    return { state: s, candidate, messages, done: s.done };
   }
 
   // ---- the worker asked about the job (or drifted off topic) instead of answering:
@@ -997,6 +1136,14 @@ export function respond(state, input, ctx) {
         extracted = { value: `job ${num}`, confidence: 0.95 };
         break;
       }
+      // "Anything but security": the kinds of work they turned down are left out of the list.
+      const x = extractJobChange(text);
+      if (x?.exclude.length) {
+        s.answers.work = { roles: x.want.length ? x.want : ['any'], text };
+        extracted = { value: `not ${x.exclude.join(', ')}`, confidence: 0.9 };
+        startPick(s, ctx, x.want, messages, { exclude: x.exclude });
+        break;
+      }
       const roles = extractRoles(text);
       if (!roles.length && !retryOr(false, () => {})) {
         startPick(s, ctx, ['any'], messages);
@@ -1014,6 +1161,7 @@ export function respond(state, input, ctx) {
       const num = extractJobNumber(text);
       const byNumber = num ? ctx.jobs.find((j) => String(j.number) === num && j.status === 'open') : null;
       let picked = byNumber?.id || null;
+      if (!picked && jobs.length === 1 && /(^| )(पहला|पहली|पहिला|पहिली|पहिल्या|first|pehla|pehli|pahla|pahila|1)( |$)/.test(normalize(text))) picked = jobs[0].id; // "the first one"
       if (!picked && jobs.length === 1) {
         extracted = yesNo();
         if (extracted.value === true && conf(extracted) >= LOW_CONFIDENCE) picked = jobs[0].id;
@@ -1035,12 +1183,70 @@ export function respond(state, input, ctx) {
           if (roles.includes('any') || hits.length >= 1) picked = (roles.includes('any') ? jobs[0] : hits[0]).id;
         }
       }
+      // A kind of work that is open but was not in the list read out ("housekeeping?"): read those.
+      if (!picked) {
+        const asked = extractRoles(text).filter((r) => r !== 'any').map(familyOf);
+        const listed = jobs.map((j) => familyOf(j.role_key));
+        const open = familiesOf(openJobs(s, ctx));
+        if (asked.length && !asked.some((f) => listed.includes(f)) && asked.some((f) => open.includes(f))) {
+          extracted = { value: asked.join(', '), confidence: 0.9 };
+          startPick(s, ctx, asked, messages);
+          break;
+        }
+      }
       if (picked) {
         chooseJob(s, ctx, picked, messages);
         extracted = { value: `job ${ctx.jobs.find((j) => j.id === picked)?.number || picked}`, confidence: 0.9 };
         break;
       }
       retryOr(false, () => chooseJob(s, ctx, jobs[0].id, messages));
+      break;
+    }
+
+    case 'prefer': {
+      // After "we have no such job": a kind of work that is open goes back to the list; "yes" takes
+      // the jobs we have; anything else is noted as the work they want, then pool consent.
+      const named = extractRoles(text);
+      const roles = named.filter((r) => r !== 'any').map(familyOf);
+      const openFams = familiesOf(openJobs(s, ctx));
+      const yn = yesNo();
+      const at = input.at ?? Date.now();
+      const note = (fams) => {
+        s.answers.wantedWork = { roles: fams, text, at };
+        if (fams.length) s.answers.work = { ...(s.answers.work || {}), roles: fams, text };
+        const mk = (l) => ({ wanted: familyText(fams, l, 'or') });
+        messages.push(bot(s, fams.length ? 'prefer_noted' : 'prefer_noted_any', { ...mk(lang), __en: mk('en') }));
+        s.noJob = true;
+        goTo(s, 'pool');
+      };
+      if (roles.some((f) => openFams.includes(f))) {
+        extracted = { value: roles.join(', '), confidence: 0.9 };
+        startPick(s, ctx, roles.filter((f) => openFams.includes(f)), messages);
+        break;
+      }
+      if (roles.length) {
+        extracted = { value: roles.join(', '), confidence: 0.9 };
+        note(roles);
+        break;
+      }
+      if ((yn.value === true && conf(yn) >= LOW_CONFIDENCE) || named.includes('any')) {
+        extracted = yn;
+        s.picks = s.prefer?.picks?.length ? s.prefer.picks : rankJobs(s, openJobs(s, ctx));
+        s.prefer = null;
+        goTo(s, 'pick');
+        break;
+      }
+      if (yn.value === false && conf(yn) >= LOW_CONFIDENCE) {
+        extracted = yn;
+        note([]);
+        break;
+      }
+      // Work we do not know by name ("driver", "cook"): note their words.
+      if (normalize(text).split(' ').filter(Boolean).length >= 2 && sttConf >= 0.5) {
+        note([]);
+        break;
+      }
+      retryOr(false, () => note([]));
       break;
     }
 

@@ -36,7 +36,7 @@ Logins:
 | File | What it does |
 |---|---|
 | `index.js` | Express app and every route |
-| `engine/interview.js` | The call state machine: greeting and trust, language, work and area, job pick (up to 3 matches, a spoken job number, or "any job"), must-haves, role questions, pay and join date, intent questions, the worker's questions, read-back of the terms, pool consent, outcome. Pure functions: `createState`, `start`, `respond`. |
+| `engine/interview.js` | The call state machine: greeting and trust, language, work and area, job pick (up to 3 matches, a spoken job number, or "any job"; the work question names only kinds of work with open jobs), a change of job at any step ("other than security", "leave this, any other job?": back to the list without that kind of work, or "we only have X; say yes, or tell us the work you want" and the wanted work is noted), must-haves, role questions, pay and join date, intent questions, the worker's questions, read-back of the terms, pool consent, outcome. Pure functions: `createState`, `start`, `respond`. |
 | `engine/extract.js` | Rule extractors. A "no" never becomes "yes". |
 | `engine/conversation.js` | LLM turn context, slot and reply validation (the LLM never decides) |
 | `engine/scorecard.js`, `engine/scores.js` | Must-haves with evidence, fit %, intent % with stored signals |
