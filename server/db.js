@@ -166,6 +166,8 @@ for (const col of ['worker_id TEXT', 'agency_id TEXT', 'channel TEXT', 'referred
   try { db.exec(`ALTER TABLE candidates ADD COLUMN ${col}`); } catch { /* column already exists */ }
 }
 db.exec('CREATE INDEX IF NOT EXISTS candidates_by_worker ON candidates(worker_id)');
+// Skilled trades: what the worker said they do ("haircut, shave, beard"), from the call.
+try { db.exec('ALTER TABLE workers ADD COLUMN skills TEXT'); } catch { /* column already exists */ }
 
 const parse = (s) => (s ? JSON.parse(s) : null);
 

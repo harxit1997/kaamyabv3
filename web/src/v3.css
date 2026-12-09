@@ -221,3 +221,5 @@
 .st-when.soon { color: var(--ink); font-weight: 600; }
 .bar { height: 6px; border-radius: 3px; background: #ececE8; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); }
+.chip-toggle .c { margin-left: 8px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.check-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); background: #f4f4f1; border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }

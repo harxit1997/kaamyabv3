@@ -66,7 +66,7 @@ test('the work question names only the kinds of work with open jobs, and never "
   assert.doesNotMatch(last.text, /सिक्योरिटी|वेयरहाउस|जैसे|नंबर/);
   assert.match(last.text_en, /Right now we have housekeeping jobs/);
   const all = play(['English', 'Tanisha', 'Kharadi']).last;
-  assert.match(all.text_en, /security, housekeeping and warehouse jobs/);
+  assert.match(all.text_en, /security, housekeeping, warehouse and waiter jobs/);
 });
 
 test('Tanisha at the list: "other than security?" reads out the other jobs, it does not pick security', () => {
@@ -116,7 +116,7 @@ test('no such job: says which kinds are open; "yes" takes one of those', () => {
   const { s, last } = play([...TO_LIST.slice(0, 3), 'डिलीवरी का काम']);
   assert.equal(s.step, 'prefer');
   assert.match(last.text, /डिलीवरी की कोई नौकरी नहीं/);
-  assert.match(last.text_en, /no delivery jobs, only security, housekeeping and warehouse jobs/);
+  assert.match(last.text_en, /no delivery jobs, only security, housekeeping, warehouse and waiter jobs/);
   const yes = play(['हाँ'], { from: s }).s;
   assert.equal(yes.step, 'pick');
   assert.ok(yes.picks.length >= 1);

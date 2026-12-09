@@ -292,7 +292,7 @@ function familiesOf(jobs) {
 
 /** "security, housekeeping and warehouse" in the call's language. */
 function familyText(fams, lang, joiner) {
-  const names = fams.map((f) => (FAMILIES.includes(f) ? t(`family_${f}`, lang) : roleName(f, lang)));
+  const names = fams.map((f) => (FAMILIES.includes(f) ? t(`family_${f}`, lang) : (lang === 'en' ? roleName(f, lang).toLowerCase() : roleName(f, lang))));
   if (names.length < 2) return names[0] || '';
   const word = joiner === 'or' ? t('family_or', lang) : t('rb_and', lang);
   return `${names.slice(0, -1).join(', ')} ${word} ${names[names.length - 1]}`;

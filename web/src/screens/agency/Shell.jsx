@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Briefcase, Home, Users, Wallet } from 'lucide-react';
+import { Briefcase, Home, Network, Users, Wallet } from 'lucide-react';
 import { api } from '../../api.js';
 
 const AgencyCtx = createContext(null);
@@ -18,6 +18,7 @@ export default function Shell({ children }) {
   const nav = [
     ['/admin/today', Home, 'Today'],
     ['/admin/jobs', Briefcase, 'Jobs'],
+    ['/admin/leads', Network, 'Kaamyab leads'],
     ['/admin/callers', Users, 'All callers'],
     ['/admin/plan', Wallet, 'Plan'],
   ];

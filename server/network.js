@@ -17,7 +17,7 @@ import { AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
 import { createState } from './engine/interview.js';
 import { extractNumbers } from './engine/extract.js';
 import { fitScore, intentScore } from './engine/scores.js';
-import { roleName } from './engine/i18n.js';
+import { ROLES, roleName } from './engine/i18n.js';
 
 export const DAY = 86400000;
 export const ACTIVE_DAYS = 30;
@@ -71,7 +71,7 @@ export const workerByPhone = (phone) => rowToWorker(db.prepare('SELECT * FROM wo
 export const workerByReferral = (code) => rowToWorker(db.prepare('SELECT * FROM workers WHERE referral_code = ?').get(String(code || '').toUpperCase()));
 export const listWorkers = () => db.prepare('SELECT * FROM workers').all().map(rowToWorker);
 
-const W_COLS = ['phone', 'name', 'lang', 'area_key', 'roles', 'experience_years', 'age', 'aadhaar', 'night_ok', 'expected_pay', 'join_key', 'travel_km', 'consent', 'consent_call_id', 'consent_at', 'status', 'intent_pct', 'intent', 'last_active_at', 'source', 'first_agency_id', 'referral_code'];
+const W_COLS = ['phone', 'name', 'lang', 'area_key', 'roles', 'experience_years', 'age', 'aadhaar', 'night_ok', 'expected_pay', 'join_key', 'travel_km', 'consent', 'consent_call_id', 'consent_at', 'status', 'intent_pct', 'intent', 'last_active_at', 'source', 'first_agency_id', 'referral_code', 'skills'];
 const wVal = (k, v) => (v === undefined ? null : k === 'roles' ? JSON.stringify(v || []) : typeof v === 'boolean' ? (v ? 1 : 0) : v);
 
 export function insertWorker(w, now = Date.now()) {
@@ -207,6 +207,36 @@ const roleMatches = (w, job) => {
   const want = new Set([job.role_key, fam[job.role_key]].filter(Boolean));
   return (w.roles || []).some((r) => want.has(r) || want.has(fam[r]));
 };
+
+// Channels where the worker phoned in themselves, so the number is known to be theirs.
+const PHONE_CHANNELS = new Set(['inbound_call', 'missed_call', 'call_me', 'referral', 'whatsapp_link', 'portal', 'network', 'pool_invite']);
+
+/**
+ * Skilled trades on the Kaamyab network (barbers, cooks, carpenters, plumbers, electricians): masked
+ * profiles any agency can browse. Same rules as soft leads: consent, available, active in 30 days.
+ * The only check shown is that the worker called from this number.
+ */
+export function tradeLeads(agencyId, { trade = null, now = Date.now() } = {}) {
+  const trades = Object.entries(ROLES).filter(([, r]) => r.trade).map(([k]) => k);
+  const jobs = store.listJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId && j.status === 'open');
+  const requested = new Set(db.prepare('SELECT worker_id FROM lead_requests WHERE agency_id = ?').all(agencyId).map((r) => r.worker_id));
+  const rows = [];
+  for (const w of listWorkers()) {
+    const mine = (w.roles || []).filter((r) => trades.includes(r));
+    if (!mine.length || (trade && !mine.includes(trade))) continue;
+    if (w.status === 'placed' || hasOpenPlacement(w.id) || !eligibleForLeads(w, { now })) continue;
+    const job = jobs.find((j) => mine.includes(j.role_key));
+    rows.push({
+      id: w.id, name: maskedName(w.name), trade: mine.map((r) => roleName(r, 'en')).join(', '), tradeKeys: mine,
+      area: areaName(w.area_key, 'en'), experience: w.experience_years, skills: w.skills || '', languages: [w.lang].filter(Boolean),
+      expectedPay: w.expected_pay, joinKey: w.join_key, lastActive: w.last_active_at,
+      phoneChecked: PHONE_CHANNELS.has(w.source), source: (w.first_agency_id || 'quickstaff') === agencyId ? 'own' : 'network',
+      jobId: job?.id || null, asked: requested.has(w.id),
+    });
+  }
+  rows.sort((a, b) => b.lastActive - a.lastActive);
+  return { trades: trades.map((k) => ({ key: k, name: roleName(k, 'en'), count: rows.filter((r) => r.tradeKeys.includes(k)).length })), workers: rows };
+}
 
 /** Masked soft leads for a job: the agency's own callers (free) and the Kaamyab network (lead pack). */
 export function softLeads(agencyId, jobId, now = Date.now()) {

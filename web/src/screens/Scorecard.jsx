@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { AlertTriangle, Check, ChevronLeft, Copy, HelpCircle, MessageCircle, Pause, Phone, Play, PhoneCall, Sparkles, X } from 'lucide-react';
-import { fmtPhone } from './JobDashboard.jsx';
+const fmtPhone = (p = '') => (/^\d{10}$/.test(p) ? `+91 ${p.slice(0, 5)} ${p.slice(5)}` : p);
 import { api } from '../api.js';
 import { Avatar, Logo, ModeBadge, Waveform, fmtClock, fmtDuration, rupees, seedOf } from '../components.jsx';
 import { createVoice } from '../voice.js';

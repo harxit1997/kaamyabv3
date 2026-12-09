@@ -56,8 +56,7 @@ export default function AdminLogin() {
             <div style={{ fontSize: 12, marginTop: 4 }}>Set ADMIN_EMAIL and ADMIN_PASSWORD in .env to change it.</div>
           </div>
         )}
-        <Link to="/login" className="w-recruiter">Looking for work? Worker login</Link>
-        <Link to="/" className="w-recruiter" style={{ marginTop: 8, color: 'var(--muted)' }}>Back to home</Link>
+        <Link to="/" className="w-recruiter">Looking for work? Call a hiring line</Link>
       </form>
     </div>
   );

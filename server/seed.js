@@ -113,7 +113,7 @@ export async function seedIfEmpty({ quiet = false } = {}) {
       answerCall(lr.candidate_id, at);
       await play(lr.candidate_id, [['हो, हवी आहे', 'Yes, I want it'], ['हिंजवडी', 'Hinjewadi'], ['हो चालेल', 'Yes, fine'], ['हो आहे', 'Yes, I have it'], ['एकतीस', 'Thirty-one'], ['हो बरोबर', 'Yes, correct'],
         ['त्याला थांबवेन आणि सुपरवायझरला कळवेन', "I'd stop him and inform the supervisor"], ['तीन वर्षं सोसायटीत गार्ड', 'Three years as a society guard'], ['सोळा हजार', 'Sixteen thousand'], ['उद्यापासून', 'From tomorrow'],
-        ['नाही, फक्त गार्ड', 'No, only guard work'], ['बारा किलोमीटर', 'Twelve kilometres'], ['नाही', 'No'], ['हो', 'Yes'], ['हो', 'Yes'], ['हो', 'Yes']], at);
+        ['नाही, फक्त गार्ड', 'No, only guard work'], ['नाही', 'No'], ['हो', 'Yes'], ['हो', 'Yes'], ['हो', 'Yes']], at);
     } else if (w.phone === '9822041740') {
       answerCall(lr.candidate_id, at);
       await play(lr.candidate_id, [['नहीं, अभी नहीं चाहिए', "No, I don't want it now"]], at);

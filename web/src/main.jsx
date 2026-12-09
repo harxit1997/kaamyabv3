@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-
 import './styles.css';
 import './v3.css';
 import { StatusProvider } from './status.jsx';
-import { AuthProvider, GuestOnly, RequireAdmin, RequireAnyLogin, RequireUser } from './auth.jsx';
+import { AuthProvider, GuestOnly, RequireAdmin, RequireAnyLogin } from './auth.jsx';
 // Agency (admin, laptop)
 import AdminLogin from './screens/AdminLogin.jsx';
 import { AdminLogout, WorkerLogout } from './screens/Logout.jsx';
@@ -16,32 +16,20 @@ import SoftLeads from './screens/agency/SoftLeads.jsx';
 import LeadRequests from './screens/agency/LeadRequests.jsx';
 import Plan from './screens/agency/Plan.jsx';
 import AllCallers from './screens/agency/AllCallers.jsx';
-import JobDashboard from './screens/JobDashboard.jsx';
 import Scorecard from './screens/Scorecard.jsx';
 // Worker
 import Welcome from './screens/Welcome.jsx';
-import Account from './screens/Account.jsx';
-import WorkerLogin from './screens/WorkerLogin.jsx';
-import JobList from './screens/JobList.jsx';
-import JobDetail from './screens/JobDetail.jsx';
-import MyJobs from './screens/MyJobs.jsx';
 import Ringing from './screens/Ringing.jsx';
 import Call from './screens/Call.jsx';
 import Done from './screens/Done.jsx';
 import JobLink from './screens/JobLink.jsx';
 
-// Old share links (/apply/:jobId) open the job in the worker app.
-function ApplyRedirect() {
-  const { jobId } = useParams();
-  return <Navigate to={`/jobs/${jobId}`} replace />;
-}
 function JobRedirect() {
   const { id } = useParams();
   return <Navigate to={`/admin/jobs/${id}/candidates`} replace />;
 }
 
 const admin = (el) => <RequireAdmin>{el}</RequireAdmin>;
-const worker = (el) => <RequireUser>{el}</RequireUser>;
 const caller = (el) => <RequireAnyLogin>{el}</RequireAnyLogin>;
 
 // No React.StrictMode: the call screen drives real audio and speech, and double-invoked
@@ -51,15 +39,10 @@ createRoot(document.getElementById('root')).render(
     <StatusProvider>
       <AuthProvider>
         <Routes>
-          {/* Worker app (phone) */}
+          {/* Front door. Workers need no app: they call the hiring line or open a job link. */}
           <Route path="/" element={<Welcome />} />
-          <Route path="/login" element={<GuestOnly kind="user" to="/jobs"><WorkerLogin /></GuestOnly>} />
           <Route path="/logout" element={<WorkerLogout />} />
-          <Route path="/account" element={worker(<Account />)} />
-          <Route path="/jobs" element={worker(<JobList />)} />
-          <Route path="/jobs/:id" element={worker(<JobDetail />)} />
-          <Route path="/my" element={worker(<MyJobs />)} />
-          <Route path="/apply/:jobId" element={<ApplyRedirect />} />
+          {['/login', '/account', '/jobs', '/jobs/:id', '/my', '/apply/:jobId'].map((p) => <Route key={p} path={p} element={<Navigate to="/" replace />} />)}
           <Route path="/call/:id/ringing" element={caller(<Ringing />)} />
           <Route path="/call/:id" element={caller(<Call />)} />
           <Route path="/call/:id/done" element={caller(<Done />)} />
@@ -82,7 +65,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="/admin/jobs/:id/candidates" element={admin(<Candidates />)} />
           <Route path="/admin/jobs/:id/candidates/:cid" element={admin(<Candidates />)} />
           <Route path="/admin/jobs/:id/lead-requests" element={admin(<LeadRequests />)} />
-          <Route path="/admin/jobs/:id/dashboard" element={admin(<JobDashboard />)} />
+          <Route path="/admin/jobs/:id/dashboard" element={<JobRedirect />} />
           <Route path="/admin/callers" element={admin(<AllCallers />)} />
           <Route path="/admin/candidates" element={<Navigate to="/admin/callers" replace />} />
           <Route path="/admin/plan" element={admin(<Plan />)} />

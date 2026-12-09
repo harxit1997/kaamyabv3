@@ -163,12 +163,7 @@ export default function Done() {
                 <p>{tr('wrongTurnBody', L)}</p>
               </div>
             )}
-            {lineCaller ? null : user ? (
-              <div className="done-nav">
-                <Link className="btn btn-outline btn-lg" to="/my">{tr('navMy', L)}</Link>
-                <Link className="btn btn-soft btn-lg" to="/jobs">{tr('allJobs', L)}</Link>
-              </div>
-            ) : (
+            {lineCaller || user ? null : (
               <div className="done-nav"><Link className="btn btn-outline btn-lg" to="/admin/today">Back to the agency screens</Link></div>
             )}
           </div>

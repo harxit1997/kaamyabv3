@@ -99,7 +99,6 @@ function Scorecard({ id, onChange }) {
           </>
         )}
       </div>
-      <div style={{ marginTop: 10 }}><Link className="card-sub" to={`/admin/candidates/${c.id}`} style={{ textDecoration: 'underline' }}>Full scorecard</Link></div>
     </section>
   );
 }

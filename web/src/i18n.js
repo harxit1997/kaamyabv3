@@ -8,7 +8,7 @@ export const SPEECH_LANG = { hi: 'hi-IN', mr: 'mr-IN', en: 'en-IN' };
 const S = {
   // ---- welcome, account, logout
   welcomeWorker: { hi: 'मुझे काम चाहिए', mr: 'मला काम हवं आहे', en: "I'm looking for work" },
-  welcomeWorkerSub: { hi: 'मोबाइल नंबर से लॉग इन या रजिस्टर करें', mr: 'मोबाईल नंबरने लॉग इन किंवा नोंदणी करा', en: 'Log in or register with your mobile number' },
+  welcomeWorkerSub: { hi: 'एक कॉल में इंटरव्यू, कोई फ़ॉर्म या ऐप नहीं', mr: 'एका कॉलमध्ये मुलाखत, फॉर्म किंवा ॲप नाही', en: 'One phone call is the interview. No form, no app' },
   welcomeAdmin: { hi: 'रिक्रूटर लॉग इन', mr: 'रिक्रूटर लॉग इन', en: 'Recruiter login' },
   welcomeAdminSub: { hi: 'नौकरी डालें और उम्मीदवार देखें', mr: 'नोकरी टाका आणि उमेदवार पहा', en: 'Post jobs and review candidates' },
   openDashboard: { hi: 'रिक्रूटर डैशबोर्ड खोलें', mr: 'रिक्रूटर डॅशबोर्ड उघडा', en: 'Open recruiter dashboard' },
