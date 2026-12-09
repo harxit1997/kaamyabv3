@@ -225,7 +225,7 @@ caches every fixed line once (about ₹10).
 |---|---|---|---|
 | **Worker app** `/` | Job seekers, phone-sized | Pick a language → mobile number → 4-digit code (name the first time). No password | See open jobs in their language (work, pay, hours, days off, location, openings), **Listen** to a job, opt in with **I want this job**, take the screening call, see **My jobs** and their interview pass |
 | **Admin** `/admin` | Agency recruiter, laptop | Email + password | Today, jobs (paste a listing), get candidates, scorecards, soft leads, placements; export to CSV |
-| **Job link** `/j/:agency/:num` | Anyone with the link | No login | Hear the job, give a missed call or ask for a call; the call runs at `/line/:id` |
+| **Job link** `/j/:agency/:num` | Anyone with the link | Worker login | Opens that job in the worker app (after login if needed). Workers without a smartphone call the hiring line instead |
 
 | Route | Who | Screen |
 |---|---|---|

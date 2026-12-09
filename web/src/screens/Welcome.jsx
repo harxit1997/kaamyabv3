@@ -1,18 +1,19 @@
-import { Link } from 'react-router-dom';
-import { Phone, Building2, ChevronRight, LayoutDashboard } from 'lucide-react';
+import { Link, Navigate } from 'react-router-dom';
+import { Briefcase, Building2, ChevronRight, LayoutDashboard } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { Logo } from '../components.jsx';
 import { LangSwitch, ListenButton } from '../worker.jsx';
 import { tr } from '../i18n.js';
 
 /**
- * The front door ("/"). Workers need no app or login: they call an agency's hiring line, or open a
- * job link it shared. The demo link opens QuickStaff's first open job. Agencies log in here.
+ * The front door ("/"): choose "I'm looking for work" (worker login) or "Recruiter login".
+ * A worker who is already logged in goes straight to their jobs.
  */
 export default function Welcome() {
-  const { admin, lang } = useAuth();
+  const { user, admin, lang } = useAuth();
   const L = lang || 'hi';
-  if (admin === undefined) return null;
+  if (user === undefined || admin === undefined) return null;
+  if (user) return <Navigate to="/jobs" replace />;
 
   return (
     <div className="phone-page">
@@ -28,8 +29,8 @@ export default function Welcome() {
         <div className="w-pad" style={{ paddingTop: 22 }}>
           <ListenButton lang={L} text={`${tr('headline', L).replace('\n', ' ')} ${tr('welcomeWorker', L)}. ${tr('welcomeWorkerSub', L)}`} />
           <div className="lang-cards" style={{ marginTop: 16 }}>
-            <Link to="/j/quickstaff/214" className="lang-card role-card primary">
-              <span className="role-icon"><Phone size={26} /></span>
+            <Link to="/login" className="lang-card role-card primary">
+              <span className="role-icon"><Briefcase size={26} /></span>
               <span style={{ flex: 1 }}><b>{tr('welcomeWorker', L)}</b><small>{tr('welcomeWorkerSub', L)}</small></span>
               <ChevronRight size={24} />
             </Link>

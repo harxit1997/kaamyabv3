@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-
 import './styles.css';
 import './v3.css';
 import { StatusProvider } from './status.jsx';
-import { AuthProvider, GuestOnly, RequireAdmin, RequireAnyLogin } from './auth.jsx';
+import { AuthProvider, GuestOnly, RequireAdmin, RequireAnyLogin, RequireUser } from './auth.jsx';
 // Agency (admin, laptop)
 import AdminLogin from './screens/AdminLogin.jsx';
 import { AdminLogout, WorkerLogout } from './screens/Logout.jsx';
@@ -22,7 +22,18 @@ import Welcome from './screens/Welcome.jsx';
 import Ringing from './screens/Ringing.jsx';
 import Call from './screens/Call.jsx';
 import Done from './screens/Done.jsx';
-import JobLink from './screens/JobLink.jsx';
+import WorkerLogin from './screens/WorkerLogin.jsx';
+import JobList from './screens/JobList.jsx';
+import JobDetail from './screens/JobDetail.jsx';
+import MyJobs from './screens/MyJobs.jsx';
+import Account from './screens/Account.jsx';
+import JobLinkRedirect from './screens/JobLinkRedirect.jsx';
+
+// Old share links (/apply/:jobId) open the job in the worker app.
+function ApplyRedirect() {
+  const { jobId } = useParams();
+  return <Navigate to={`/jobs/${jobId}`} replace />;
+}
 
 function JobRedirect() {
   const { id } = useParams();
@@ -31,6 +42,7 @@ function JobRedirect() {
 
 const admin = (el) => <RequireAdmin>{el}</RequireAdmin>;
 const caller = (el) => <RequireAnyLogin>{el}</RequireAnyLogin>;
+const worker = (el) => <RequireUser>{el}</RequireUser>;
 
 // No React.StrictMode: the call screen drives real audio and speech, and double-invoked
 // effects would start two recognisers at once.
@@ -39,16 +51,23 @@ createRoot(document.getElementById('root')).render(
     <StatusProvider>
       <AuthProvider>
         <Routes>
-          {/* Front door. Workers need no app: they call the hiring line or open a job link. */}
+          {/* Worker app (phone): language -> mobile number + code -> jobs -> the call -> My jobs.
+              Workers without a smartphone use the hiring line instead (server/voice-line.js). */}
           <Route path="/" element={<Welcome />} />
           <Route path="/logout" element={<WorkerLogout />} />
-          {['/login', '/account', '/jobs', '/jobs/:id', '/my', '/apply/:jobId'].map((p) => <Route key={p} path={p} element={<Navigate to="/" replace />} />)}
+          <Route path="/login" element={<GuestOnly kind="user" to="/jobs"><WorkerLogin /></GuestOnly>} />
+          <Route path="/account" element={worker(<Account />)} />
+          <Route path="/jobs" element={worker(<JobList />)} />
+          <Route path="/jobs/:id" element={worker(<JobDetail />)} />
+          <Route path="/my" element={worker(<MyJobs />)} />
+          <Route path="/apply/:jobId" element={<ApplyRedirect />} />
           <Route path="/call/:id/ringing" element={caller(<Ringing />)} />
           <Route path="/call/:id" element={caller(<Call />)} />
           <Route path="/call/:id/done" element={caller(<Done />)} />
 
-          {/* Hiring line: the job link page and its call (no login; the call carries a token) */}
-          <Route path="/j/:slug/:num" element={<JobLink />} />
+          {/* Shared job links open that job in the worker app. Hiring-line calls (no login; the
+              call carries a token) still run at /line/:id. */}
+          <Route path="/j/:slug/:num" element={<JobLinkRedirect />} />
           <Route path="/line/:id" element={<Call />} />
           <Route path="/line/:id/done" element={<Done />} />
 

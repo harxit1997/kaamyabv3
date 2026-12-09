@@ -74,10 +74,11 @@ Logins:
 | Kaamyab leads: For a job, Skilled trades; calls to them | `/admin/leads?job=`, `/admin/leads?view=trades`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
 | All callers | `/admin/callers` | `AllCallers.jsx` |
 | Plan (packs) | `/admin/plan` | `Plan.jsx` |
-| Job link (worker) | `/j/:agency/:num` | `screens/JobLink.jsx` |
-| The call | `/line/:id` (hiring line), `/call/:id` (worker app) | `screens/Call.jsx` |
+| Front door | `/`: "I'm looking for work" or "Recruiter login" | `screens/Welcome.jsx` |
+| Worker app | `/login` (language → mobile + code → name), `/jobs`, `/jobs/:id`, `/my`, `/account` | `WorkerLogin.jsx`, `JobList.jsx`, `JobDetail.jsx`, `MyJobs.jsx`, `Account.jsx` |
+| Job link (worker) | `/j/:agency/:num` opens that job in the worker app | `screens/JobLinkRedirect.jsx` (`JobLink.jsx`, the no-login page, is no longer routed) |
+| The call | `/line/:id` (hiring line), `/call/:id/ringing` → `/call/:id` (worker app) | `Ringing.jsx`, `Call.jsx` |
 | Result | `/line/:id/done`, `/call/:id/done` | `screens/Done.jsx` |
-| Front door | `/` (old worker-app links `/login`, `/jobs`, `/my` go here) | `screens/Welcome.jsx` |
 
 Supporting files:
 
