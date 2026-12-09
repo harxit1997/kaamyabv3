@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { NavLink } from 'react-router-dom';
-import { Briefcase, Home, Network, Users, Wallet } from 'lucide-react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { Briefcase, Home, Network, SquarePlus, Users, Wallet } from 'lucide-react';
 import { api } from '../../api.js';
 
 const AgencyCtx = createContext(null);
@@ -15,9 +15,13 @@ export default function Shell({ children }) {
     if (cached) return;
     api.get('/admin/agency').then((a) => { cached = a; setAgency(a); }).catch(() => {});
   }, []);
+  const { pathname } = useLocation();
+  const posting = pathname === '/admin/jobs/new';
+  // [to, icon, label, active?]: Jobs stays lit on a job's pages, but not on Post a job.
   const nav = [
     ['/admin/today', Home, 'Today'],
-    ['/admin/jobs', Briefcase, 'Jobs'],
+    ['/admin/jobs', Briefcase, 'Jobs', pathname.startsWith('/admin/jobs') && !posting],
+    ['/admin/jobs/new', SquarePlus, 'Post a job', posting],
     ['/admin/leads', Network, 'Kaamyab leads'],
     ['/admin/callers', Users, 'All callers'],
     ['/admin/plan', Wallet, 'Plan'],
@@ -28,8 +32,8 @@ export default function Shell({ children }) {
         <aside className="ag-side">
           <div className="ag-logo">kaamyab</div>
           <nav className="ag-nav" aria-label="Main">
-            {nav.map(([to, Icon, label]) => (
-              <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')}><Icon size={19} strokeWidth={1.6} />{label}</NavLink>
+            {nav.map(([to, Icon, label, active]) => (
+              <NavLink key={to} to={to} end className={({ isActive }) => ((active ?? isActive) ? 'active' : '')}><Icon size={19} strokeWidth={1.6} />{label}</NavLink>
             ))}
           </nav>
           {agency && (

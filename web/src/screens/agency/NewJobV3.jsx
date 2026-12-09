@@ -164,7 +164,7 @@ function Inner() {
   return (
     <>
       <div className="ag-head">
-        <div><div className="crumb">Jobs</div><h1>New job</h1></div>
+        <div><h1>Post a job</h1><p>Describe the work once. It goes on the hiring line, the job link and the worker app.</p></div>
         <div className="actions">
           <button className="btn btn-white" onClick={() => setShowListing((v) => !v)}>Paste a listing</button>
           <button className="btn btn-white" onClick={() => navigate('/admin/jobs')}>Cancel</button>

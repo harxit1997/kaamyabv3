@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarDays, ClipboardList, Copy, Plus, Power, RotateCcw, Search, X } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { CalendarDays, ClipboardList, Copy, Power, RotateCcw, Search, X } from 'lucide-react';
 import { api } from '../../api.js';
 import Shell, { ErrorBox, Loading, ago, useAgency } from './Shell.jsx';
 
@@ -146,8 +146,8 @@ function JobsInner() {
     try { await api.post(`/admin/jobs/${j.id}/status`, { open: j.status !== 'open' }); await load(); } finally { setBusyId(''); }
   };
 
-  const empty = tab === 'long' ? 'No long-term jobs open. Add one with New job.'
-    : tab === 'short' ? 'No short-term jobs. For an event or cover during festivals, choose Short-term or One event in New job.'
+  const empty = tab === 'long' ? 'No long-term jobs open. Add one with Post a job.'
+    : tab === 'short' ? 'No short-term jobs. For an event or cover during festivals, choose Short-term or One event in Post a job.'
       : 'No closed jobs.';
 
   return (
@@ -158,7 +158,6 @@ function JobsInner() {
           <h1 className="title">Jobs</h1>
           <p className="subtitle">Open a job to see everyone who called, their call results and contact details.</p>
         </div>
-        <Link to="/admin/jobs/new" className="btn btn-black btn-lg"><Plus size={18} strokeWidth={2.6} /> New job</Link>
       </div>
       <ErrorBox error={error} />
       {!all && !error && <Loading />}
