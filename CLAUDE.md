@@ -149,7 +149,7 @@ Worker:
 
 Design follows the unslop rules:
 
-- Quiet greys, one marigold accent (`#e9a21b`), dark text on the accent.
+- Quiet greys, one marigold accent (`#e9a21b`), dark text on the accent. Agency screens only: worker screens (worker app, incoming call, the call, Done) are black, grey and white with no marigold, and follow the layout of the original worker app.
 - Instrument Sans, Mukta for Devanagari, IBM Plex Mono for numbers.
 - No purple, no gradients or glows, no emoji, no exclamation marks.
 - Touch targets of at least 48px on worker screens.
