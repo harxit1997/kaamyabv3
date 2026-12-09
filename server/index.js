@@ -36,6 +36,7 @@ const phone = await import('./phone.js');
 const line = await import('./voice-line.js');
 const agency = await import('./agency.js');
 const net = await import('./network.js');
+const billing = await import('./billing.js');
 
 // Hosted Postgres (DATABASE_URL): load the saved copy before seeding, so a redeploy keeps its data.
 const { createPgStore, pgConfigured } = await import('./pg-store.js');
@@ -415,6 +416,10 @@ admin.post('/candidates/:id/joined', wrap((req, res) => res.json(net.markJoined(
 admin.get('/placements', wrap((req, res) => res.json(net.placementsView(AG()))));
 admin.post('/placements/:id/check-in', wrap((req, res) => res.json(net.recordCheckIn(AG(), req.params.id, { stillWorking: !!req.body?.stillWorking, issue: req.body?.issue ? String(req.body.issue).slice(0, 200) : null }))));
 admin.get('/billing', wrap((req, res) => res.json(net.billingSummary(AG()))));
+// Packs: the agency pays for shortlisted candidates (server/billing.js). Recorded only for now.
+admin.get('/plan', wrap((req, res) => res.json(billing.planView(AG()))));
+admin.post('/plan', wrap((req, res) => res.json(billing.choosePack(AG(), String(req.body?.pack || '')))));
+admin.get('/callers', wrap((req, res) => res.json(agency.allCallers(AG(), { q: req.query.q }))));
 // The call recording, fetched from Sarvam's Analytics API (never stored here).
 admin.get('/candidates/:id/recording', wrap(async (req, res) => {
   const c = store.getCandidate(req.params.id);

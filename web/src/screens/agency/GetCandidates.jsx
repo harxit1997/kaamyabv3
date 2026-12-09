@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Copy, Globe, Layers, MessageSquare, Users } from 'lucide-react';
+import { Copy, Globe, Layers, MessageSquare } from 'lucide-react';
 import { api } from '../../api.js';
-import Shell, { ErrorBox, Loading, inr } from './Shell.jsx';
+import Shell, { ErrorBox, Loading } from './Shell.jsx';
 
 export default function GetCandidates() {
   const { id } = useParams();
@@ -45,7 +45,7 @@ export default function GetCandidates() {
             </div>
           </section>
 
-          <div className="grid-4">
+          <div className="grid-4" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
             <section className="card card-pad">
               <h2 style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 16 }}><MessageSquare size={18} strokeWidth={1.6} /> WhatsApp groups</h2>
               <div className="seg seg-fit" style={{ marginTop: 12 }} role="group" aria-label="Message language">
@@ -55,23 +55,14 @@ export default function GetCandidates() {
               <a className="btn btn-black btn-block" style={{ marginTop: 12 }} href={`https://wa.me/?text=${encodeURIComponent(d.whatsapp[lang])}`} target="_blank" rel="noreferrer">Share on WhatsApp</a>
               <p className="card-sub">Includes a link that rings the worker back</p>
             </section>
-            <section className="card card-pad">
-              <h2 style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 16 }}><Users size={18} strokeWidth={1.6} /> Your workers refer friends</h2>
-              <p className="card-sub" style={{ lineHeight: 1.6 }}>Each of your {d.referral.workers} working people gets the job on WhatsApp with their own code. The bonus is paid only if the friend is still working on day 7.</p>
-              <div className="fld" style={{ marginTop: 12 }}><label>Bonus per hire</label><input readOnly value={inr(d.referral.bonus)} /></div>
-              <button className="btn btn-black btn-block" style={{ marginTop: 12 }} onClick={() => copy(d.referral.text, 'ref')}>{copied === 'ref' ? 'Message copied' : `Send to ${d.referral.workers} workers`}</button>
-            </section>
             <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column' }}>
               <h2 style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 16 }}><Globe size={18} strokeWidth={1.6} /> Job portals</h2>
               <p className="card-sub" style={{ lineHeight: 1.6 }}>Put the hiring line as the HR number in your Apna and Job Hai listings. Portal callers land in the same interview.</p>
-              <div style={{ marginTop: 'auto' }}>
-                {d.portals.map((p) => <div key={p.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, padding: '6px 0' }}><span className="card-sub" style={{ margin: 0 }}>{p.name}</span><span style={{ color: p.added ? 'var(--ok)' : 'var(--accent-ink)' }}>{p.added ? 'Number added' : 'Add number'}</span></div>)}
-              </div>
-            </section>
+</section>
             <section className="card card-pad tint" style={{ display: 'flex', flexDirection: 'column' }}>
-              <h2 style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 16 }}><Layers size={18} strokeWidth={1.6} /> Soft leads</h2>
-              <p style={{ fontSize: 15, lineHeight: 1.6 }}><b>{d.softLeads.own + d.softLeads.network} soft leads</b> fit this job: {d.softLeads.own} of your own callers, {d.softLeads.network} from the Kaamyab network. We call each one first.</p>
-              <Link className="btn btn-white btn-block" style={{ marginTop: 'auto' }} to={`/admin/leads?job=${id}`}>See soft leads</Link>
+              <h2 style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 16 }}><Layers size={18} strokeWidth={1.6} /> People who already called</h2>
+              <p style={{ fontSize: 15, lineHeight: 1.6 }}><b>{d.softLeads.own + d.softLeads.network} workers</b> fit this job: {d.softLeads.own} of your past callers, {d.softLeads.network} from the Kaamyab network. Kaamyab calls each one first.</p>
+              <Link className="btn btn-white btn-block" style={{ marginTop: 'auto' }} to={`/admin/leads?job=${id}`}>More candidates</Link>
             </section>
           </div>
 

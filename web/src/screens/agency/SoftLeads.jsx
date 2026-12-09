@@ -52,8 +52,9 @@ function Inner() {
     <>
       <div className="ag-head">
         <div>
-          <h1>Soft leads</h1>
-          <p>Workers Kaamyab has already interviewed who said they want calls about other jobs. Anyone working in a job right now is never shown.</p>
+          {job && <div className="crumb"><span className="num-tag">{job.number}</span>{job.roleEn} · {job.areaEn}</div>}
+          <h1>More candidates</h1>
+          <p>Workers Kaamyab has already interviewed who agreed to calls about other jobs. Pick the ones you like: Kaamyab calls each one about this job. Their number unlocks only if they say yes. Anyone in a job right now is never shown.</p>
         </div>
         {jobs && open.length > 0 && <JobSelect jobs={open} value={jobId} onChange={(v) => setParams({ job: v })} />}
       </div>
@@ -63,8 +64,8 @@ function Inner() {
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <div className="seg" role="group" aria-label="Lead source">
-              <button aria-pressed={tab === 'own'} onClick={() => { setTab('own'); setPicked([]); }}>Your callers<span className="c">{d.own.length}</span><span className="est">free</span></button>
-              <button aria-pressed={tab === 'network'} onClick={() => { setTab('network'); setPicked([]); }}>Kaamyab network<span className="c">{d.network.length}</span><span className="est" style={{ color: 'var(--accent-ink)' }}>lead pack</span></button>
+              <button aria-pressed={tab === 'own'} onClick={() => { setTab('own'); setPicked([]); }}>Your past callers<span className="c">{d.own.length}</span><span className="est">count as 1</span></button>
+              <button aria-pressed={tab === 'network'} onClick={() => { setTab('network'); setPicked([]); }}>Kaamyab network<span className="c">{d.network.length}</span><span className="est" style={{ color: 'var(--accent-ink)' }}>count as 2</span></button>
             </div>
             <span className="hint-line" style={{ marginBottom: 18 }}><Lock size={15} /> {d.hiddenPlaced} workers hidden because they are in a job</span>
           </div>
@@ -86,7 +87,7 @@ function Inner() {
                   {rows.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--muted)' }}>No matching workers right now.</td></tr>}
                 </tbody>
               </table>
-              <p className="card-sub" style={{ padding: '14px 24px 18px', margin: 0, borderTop: '1px solid var(--border)' }}>Showing {rows.length} {tab === 'network' ? 'network' : 'own'} leads, ranked by fit, then intent. Fit and intent are estimates from the last call.</p>
+              <p className="card-sub" style={{ padding: '14px 24px 18px', margin: 0, borderTop: '1px solid var(--border)' }}>Showing {rows.length} {tab === 'network' ? 'workers from other agencies' : 'of your past callers'}, ranked by fit, then intent. Fit and intent are estimates from the last call.</p>
             </section>
 
             {f && (
@@ -100,18 +101,16 @@ function Inner() {
                   <div><span className="k">Said they are looking</span><span className="v">{ago(f.lastActive)}</span></div>
                   <div><span className="k">Phone number</span><span className="v hint-line"><Lock size={14} /> Unlocks when they say yes</span></div>
                 </div>
-                <h2 style={{ fontSize: 16, marginTop: 18 }}>When you request a lead</h2>
+                <h2 style={{ fontSize: 16, marginTop: 18 }}>What happens next</h2>
                 <ol className="steps-list">
                   <li>Kaamyab calls {first} about job {job?.number}</li>
                   <li>If they want it, they answer the job's questions on that call</li>
                   <li>Their number and scorecard unlock for you</li>
                 </ol>
-                {tab === 'network' && (
-                  <div className="pack"><b>Lead pack: {d.billing.leadPack.used} of {d.billing.leadPack.size} leads used</b>A lead counts only when the worker says yes. No answer, not interested or already working costs nothing. Billing is recorded only.</div>
-                )}
+                <div className="pack"><b>{tab === 'network' ? 'Counts as 2 candidates from your pack' : 'Counts as 1 candidate from your pack'}</b>Only if they say yes and are shortlisted for this job. No answer, not interested or already working costs nothing.</div>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
-                  <button className="btn btn-black" style={{ flex: 1 }} disabled={busy || picked.length === 0} onClick={() => request(picked)}>Request {picked.length} selected</button>
-                  <button className="btn btn-white" disabled={busy} onClick={() => request([f.id])}>Request {first} only</button>
+                  <button className="btn btn-black" style={{ flex: 1 }} disabled={busy || picked.length === 0} onClick={() => request(picked)}>Call {picked.length} selected</button>
+                  <button className="btn btn-white" disabled={busy} onClick={() => request([f.id])}>Call {first} only</button>
                 </div>
               </section>
             )}

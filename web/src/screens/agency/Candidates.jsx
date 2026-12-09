@@ -1,25 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Lock, Search } from 'lucide-react';
 import { api } from '../../api.js';
 import Shell, { ErrorBox, JobSelect, Loading, clock, inr } from './Shell.jsx';
 import { useAgencyJobs } from './AgJobs.jsx';
 
-const TABS = [['shortlisted', 'Shortlisted'], ['review', 'Needs review'], ['callback', 'Call back'], ['not_fit', 'Not fit']];
+const TABS = [['shortlisted', 'Shortlisted'], ['review', 'Needs review'], ['callback', 'Call back'], ['not_fit', 'Not fit'], ['joined', 'Joined']];
 const STATUS = { fit: ['Shortlisted', 'ok'], rematched: ['Shortlisted (other job)', 'ok'], review: ['Needs review', 'warn'], callback: ['Call back', ''], calling: ['Calling', 'warn'], on_call: ['On the call', 'warn'], not_fit: ['Not fit', 'bad'] };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-
-/** /admin/candidates: open the newest open job. */
-export function CandidatesIndex() {
-  return <Shell><PickFirst /></Shell>;
-}
-function PickFirst() {
-  const { jobs, error } = useAgencyJobs();
-  if (error) return <ErrorBox error={error} />;
-  if (!jobs) return <Loading />;
-  const first = jobs.find((j) => j.status === 'open') || jobs[0];
-  return first ? <Navigate to={`/admin/jobs/${first.id}/candidates`} replace /> : <p>No jobs yet.</p>;
-}
 
 function Scorecard({ id, onChange }) {
   const [c, setC] = useState(null);
@@ -96,7 +84,7 @@ function Scorecard({ id, onChange }) {
 
       <ErrorBox error={error} />
       <div className="sc-actions">
-        {c.placed ? <span className="hint-line"><span className="dot ok" />Joined. Kaamyab calls on day 7.</span> : (
+        {c.placed ? <span className="hint-line"><span className="dot ok" />Joined. Hidden from every other agency's candidate lists.</span> : (
           <>
             {canBook && c.decision !== 'confirmed' && <button className="btn btn-black" disabled={busy} onClick={() => act('confirm')}>Book interview · {c.slotLabel}</button>}
             {c.decision === 'confirmed' && <button className="btn btn-black" disabled={busy} onClick={() => act('joined')}>Mark as joined</button>}
@@ -134,7 +122,7 @@ function Inner({ id, cid, navigate }) {
   }).catch((e) => setError(e.message));
   useEffect(() => { setD(null); load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = (d?.tabs[tab] || []).filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()));
-  const selected = cid || rows[0]?.id;
+  const selected = cid || rows.find((r) => !r.placement)?.id;
 
   return (
     <>
@@ -144,6 +132,8 @@ function Inner({ id, cid, navigate }) {
           <h1>Candidates</h1>
         </div>
         <div className="actions" style={{ alignItems: 'flex-end' }}>
+          <Link className="btn btn-white" to={`/admin/leads?job=${id}`}>More candidates</Link>
+          <Link className="btn btn-white" to={`/admin/jobs/${id}/share`}>Share job</Link>
           {jobs && <JobSelect jobs={jobs.filter((j) => j.status === 'open' || j.id === id)} value={id} onChange={(v) => navigate(`/admin/jobs/${v}/candidates`)} label="Job" />}
           <div className="fld" style={{ minWidth: 220 }}>
             <label htmlFor="q"><Search size={13} style={{ verticalAlign: -2 }} /> Search</label>
@@ -161,7 +151,16 @@ function Inner({ id, cid, navigate }) {
           <div className="md">
             <section className="card c-list" aria-label="Candidates">
               {rows.length === 0 && <p className="card-sub" style={{ padding: 16 }}>Nobody here yet.</p>}
-              {rows.map((r) => (
+              {rows.map((r) => r.placement ? (
+                <div key={r.id} className="c-row" style={{ cursor: 'default' }}>
+                  <span className="av">{r.initials}</span>
+                  <span>
+                    <div className="nm">{r.name}</div>
+                    <div className="mt">{[r.language, r.area, r.channel].filter(Boolean).join(' · ')}</div>
+                  </span>
+                  <span className="sc"><div>Joined</div><div className="i">{new Date(r.joinedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div></span>
+                </div>
+              ) : (
                 <button key={r.id} className="c-row" aria-current={selected === r.id} onClick={() => navigate(`/admin/jobs/${id}/candidates/${r.id}`)}>
                   <span className="av">{r.initials}</span>
                   <span>

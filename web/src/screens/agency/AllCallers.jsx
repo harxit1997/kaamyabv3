@@ -1,0 +1,62 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Search } from 'lucide-react';
+import { api } from '../../api.js';
+import Shell, { ErrorBox, Loading, ago } from './Shell.jsx';
+
+const ROLE = { security: 'Security', housekeeping: 'Housekeeping', warehouse: 'Warehouse', delivery: 'Delivery' };
+
+/** Every call to the hiring line, newest first, across all jobs (and callers with no matching job). */
+export default function AllCallers() {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState('');
+  const [q, setQ] = useState('');
+  const navigate = useNavigate();
+  useEffect(() => {
+    const t = setTimeout(() => api.get(`/admin/callers${q ? `?q=${encodeURIComponent(q)}` : ''}`).then(setRows).catch((e) => setError(e.message)), q ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [q]);
+  const open = (r) => navigate(r.job ? `/admin/jobs/${r.job.id}/candidates/${r.id}` : `/admin/candidates/${r.id}`);
+
+  return (
+    <Shell>
+      <div className="ag-head">
+        <div>
+          <h1>All callers</h1>
+          <p>Everyone who called your hiring line, for any job, including callers with no matching job yet.</p>
+        </div>
+        <div className="actions">
+          <div className="fld" style={{ minWidth: 260 }}>
+            <label htmlFor="q"><Search size={13} style={{ verticalAlign: -2 }} /> Search</label>
+            <input id="q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or phone number" />
+          </div>
+        </div>
+      </div>
+      <ErrorBox error={error} />
+      {!rows && !error && <Loading />}
+      {rows && (
+        <section className="card">
+          {rows.length === 0 && <p className="card-sub" style={{ padding: 24 }}>No callers{q ? ' match that search' : ' yet'}.</p>}
+          {rows.length > 0 && (
+            <table className="tbl">
+              <thead><tr><th>Caller</th><th>Job</th><th>Status</th><th>Called</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id} className="click" onClick={() => open(r)}>
+                    <td>{r.name}<div className="sub">{[r.language, r.area, r.channel].filter(Boolean).join(' · ')}</div></td>
+                    <td>
+                      {r.job ? <><span className="num-tag" style={{ marginRight: 10 }}>{r.job.number}</span>{r.job.label}</> : <span className="card-sub" style={{ margin: 0 }}>No job picked</span>}
+                      {r.wanted && <div className="sub">Wants {r.wanted.split(', ').map((w) => ROLE[w] || w).join(', ').toLowerCase()} work</div>}
+                    </td>
+                    <td>{r.status}</td>
+                    <td>{ago(r.at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
+    </Shell>
+  );
+}

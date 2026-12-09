@@ -157,15 +157,6 @@ export default function Done() {
                 <p>{v.pool.consent ? tr('poolOnSub', L) : tr('poolOffSub', L)}</p>
               </section>
             )}
-            {v.flow !== 'job' && booked && v.referral?.code && v.referral.bonus > 0 && v.agencySlug && v.target?.number && (
-              <section className="ref-card">
-                <b>{tr('referTitle', L)}</b>
-                <p>{tr('referSub', L, { agency: v.agency, bonus: v.referral.bonus.toLocaleString('en-IN') })}</p>
-                <a className="btn btn-black btn-lg btn-block" target="_blank" rel="noreferrer"
-                  href={`https://wa.me/?text=${encodeURIComponent(`${v.target.role}, ${v.target.area}. ₹${Number(v.target.pay).toLocaleString('en-IN')}. ${v.hiringNumber || ''} ${window.location.origin}/j/${v.agencySlug}/${v.target.number}?ref=${v.referral.code}&lang=${L}`)}`}>{tr('referSend', L)}</a>
-              </section>
-            )}
-
             {v.status === 'fit' && v.flow === 'job' && (
               <div className="explain" style={{ marginTop: 'auto' }}>
                 <b>{tr('wrongTurn', L)}</b>

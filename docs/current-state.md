@@ -45,6 +45,7 @@ Logins:
 | `agency.js` | Agency screens: Today, paste-a-listing parser, share kit (WhatsApp text in 3 languages, job link), candidates by tab, scorecard, job link, call request |
 | `network.js` | Soft leads: eligible masked leads, lead requests, contact reveal only after a yes, billing log (record only) |
 | `service.js` | Jobs, sessions, workers, placements, per-call tokens |
+| `billing.js` | Packs: shortlisted candidates per 30 days, calls included, carry-over, extras, the fit-rate warning (record only) |
 | `pg-store.js` | Hosted Postgres (`DATABASE_URL`): loads the saved copy into SQLite at start (before seeding), saves the whole database as one row every 5 s when something changed and on SIGTERM/SIGINT, refuses to start if Postgres is unreachable, and stops saving if a newer instance takes over |
 | `db.js` | `node:sqlite` schema: `jobs`, `candidates`, `turns`, `users`, `sessions`, `agencies`, `workers`, `placements`, `lead_requests`, `billing_events`, `line_stats` |
 | `auth.js`, `limits.js` | Logins; usage limits for a public link (over a limit, the call runs in Demo mode) |
@@ -59,7 +60,7 @@ Logins:
 | Public | `GET /api/status`, `GET /api/line/:slug/jobs/:num`, `POST /api/line/:slug/jobs/:num/call`, `POST /api/line/:slug/try` |
 | Sarvam | `POST /api/voice/sarvam/start`, `POST /api/voice/sarvam/turn` (header `X-Kaamyab-Key`), `POST /api/webhooks/sarvam-inbound`, `POST /api/webhooks/sarvam-voice/:id` |
 | Calls | `/api/sessions/:id/*`, allowed for that call's worker, the admin, or a per-call token |
-| Agency | `/api/admin/*`, covering today, parse-listing, jobs, share, candidates, scorecards, soft-leads, lead-requests, placements, billing and phone-line |
+| Agency | `/api/admin/*`, covering today, parse-listing, jobs, share, candidates, scorecards, soft-leads, lead-requests, placements, plan, callers, billing and phone-line |
 | Worker app | `/api/w/*` |
 
 ## Web (`web/src/`)
@@ -70,8 +71,9 @@ Logins:
 | Jobs, New job (paste a listing) | `/admin/jobs`, `/admin/jobs/new` | `AgJobs.jsx`, `NewJobV3.jsx` |
 | Get candidates | `/admin/jobs/:id/share` | `GetCandidates.jsx` |
 | Candidates and scorecard | `/admin/jobs/:id/candidates`, `/admin/candidates` | `Candidates.jsx` |
-| Soft leads, lead requests | `/admin/leads`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
-| Placements | `/admin/placements` | `Placements.jsx` |
+| More candidates (past callers and network), calls to them | `/admin/leads?job=`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
+| All callers | `/admin/callers` | `AllCallers.jsx` |
+| Plan (packs) | `/admin/plan` | `Plan.jsx` |
 | Job link (worker) | `/j/:agency/:num` | `screens/JobLink.jsx` |
 | The call | `/line/:id` (hiring line), `/call/:id` (worker app) | `screens/Call.jsx` |
 | Result | `/line/:id/done`, `/call/:id/done` | `screens/Done.jsx` |
@@ -89,12 +91,12 @@ Agency side:
 
 - Today, New job (paste a listing → fields fill → publish job 218), and Get candidates.
 - Candidates and the scorecard for job 214: fit and intent are labelled as estimates, and the read-back time is shown.
-- Soft leads → request one → lead requests → "Play the call (demo)" → the worker says yes → the lead unlocks with its phone number and scorecard.
-- Placements.
+- A job's candidates → More candidates → call one → lead requests → "Play the call (demo)" → the worker says yes → the lead unlocks with its phone number and scorecard.
+- Joined tab on a job; Plan → choose a pack.
 
 Worker side:
 
-- The job link on a 375px phone → Call me → `/line` call (language buttons, trust card) → answers → terms slip → pool consent → Done, with the interview pass, the pool card and the referral card.
+- The job link on a 375px phone → Call me → `/line` call (language buttons, trust card) → answers → terms slip → pool consent → Done, with the interview pass, and the pool card.
 
 Inbound phone line:
 

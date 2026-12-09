@@ -37,7 +37,7 @@ export default function LeadRequests() {
       {d && (
         <>
           <div className="ag-head">
-            <div><div className="crumb"><span className="num-tag">{d.job.number}</span>{d.job.label}</div><h1>Lead requests</h1></div>
+            <div><div className="crumb"><span className="num-tag">{d.job.number}</span>{d.job.label}</div><h1>Calls to past callers</h1></div>
             <div className="actions"><Link className="btn btn-white" to={`/admin/leads?job=${id}`}>Request more leads</Link></div>
           </div>
           <div className="kpis">
@@ -48,7 +48,7 @@ export default function LeadRequests() {
           </div>
           <section className="card">
             <table className="tbl">
-              <thead><tr><th>Worker</th><th>What happened on the call</th><th>Phone number</th><th className="r">Lead pack</th></tr></thead>
+              <thead><tr><th>Worker</th><th>What happened on the call</th><th>Phone number</th><th className="r">From your pack</th></tr></thead>
               <tbody>
                 {list.map((l) => {
                   const [what, tone] = WHAT[l.status] || [l.status, ''];
@@ -64,7 +64,7 @@ export default function LeadRequests() {
                         {l.status === 'calling' && <button className="link-accent" style={{ marginLeft: 14 }} onClick={() => play(l)}>Play the call (demo)</button>}
                         {l.status === 'accepted' && l.candidateId && <Link className="link-accent" style={{ marginLeft: 14 }} to={`/admin/jobs/${id}/candidates/${l.candidateId}`}>Scorecard</Link>}
                       </td>
-                      <td className="r">{l.status === 'accepted' ? (l.charged ? 'Used 1 lead' : 'Free (your caller)') : l.status === 'calling' ? '–' : 'No charge'}</td>
+                      <td className="r">{l.status === 'accepted' ? (l.charged ? '2 candidates if shortlisted' : '1 candidate if shortlisted') : l.status === 'calling' ? '–' : 'Nothing'}</td>
                     </tr>
                   );
                 })}

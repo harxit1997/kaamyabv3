@@ -3,6 +3,7 @@
 
 import * as store from './db.js';
 import * as net from './network.js';
+import * as billing from './billing.js';
 import { allJobs, candidateDetail, findJob, jobSummary, startLineCall, httpError } from './service.js';
 import { AREAS, AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
 import { ROLES, roleName, shiftText, daysText, slotText } from './engine/i18n.js';
@@ -15,7 +16,6 @@ const CHANNEL = {
 const SHORT = { referral: 'Referrals', whatsapp_link: 'WhatsApp', missed_call: 'Missed calls', portal: 'Job portals', network: 'Network leads', inbound_call: 'Direct calls', pool_invite: 'Own pool', app: 'App', call_me: 'Call me' };
 const SHORTLISTED = new Set(['fit', 'rematched']);
 const label = (j) => (j ? `${roleName(j.role_key, 'en')} · ${areaName(j.area_key, 'en')}` : '');
-const startOfDay = (now) => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
 export const agencyJobs = (agencyId) => allJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId);
 const agencyCands = (agencyId) => {
@@ -56,71 +56,154 @@ function sourcesFor(agencyId, jobId, now) {
   return Object.values(out).sort((a, b) => b.calls - a.calls);
 }
 
+// The agency works in India time; the server may run in UTC.
+const IST = 5.5 * 3600 * 1000;
+export const istHour = (ms) => new Date(ms + IST).getUTCHours();
+export const istDayStart = (ms) => { const d = new Date(ms + IST); d.setUTCHours(0, 0, 0, 0); return d.getTime() - IST; };
+const OFFICE = (h) => h >= 10 && h < 19;
+const WEEKDAY = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+
+/** When a booked slot ("wed 11:00") happens: the first such day and time after the call (pure). */
+export function interviewAt(slot, bookedAt) {
+  if (!slot || !bookedAt) return null;
+  const [day, time] = String(slot).split(' ');
+  const wd = WEEKDAY[day];
+  if (wd === undefined) return null;
+  const [hh, mm] = (time || '10:00').split(':').map(Number);
+  const local = new Date(istDayStart(bookedAt) + IST); // midnight IST, as UTC fields
+  for (let i = 0; i < 8; i++) {
+    const d = new Date(local.getTime() + i * DAY);
+    if (d.getUTCDay() !== wd) continue;
+    const at = d.getTime() - IST + (hh * 60 + (mm || 0)) * 60000;
+    if (at > bookedAt) return at;
+  }
+  return null;
+}
+
+const MUST_WHY = { distance: 'live too far', shift: 'cannot do the shift', aadhaar: 'have no Aadhaar', age: 'are outside the age range' };
+
+/** The agency's home screen. Real calls only: every number comes from this database. */
 export function today(agencyId, now = Date.now()) {
   const agency = agencyInfo(agencyId);
-  const day0 = startOfDay(now);
+  const day0 = istDayStart(now);
+  const week = now - 7 * DAY;
+  const prevWeek = now - 14 * DAY;
   const cands = agencyCands(agencyId);
-  const todays = cands.filter((c) => c.called_at && c.called_at >= day0);
-  const hourly = Array.from({ length: 24 }, () => 0);
-  for (const r of statRows(agencyId, "AND day = 'today' AND channel = 'all'")) hourly[r.hour] += r.calls;
-  for (const c of todays) hourly[new Date(c.called_at).getHours()] += 1;
-  const finishedSeed = statRows(agencyId, "AND day = 'today' AND channel = 'all'").reduce((n, r) => n + r.finished, 0);
-  const answered = hourly.reduce((a, b) => a + b, 0);
-  const finished = finishedSeed + todays.filter((c) => c.state?.done && !['silence', 'human'].includes(c.state?.endReason)).length;
-  const afterHours = hourly.reduce((n, v, h) => n + (h < 10 || h >= 19 ? v : 0), 0);
-  const open = agencyJobs(agencyId).filter((j) => j.status === 'open' && j.number && Number(j.number) >= 214);
-  const openAll = agencyJobs(agencyId).filter((j) => j.status === 'open');
-  const placements = net.placementsView(agencyId, now);
-  const weekJoins = placements.list.filter((p) => now - p.joinedAt <= 7 * DAY);
-
-  const jobs = (open.length ? open : openAll).map((j) => {
-    const src = sourcesFor(agencyId, j.id, now);
-    const filled = store.db.prepare("SELECT COUNT(*) n FROM placements WHERE job_id = ? AND status = 'working'").get(j.id).n;
-    return {
-      id: j.id, number: j.number, label: label(j), client: j.client, openings: j.openings,
-      calls: src.reduce((n, s) => n + s.calls, 0), shortlisted: src.reduce((n, s) => n + s.shortlisted, 0), filled,
-      topSource: src[0] ? SHORT[src[0].key] || src[0].label : null,
-    };
-  });
-
-  // Needs you: asked for a person, needs review, network leads that said yes, day-7 calls due.
-  const needs = [];
+  const jobs = agencyJobs(agencyId);
+  const openJobs = jobs.filter((j) => j.status === 'open');
   const jobOf = (c) => findJob(c.rematch_job_id || c.job_id);
+  const placements = store.db.prepare('SELECT * FROM placements WHERE agency_id = ?').all(agencyId);
+  const placedIds = new Set(placements.map((p) => p.candidate_id));
+  const inRange = (ms, a, b) => ms && ms >= a && ms < b;
+  const shortlisted = (c) => SHORTLISTED.has(c.status) && !placedIds.has(c.id);
+
+  // Calls answered, shortlisted, interviews and joiners: this week against the week before.
+  const calls = cands.filter((c) => inRange(c.called_at, week, now + 1));
+  const callsPrev = cands.filter((c) => inRange(c.called_at, prevWeek, week)).length;
+  const after = calls.filter((c) => !OFFICE(istHour(c.called_at))).length;
+  const sl = cands.filter((c) => SHORTLISTED.has(c.status) && inRange(c.ended_at || c.called_at, week, now + 1));
+  const slPrev = cands.filter((c) => SHORTLISTED.has(c.status) && inRange(c.ended_at || c.called_at, prevWeek, week)).length;
+  const finished = calls.filter((c) => c.state?.done).length;
+
+  // Interviews booked from now on (not yet joined or turned down).
+  const interviews = cands
+    .filter((c) => shortlisted(c) && c.slot && c.decision !== 'not_fit')
+    .map((c) => ({ c, at: interviewAt(c.slot, c.ended_at || c.called_at) }))
+    .filter((x) => x.at && x.at >= day0)
+    .sort((a, b) => a.at - b.at)
+    .map(({ c, at }) => {
+      const j = jobOf(c);
+      return { candidateId: c.id, name: c.name, phone: c.phone || null, jobId: j?.id || null, number: j?.number || null, job: label(j), at, today: at < day0 + DAY, confirmed: c.decision === 'confirmed' };
+    });
+  const upcomingWeek = interviews.filter((i) => i.at < day0 + 7 * DAY);
+
+  const joinedWeek = placements.filter((p) => inRange(p.joined_at, week, now + 1)).length;
+  const openings = openJobs.reduce((n, j) => n + (Number(j.openings) || 0), 0);
+  const filled = (jobId) => placements.filter((p) => p.job_id === jobId && p.status === 'working').length;
+  const filledAll = openJobs.reduce((n, j) => n + filled(j.id), 0);
+
+  // Open jobs: progress against openings, and a warning when callers keep failing a must-have.
+  const jobRows = openJobs.map((j) => {
+    const mine = cands.filter((c) => (c.rematch_job_id || c.job_id) === j.id);
+    const w = billing.fitWarning(mine);
+    const last = mine.reduce((m, c) => Math.max(m, c.called_at || 0), 0);
+    return {
+      id: j.id, number: j.number, label: label(j), client: j.client || '',
+      openings: Number(j.openings) || 0, filled: filled(j.id),
+      calls: mine.filter((c) => inRange(c.called_at, week, now + 1)).length,
+      shortlisted: mine.filter(shortlisted).length,
+      interviews: interviews.filter((i) => i.jobId === j.id).length,
+      lastCall: last || null,
+      warning: w ? `${w.failed} of ${w.of} callers ${MUST_WHY[w.must] || `failed ${w.must}`}` : null,
+    };
+  }).sort((a, b) => (b.openings - b.filled) - (a.openings - a.filled));
+
+  // Needs you: things only a person can do, most urgent first.
+  const needs = [];
   const live = (c) => { const j = jobOf(c); return !j || j.status === 'open'; };
-  for (const c of cands.filter((x) => x.human_callback && !x.decision && live(x)).sort((a, b) => b.applied_at - a.applied_at).slice(0, 3)) {
+  for (const c of cands.filter((x) => x.human_callback && !x.decision && live(x)).sort((a, b) => (b.ended_at || b.applied_at) - (a.ended_at || a.applied_at)).slice(0, 5)) {
     const j = jobOf(c);
-    needs.push({ kind: 'human', title: `${c.name} asked for a person`, number: j?.number || null, sub: j ? roleName(j.role_key, 'en') : 'Before picking a job', at: c.ended_at || c.applied_at, candidateId: c.id, jobId: j?.id || null, action: 'Call', phone: c.phone });
+    needs.push({ kind: 'human', title: `Call back ${c.name}`, sub: `Asked to talk to a person${j ? ` about job ${j.number}` : ''}`, at: c.ended_at || c.applied_at, candidateId: c.id, jobId: j?.id || null, phone: c.phone || null, action: 'Open' });
   }
-  for (const c of cands.filter((x) => x.status === 'review' && !x.human_callback && !x.decision && live(x)).sort((a, b) => b.applied_at - a.applied_at).slice(0, 3)) {
+  for (const c of cands.filter((x) => x.status === 'review' && !x.human_callback && !x.decision && live(x)).sort((a, b) => (b.ended_at || b.applied_at) - (a.ended_at || a.applied_at)).slice(0, 5)) {
     const j = jobOf(c);
     const why = c.state?.review?.[0] || 'Needs a look';
-    needs.push({ kind: 'review', title: `${c.name}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`, number: j?.number || null, sub: j ? label(j) : '', at: c.ended_at || c.applied_at, candidateId: c.id, jobId: j?.id || null, action: 'Review' });
+    needs.push({ kind: 'review', title: `Check ${c.name}'s answers`, sub: `${why}${j ? ` · job ${j.number}` : ''}`, at: c.ended_at || c.applied_at, candidateId: c.id, jobId: j?.id || null, action: 'Review' });
   }
-  for (const j of openAll) {
+  for (const j of openJobs) {
     const yes = net.leadRequestsForJob(agencyId, j.id).filter((l) => l.status === 'accepted');
-    if (yes.length) needs.push({ kind: 'leads', title: `${yes.length} network lead${yes.length > 1 ? 's' : ''} said yes to job ${j.number}`, sub: 'Interviews done, scorecards ready', jobId: j.id, action: 'Open' });
+    if (yes.length) needs.push({ kind: 'leads', title: `${yes.length} worker${yes.length > 1 ? 's' : ''} said yes to job ${j.number}`, sub: 'Called from your past callers or the network', jobId: j.id, action: 'Open' });
   }
-  const due = placements.list.filter((p) => ['due', 'upcoming'].includes(p.day7) && p.dueOn - now < 2 * DAY);
-  if (due.length) needs.push({ kind: 'day7', title: 'Day-7 check-ins due', sub: due.slice(0, 2).map((p) => `${p.worker} ${p.dueOn <= now ? 'today' : 'tomorrow'}`).join(', '), action: 'See' });
+  for (const r of jobRows.filter((x) => x.warning)) needs.push({ kind: 'warning', title: `Job ${r.number}: ${r.warning}`, sub: 'Loosen that requirement with your client to get more candidates', jobId: r.id, action: 'Open' });
 
-  const leadCount = openAll.reduce((acc, j) => {
-    try { const s = net.softLeads(agencyId, j.id, now); s.own.forEach((r) => acc.own.add(r.id)); s.network.forEach((r) => acc.network.add(r.id)); } catch { /* closed job */ }
-    return acc;
-  }, { own: new Set(), network: new Set() });
+  // Callers who wanted work you have no job for: demand you could fill.
+  const wanted = {};
+  for (const c of cands.filter((x) => inRange(x.called_at, week, now + 1))) {
+    for (const r of c.state?.answers?.wantedWork?.roles || []) wanted[r] = (wanted[r] || 0) + 1;
+  }
+
+  const plan = billing.planView(agencyId, now);
+  if (plan.low) needs.push({ kind: 'plan', title: plan.bill.left ? `Only ${plan.bill.left} candidates left in your pack` : 'Your pack is used up', sub: plan.pack.key === 'trial' ? 'Pick a pack to keep getting candidates' : `Renews on ${new Date(plan.period.renewsOn + IST).toISOString().slice(0, 10)}`, action: 'See plan' });
 
   return {
     agency, date: now,
     stats: {
-      answered, finished, finishedPct: answered ? Math.round((finished / answered) * 100) : 0,
-      shortlisted: jobs.reduce((n, j) => n + j.shortlisted, 0), openJobs: jobs.length,
-      joinedWeek: weekJoins.length, joinedFromLeads: weekJoins.filter((p) => p.lead).length,
+      calls: calls.length, callsPrev, afterHours: after, finished,
+      shortlisted: sl.length, shortlistedPrev: slPrev,
+      interviews: upcomingWeek.length, interviewsToday: interviews.filter((i) => i.today).length,
+      joined: joinedWeek, openings, filled: filledAll, openJobs: openJobs.length,
     },
-    hourly, afterHours,
+    interviews: upcomingWeek.slice(0, 8),
     needs,
-    jobs,
-    softLeads: { own: leadCount.own.size, network: leadCount.network.size },
-    demo: true,
+    jobs: jobRows,
+    wanted: Object.entries(wanted).map(([role, n]) => ({ role, n })).sort((a, b) => b.n - a.n),
+    plan: { name: plan.pack.name, key: plan.pack.key, left: plan.bill.left, allowance: plan.bill.allowance, callsLeft: plan.bill.callsLeft, renewsOn: plan.period.renewsOn, low: plan.low },
   };
+}
+
+/** Every call to this agency, newest first, across jobs (and calls with no job). */
+export function allCallers(agencyId, { q = '' } = {}) {
+  const needle = String(q || '').trim().toLowerCase();
+  const STATUS = { fit: 'Shortlisted', rematched: 'Shortlisted', review: 'Needs review', callback: 'Call back', calling: 'Calling', on_call: 'On the call', not_fit: 'Not fit' };
+  const placed = new Set(store.db.prepare('SELECT candidate_id FROM placements WHERE agency_id = ?').all(agencyId).map((r) => r.candidate_id));
+  return agencyCands(agencyId)
+    .filter((c) => c.called_at)
+    .filter((c) => !needle || (c.name || '').toLowerCase().includes(needle) || (c.phone || '').includes(needle))
+    .sort((a, b) => b.called_at - a.called_at)
+    .slice(0, 300)
+    .map((c) => {
+      const j = findJob(c.rematch_job_id || c.job_id);
+      const area = c.state?.answers?.area?.key;
+      const wanted = c.state?.answers?.wantedWork?.roles || [];
+      return {
+        id: c.id, name: c.name, language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[c.lang] || '',
+        area: area ? areaName(area, 'en') : null, at: c.called_at, channel: SHORT[c.channel] || 'Direct call',
+        job: j ? { id: j.id, number: j.number, label: label(j) } : null,
+        status: placed.has(c.id) ? 'Joined' : STATUS[c.status] || c.status,
+        wanted: wanted.length ? wanted.join(', ') : null,
+        summary: c.summary || '',
+      };
+    });
 }
 
 // ------------------------------------------------------------------ New job: paste a listing
@@ -204,7 +287,6 @@ export function shareKit(agencyId, jobId, now = Date.now(), baseUrl = '') {
   const a = agencyInfo(agencyId);
   const link = `${baseUrl}/j/${a.slug}/${j.number}`;
   const texts = Object.fromEntries(['mr', 'hi', 'en'].map((l) => [l, `${WA[l](j, a.hiringNumber)} ${link}`]));
-  const working = store.db.prepare("SELECT COUNT(*) n FROM placements WHERE agency_id = ? AND status = 'working'").get(agencyId).n;
   const leads = net.softLeads(agencyId, jobId, now);
   const src = sourcesFor(agencyId, jobId, now);
   const shortlisted = store.listCandidatesForJob(jobId).filter((c) => SHORTLISTED.has(c.status)).length + statRows(agencyId, "AND job_id = ? AND day = '7d'", jobId).reduce((n, r) => n + r.shortlisted, 0);
@@ -212,7 +294,6 @@ export function shareKit(agencyId, jobId, now = Date.now(), baseUrl = '') {
     job: { id: j.id, number: j.number, label: label(j), client: j.client, status: j.status },
     hiringNumber: a.hiringNumber, link,
     whatsapp: texts,
-    referral: { workers: working, bonus: j.referral_bonus || a.referralBonus || 0, text: `${texts.mr}` },
     portals: [{ name: 'Apna listing', added: true }, { name: 'Job Hai listing', added: false }],
     softLeads: { own: leads.own.length, network: leads.network.length },
     sources: src,
@@ -223,7 +304,14 @@ export function shareKit(agencyId, jobId, now = Date.now(), baseUrl = '') {
 
 // ------------------------------------------------------------------ Candidates and scorecard
 
-const TABS = { shortlisted: (c) => SHORTLISTED.has(c.status), review: (c) => c.status === 'review', callback: (c) => ['callback', 'calling', 'on_call'].includes(c.status), not_fit: (c) => c.status === 'not_fit' };
+const joined = (c) => c.decision === 'joined';
+const TABS = {
+  shortlisted: (c) => SHORTLISTED.has(c.status) && !joined(c),
+  review: (c) => c.status === 'review' && !joined(c),
+  callback: (c) => ['callback', 'calling', 'on_call'].includes(c.status),
+  not_fit: (c) => c.status === 'not_fit' && !joined(c),
+  joined,
+};
 
 export function candidatesForJob(agencyId, jobId) {
   const j = requireJob(agencyId, jobId);
@@ -243,6 +331,22 @@ export function candidatesForJob(agencyId, jobId) {
   const rows = cands.map(row).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1) || (b.intent ?? -1) - (a.intent ?? -1) || b.at - a.at);
   const counts = Object.fromEntries(Object.entries(TABS).map(([k, f]) => [k, cands.filter(f).length]));
   const byTab = Object.fromEntries(Object.entries(TABS).map(([k, f]) => [k, rows.filter((r) => f(cands.find((c) => c.id === r.id)))]));
+  // Joined: every placement for this job, also ones recorded without a call here.
+  const placed = store.db.prepare("SELECT * FROM placements WHERE job_id = ? AND status = 'working' ORDER BY joined_at DESC").all(jobId);
+  const seen = new Set(byTab.joined.map((r) => r.id));
+  for (const p of placed) {
+    if (p.candidate_id && seen.has(p.candidate_id)) { byTab.joined.find((r) => r.id === p.candidate_id).joinedAt = p.joined_at; continue; }
+    if (p.candidate_id && cands.some((c) => c.id === p.candidate_id)) {
+      const r = rows.find((x) => x.id === p.candidate_id);
+      for (const k of Object.keys(byTab)) byTab[k] = byTab[k].filter((x) => x.id !== p.candidate_id);
+      byTab.joined.push({ ...r, joinedAt: p.joined_at });
+      continue;
+    }
+    const w = net.getWorker(p.worker_id);
+    const area = w?.area_key;
+    byTab.joined.push({ id: p.id, placement: true, name: w?.name || 'Worker', initials: (w?.name || 'W').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase(), language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[w?.lang] || '', area: area ? areaName(area, 'en') : null, channel: SHORT[p.source] || '', at: p.joined_at, joinedAt: p.joined_at, fit: null, intent: null, summary: '' });
+  }
+  for (const k of Object.keys(byTab)) counts[k] = byTab[k].length;
   return { job: { id: j.id, number: j.number, label: label(j), client: j.client }, counts, tabs: byTab };
 }
 

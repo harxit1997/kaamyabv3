@@ -11,10 +11,11 @@ import Today from './screens/agency/Today.jsx';
 import AgJobs from './screens/agency/AgJobs.jsx';
 import NewJobV3 from './screens/agency/NewJobV3.jsx';
 import GetCandidates from './screens/agency/GetCandidates.jsx';
-import Candidates, { CandidatesIndex } from './screens/agency/Candidates.jsx';
+import Candidates from './screens/agency/Candidates.jsx';
 import SoftLeads from './screens/agency/SoftLeads.jsx';
 import LeadRequests from './screens/agency/LeadRequests.jsx';
-import Placements from './screens/agency/Placements.jsx';
+import Plan from './screens/agency/Plan.jsx';
+import AllCallers from './screens/agency/AllCallers.jsx';
 import JobDashboard from './screens/JobDashboard.jsx';
 import Scorecard from './screens/Scorecard.jsx';
 // Worker
@@ -82,10 +83,12 @@ createRoot(document.getElementById('root')).render(
           <Route path="/admin/jobs/:id/candidates/:cid" element={admin(<Candidates />)} />
           <Route path="/admin/jobs/:id/lead-requests" element={admin(<LeadRequests />)} />
           <Route path="/admin/jobs/:id/dashboard" element={admin(<JobDashboard />)} />
-          <Route path="/admin/candidates" element={admin(<CandidatesIndex />)} />
+          <Route path="/admin/callers" element={admin(<AllCallers />)} />
+          <Route path="/admin/candidates" element={<Navigate to="/admin/callers" replace />} />
+          <Route path="/admin/plan" element={admin(<Plan />)} />
           <Route path="/admin/candidates/:id" element={admin(<Scorecard />)} />
           <Route path="/admin/leads" element={admin(<SoftLeads />)} />
-          <Route path="/admin/placements" element={admin(<Placements />)} />
+          <Route path="/admin/placements" element={<Navigate to="/admin/today" replace />} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

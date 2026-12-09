@@ -100,8 +100,19 @@ An agency with a new job can request leads from workers who first called other a
 - **Eligible:** consent for other jobs is yes and not withdrawn; status is `available`; active in the last 30 days; no open placement anywhere.
 - **Shown:** first name and last initial, area and distance, roles, experience, languages, fit % and intent % for the new job. No phone number.
 - **Unlock:** the agency picks workers and Kaamyab calls each one about the new job. The phone number and scorecard unlock only if the worker says yes on that call.
-- **Billing:** record only for now. Log requests and unlocks so both a lead pack (for example ₹1,000 for 200 leads) and a fee on joining can be tested.
+- **Billing:** a network candidate counts as 2 candidates from the agency's pack, and only if they say yes and are shortlisted (see Pricing).
 - **Code:** one tested function returns eligible, masked leads. A separate function reveals contact details, and only after the worker has accepted.
+
+## Pricing (packs)
+
+The agency pays for shortlisted candidates, not for calls. Rules live in `server/billing.js`, each with a test. Payments are recorded only for now.
+
+- **Packs (30 days):** Starter ₹2,999 for 30 candidates, Growth ₹8,999 for 100, Pro ₹19,999 for 250. Free trial: 5 candidates and 20 calls in total.
+- A candidate counts when the engine shortlists them. Callers who are not a fit, or who hang up, are free.
+- Each pack includes 3 calls per candidate. Past the pack: ₹100 per extra candidate, ₹25 per extra call.
+- Unused candidates carry over one period (never from the trial).
+- A job where fewer than 1 in 3 callers pass gets a warning naming the must-have they fail most.
+- No referral bonuses and no day-7 check-in calls. Workers hear about jobs by word of mouth, posters, WhatsApp and Facebook; nobody can track who referred whom.
 
 ## Scores (computed by code)
 
@@ -120,13 +131,14 @@ An agency with a new job can request leads from workers who first called other a
 
 Agency (laptop):
 
-- **Today:** calls, interviews, shortlisted, joined, needs-you list.
+The menu has four items: Today, Jobs, All callers, Plan.
+
+- **Today:** real numbers for the last 7 days (calls answered and how many after office hours, shortlisted, interviews coming up, joined against openings), a needs-you list, upcoming interviews, open jobs with progress, the pack balance, and work callers asked for that the agency has no job for.
 - **New job:** paste a listing; the fields fill themselves.
-- **Get candidates:** the hiring number, ready-to-forward WhatsApp text, referral text.
-  - One screen only.
-  - No poster or QR designer.
-- **Candidates and scorecard:** per job, with recording and transcript.
-- **Soft leads:** ranked by fit, then intent; placed workers hidden.
+- **Share job:** the hiring number and ready-to-forward WhatsApp text. One screen only. No poster or QR designer.
+- **Job candidates and scorecard:** per job, tabs Shortlisted, Needs review, Call back, Not fit, Joined, with recording and transcript. "More candidates" opens past callers and the Kaamyab network for that job, ranked by fit, then intent; placed workers hidden.
+- **All callers:** every call across jobs, including callers with no matching job.
+- **Plan:** the packs, what this period used, and how it is counted.
 
 Worker:
 
@@ -166,7 +178,7 @@ Fill these in from the repo on first run and keep them current:
 - **Engine:** `server/engine/interview.js` is the call state machine (pure `createState`, `start`, `respond`). `extract.js` holds the rule extractors; a "no" must never become "yes". `scorecard.js` and `scores.js` compute must-haves, fit and intent. Bot lines are in `server/prompts.json`, role questions in `server/roles.json`, all in hi, mr and en.
 - **LLM converses, engine decides:** `CONVERSATION_MODE=llm` (default with a key) runs one sarvam-105b call per turn (`server/engine/conversation.js`, `providers/sarvam-converse.js`, `server/prompts/interviewer_system.md`). Its slots are validated and replayed through `respond()`; failures fall back to the rules.
 - **Hiring line (real inbound calls):** `server/voice-line.js`. A Sarvam Voice Agent on the agency number calls our tools `POST /api/voice/sarvam/start` and `/turn` (header `X-Kaamyab-Key`), so every turn runs through the engine. The end-of-call webhook is `/api/webhooks/sarvam-inbound`. Setup: `docs/sarvam-inbound.md`. Outbound (call-me, soft-lead calls): `server/phone.js`, `providers/sarvam-phone.js`.
-- **Agency side:** `server/agency.js` (Today, paste-a-listing parser, share kit, candidates, scorecard, soft leads, placements, billing log). Screens are in `web/src/screens/agency/`. One admin login = one agency (`ADMIN_AGENCY`).
+- **Agency side:** `server/agency.js` (Today, All callers, paste-a-listing parser, share kit, candidates, scorecard), `server/network.js` (workers, soft leads, placements), `server/billing.js` (packs). Screens are in `web/src/screens/agency/`. One admin login = one agency (`ADMIN_AGENCY`).
 - **Worker side:** the call screen `web/src/screens/Call.jsx` at `/line/:id` (hiring line) and `/call/:id` (worker app), the job link `web/src/screens/JobLink.jsx` at `/j/:agency/:num`, and the result `Done.jsx`. Job-link callers have no login; they get a per-call token (`web/src/callAuth.js`, `callToken` in `server/service.js`). Worker strings are in `web/src/i18n.js` (hi, mr, en). Agency screens are English.
 - **Voice in the browser:** `web/src/voice.js` (Demo: Web Speech; record mode: `/api/stt`, `/api/tts`) and `web/src/realtime.js` + `server/realtime.js` (Sarvam realtime STT/TTS with barge-in).
 - **Limits for a public link:** `server/limits.js`. Over a limit, a call runs fully in Demo mode.

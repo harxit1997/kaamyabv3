@@ -7,7 +7,7 @@ const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['
 const LANGS = [['mr', 'मराठी'], ['hi', 'हिंदी'], ['en', 'English']];
 const BLANK = {
   role_key: 'security_guard', client: '', area_key: 'wakad', pay: 16000, shift_type: 'night', shift_start: '20:00', shift_end: '08:00',
-  days_month: 26, openings: 5, interview_at: '', max_km: 10, age_min: 18, age_max: '', pf: false, referral_bonus: 500,
+  days_month: 26, openings: 5, interview_at: '', max_km: 10, age_min: 18, age_max: '', pf: false,
   languages: ['mr', 'hi', 'en'], slots: ['mon 11:00', 'tue 11:00'],
   must: { age: true, shift: true, distance: true, aadhaar: true },
 };
@@ -63,7 +63,7 @@ function Inner() {
         role_key: f.role_key, area_key: f.area_key, client: f.client, address: f.client ? `${f.client}, ${areaName}` : '', interview_at: f.interview_at,
         shift_type: f.shift_type, shift_start: f.shift_start, shift_end: f.shift_end, pay: Number(f.pay), pf: !!f.pf,
         days_month: Number(f.days_month) || null, openings: Number(f.openings), max_km: Number(f.max_km), age_min: Number(f.age_min), age_max: f.age_max ? Number(f.age_max) : null,
-        referral_bonus: Number(f.referral_bonus) || 0, languages: f.languages, slots: f.slots, work_days: DAYS.slice(0, 6).map(([d]) => d),
+        languages: f.languages, slots: f.slots, work_days: DAYS.slice(0, 6).map(([d]) => d),
         must_haves: f.must, listing,
       };
       const r = await api.post('/admin/jobs', body);
@@ -118,7 +118,6 @@ function Inner() {
               <div className="fld"><label htmlFor="days">Days a month</label><input id="days" inputMode="numeric" value={f.days_month} onChange={set('days_month')} /></div>
               <div className="fld"><label htmlFor="open">Openings</label><input id="open" inputMode="numeric" value={f.openings} onChange={set('openings')} /></div>
               <div className="fld"><label htmlFor="iat">Interview at</label><input id="iat" value={f.interview_at} onChange={set('interview_at')} placeholder={`${agency?.name || 'Agency'} office`} /></div>
-              <div className="fld"><label htmlFor="bonus">Referral bonus (₹, paid by you on day 7)</label><input id="bonus" inputMode="numeric" value={f.referral_bonus} onChange={set('referral_bonus')} /></div>
               <div className="fld"><label>Interview slots</label>
                 {[0, 1].map((i) => (
                   <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>

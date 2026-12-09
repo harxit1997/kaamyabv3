@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Briefcase, CheckSquare, Home, Layers, Users } from 'lucide-react';
+import { Briefcase, Home, Users, Wallet } from 'lucide-react';
 import { api } from '../../api.js';
 
 const AgencyCtx = createContext(null);
@@ -18,9 +18,8 @@ export default function Shell({ children }) {
   const nav = [
     ['/admin/today', Home, 'Today'],
     ['/admin/jobs', Briefcase, 'Jobs'],
-    ['/admin/candidates', Users, 'Candidates'],
-    ['/admin/leads', Layers, 'Soft leads'],
-    ['/admin/placements', CheckSquare, 'Placements'],
+    ['/admin/callers', Users, 'All callers'],
+    ['/admin/plan', Wallet, 'Plan'],
   ];
   return (
     <AgencyCtx.Provider value={agency}>
@@ -72,7 +71,7 @@ export function ErrorBox({ error }) {
   return error ? <div className="error-box" role="alert" style={{ marginBottom: 16 }}>{error}</div> : null;
 }
 
-/** Job picker used on Candidates and Soft leads. */
+/** Job picker used on a job's candidates and its "more candidates" page. */
 export function JobSelect({ jobs, value, onChange, label = 'Matching for' }) {
   return (
     <div className="fld" style={{ minWidth: 300 }}>
