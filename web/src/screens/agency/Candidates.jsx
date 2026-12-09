@@ -5,8 +5,12 @@ import { api } from '../../api.js';
 import Shell, { ErrorBox, JobSelect, Loading, clock, inr } from './Shell.jsx';
 import { useAgencyJobs } from './AgJobs.jsx';
 
-const TABS = [['shortlisted', 'Shortlisted'], ['review', 'Needs review'], ['callback', 'Call back'], ['not_fit', 'Not fit'], ['joined', 'Joined']];
+const TABS = [['new', 'New'], ['shortlisted', 'Shortlisted'], ['review', 'Needs review'], ['callback', 'Call back'], ['not_fit', 'Not fit'], ['joined', 'Joined']];
 const STATUS = { fit: ['Shortlisted', 'ok'], rematched: ['Shortlisted (other job)', 'ok'], review: ['Needs review', 'warn'], callback: ['Call back', ''], calling: ['Calling', 'warn'], on_call: ['On the call', 'warn'], not_fit: ['Not fit', 'bad'] };
+const dates = (j) => {
+  const f = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  return j.endDate && j.endDate !== j.startDate ? `${f(j.startDate)} to ${f(j.endDate)}` : f(j.startDate);
+};
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 function Scorecard({ id, onChange }) {
@@ -110,29 +114,35 @@ function Inner({ id, cid, navigate }) {
   const { jobs } = useAgencyJobs();
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('shortlisted');
+  const [tab, setTab] = useState(null);
   const [q, setQ] = useState('');
-  const load = () => api.get(`/admin/jobs/${id}/candidates`).then((x) => {
+  const load = (first = false) => api.get(`/admin/jobs/${id}/candidates`).then((x) => {
     setD(x);
     if (cid) {
-      const t = TABS.find(([k]) => x.tabs[k].some((r) => r.id === cid));
+      const t = TABS.slice(1).find(([k]) => x.tabs[k].some((r) => r.id === cid));
       if (t) setTab(t[0]);
+    } else if (first) {
+      // Open on what is new since the last visit, else on the shortlist.
+      setTab(x.counts.new ? 'new' : 'shortlisted');
     }
+    // Calls shown now are no longer "new" next time.
+    if (first) api.post(`/admin/jobs/${id}/seen`, {}).catch(() => {});
     return x;
   }).catch((e) => setError(e.message));
-  useEffect(() => { setD(null); load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = (d?.tabs[tab] || []).filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()));
+  useEffect(() => { setD(null); setTab(null); load(true); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = (d?.tabs[tab || 'shortlisted'] || []).filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()));
   const selected = cid || rows.find((r) => !r.placement)?.id;
 
   return (
     <>
       <div className="ag-head">
         <div>
-          {d && <div className="crumb"><span className="num-tag">{d.job.number}</span>{d.job.label}</div>}
-          <h1>Candidates</h1>
+          {d && <div className="crumb"><Link to="/admin/jobs" style={{ color: 'inherit' }}>Jobs</Link> / <span className="num-tag">{d.job.number}</span>{d.job.label}{d.job.client ? ` · ${d.job.client}` : ''}</div>}
+          <h1>Applications</h1>
+          {d && <p style={{ margin: '6px 0 0' }}>{d.job.pay}{d.job.term === 'short' ? ` · ${dates(d.job)}` : ''} · {d.job.term === 'short' ? `${d.job.confirmed} of ${d.job.openings} said yes` : `${d.job.filled} of ${d.job.openings} filled`}</p>}
         </div>
         <div className="actions" style={{ alignItems: 'flex-end' }}>
-          <Link className="btn btn-white" to={`/admin/leads?job=${id}`}>More candidates</Link>
+          <Link className="btn btn-white" to={`/admin/leads?job=${id}`}>Find more on Kaamyab</Link>
           <Link className="btn btn-white" to={`/admin/jobs/${id}/share`}>Share job</Link>
           {jobs && <JobSelect jobs={jobs.filter((j) => j.status === 'open' || j.id === id)} value={id} onChange={(v) => navigate(`/admin/jobs/${v}/candidates`)} label="Job" />}
           <div className="fld" style={{ minWidth: 220 }}>
@@ -146,7 +156,7 @@ function Inner({ id, cid, navigate }) {
       {d && (
         <>
           <div className="seg" role="group" aria-label="Candidate status">
-            {TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => { setTab(k); navigate(`/admin/jobs/${id}/candidates`); }}>{l}<span className="c">{d.counts[k]}</span></button>)}
+            {TABS.map(([k, l]) => <button key={k} aria-pressed={(tab || 'shortlisted') === k} onClick={() => { setTab(k); navigate(`/admin/jobs/${id}/candidates`); }}>{l}<span className="c">{d.counts[k]}</span></button>)}
           </div>
           <div className="md">
             <section className="card c-list" aria-label="Candidates">
@@ -164,8 +174,8 @@ function Inner({ id, cid, navigate }) {
                 <button key={r.id} className="c-row" aria-current={selected === r.id} onClick={() => navigate(`/admin/jobs/${id}/candidates/${r.id}`)}>
                   <span className="av">{r.initials}</span>
                   <span>
-                    <div className="nm">{r.name}</div>
-                    <div className="mt">{[r.language, r.area, r.referrer ? 'Referral' : r.channel, clock(r.at)].filter(Boolean).join(' · ')}</div>
+                    <div className="nm">{r.name}{r.isNew && tab !== 'new' && <span className="new-dot" title="New since your last visit" />}</div>
+                    <div className="mt">{[tab === 'new' ? STATUS[r.status]?.[0] : null, r.language, r.area, r.referrer ? 'Referral' : r.channel, clock(r.at)].filter(Boolean).join(' · ')}</div>
                   </span>
                   <span className="sc">{r.fit !== null && <div>Fit {r.fit}%</div>}{r.intent !== null && <div className="i">Intent {r.intent}%</div>}</span>
                 </button>

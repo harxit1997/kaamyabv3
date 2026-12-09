@@ -80,7 +80,7 @@ export function interviewAt(slot, bookedAt) {
   return null;
 }
 
-const MUST_WHY = { distance: 'live too far', shift: 'cannot do the shift', aadhaar: 'have no Aadhaar', age: 'are outside the age range' };
+const MUST_WHY = { distance: 'live too far', shift: 'cannot do the shift', aadhaar: 'have no Aadhaar', age: 'are outside the age range', dates: 'are not free on the dates', read: 'cannot read', police: 'refuse police verification' };
 
 /** The agency's home screen. Real calls only: every number comes from this database. */
 export function today(agencyId, now = Date.now()) {
@@ -313,8 +313,61 @@ const TABS = {
   joined,
 };
 
+/** Short-term (dates) or long-term, for the Jobs screen. */
+const isShort = (j) => j.duration === 'temporary' || j.duration === 'event';
+const payLabel = (j) => `₹${Number(j.pay).toLocaleString('en-IN')} ${j.pay_unit === 'day' ? 'a day' : 'a month'}`;
+const istDate = (iso) => (iso ? Date.parse(`${iso}T00:00:00+05:30`) : null);
+
+/**
+ * The Jobs screen: every job with what the agency checks first. "New" counts calls since the agency
+ * last opened the job's applications. Short-term jobs show their dates and how many people said yes.
+ */
+export function jobsBoard(agencyId, now = Date.now()) {
+  const cands = agencyCands(agencyId);
+  const placements = store.db.prepare("SELECT job_id, candidate_id FROM placements WHERE agency_id = ? AND status = 'working'").all(agencyId);
+  const day0 = istDayStart(now);
+  const rows = agencyJobs(agencyId).map((j) => {
+    const mine = cands.filter((c) => (c.rematch_job_id || c.job_id) === j.id && !['calling', 'on_call'].includes(c.status));
+    const placedIds = new Set(placements.filter((p) => p.job_id === j.id).map((p) => p.candidate_id));
+    const filled = placements.filter((p) => p.job_id === j.id).length;
+    const shortlisted = mine.filter((c) => SHORTLISTED.has(c.status) && !placedIds.has(c.id)).length;
+    const seen = j.seen_at || 0;
+    const start = istDate(j.start_date);
+    const end = istDate(j.end_date) || start;
+    const w = billing.fitWarning(mine);
+    return {
+      id: j.id, number: j.number, label: label(j), role: roleName(j.role_key, 'en'), area: areaName(j.area_key, 'en'), client: j.client || '',
+      status: j.status, term: isShort(j) ? 'short' : 'long', duration: j.duration || 'permanent', trade: !!ROLES[j.role_key]?.trade,
+      startDate: j.start_date || null, endDate: j.end_date || null,
+      startsIn: start ? Math.round((start - day0) / DAY) : null, over: end ? end + DAY <= now : false,
+      pay: payLabel(j), openings: Number(j.openings) || 0, filled,
+      // For a short-term job, everyone shortlisted has said yes to the dates on the call.
+      confirmed: filled + shortlisted,
+      calls: mine.length, newCalls: mine.filter((c) => (c.called_at || c.applied_at) > seen).length,
+      shortlisted, review: mine.filter((c) => c.status === 'review' && !c.decision).length,
+      interviews: mine.filter((c) => SHORTLISTED.has(c.status) && c.slot && !placedIds.has(c.id) && c.decision !== 'not_fit').length,
+      lastCall: mine.reduce((m, c) => Math.max(m, c.called_at || 0), 0) || null,
+      warning: w ? `${w.failed} of ${w.of} callers ${MUST_WHY[w.must] || `failed ${w.must}`}` : null,
+    };
+  });
+  const open = rows.filter((r) => r.status === 'open');
+  return {
+    long: open.filter((r) => r.term === 'long').sort((a, b) => b.newCalls - a.newCalls || (b.openings - b.filled) - (a.openings - a.filled)),
+    short: open.filter((r) => r.term === 'short').sort((a, b) => (a.startsIn ?? 999) - (b.startsIn ?? 999)),
+    closed: rows.filter((r) => r.status !== 'open').sort((a, b) => Number(b.number) - Number(a.number)),
+  };
+}
+
+/** The agency opened this job's applications: calls before now are no longer "new". */
+export function markSeen(agencyId, jobId, now = Date.now()) {
+  requireJob(agencyId, jobId);
+  store.patchJobData(jobId, { seen_at: now });
+  return { ok: true };
+}
+
 export function candidatesForJob(agencyId, jobId) {
   const j = requireJob(agencyId, jobId);
+  const seenAt = j.seen_at || 0;
   const cands = store.listCandidatesForJob(jobId).filter((c) => c.lead_request_id ? !['calling', 'on_call'].includes(c.status) && c.state?.endReason !== 'declined' : true);
   const row = (c) => {
     const ref = c.referred_by ? net.getWorker(c.referred_by) : null;
@@ -326,6 +379,7 @@ export function candidatesForJob(agencyId, jobId) {
       at: c.called_at || c.applied_at, status: c.status, decision: c.decision,
       fit: c.fit_pct ?? c.scorecard?.fit?.pct ?? null, intent: c.intent_pct ?? c.scorecard?.intent?.pct ?? null,
       summary: c.summary || '',
+      isNew: (c.called_at || c.applied_at) > seenAt,
     };
   };
   const rows = cands.map(row).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1) || (b.intent ?? -1) - (a.intent ?? -1) || b.at - a.at);
@@ -347,7 +401,16 @@ export function candidatesForJob(agencyId, jobId) {
     byTab.joined.push({ id: p.id, placement: true, name: w?.name || 'Worker', initials: (w?.name || 'W').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase(), language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[w?.lang] || '', area: area ? areaName(area, 'en') : null, channel: SHORT[p.source] || '', at: p.joined_at, joinedAt: p.joined_at, fit: null, intent: null, summary: '' });
   }
   for (const k of Object.keys(byTab)) counts[k] = byTab[k].length;
-  return { job: { id: j.id, number: j.number, label: label(j), client: j.client }, counts, tabs: byTab };
+  counts.new = rows.filter((r) => r.isNew).length;
+  const start = istDate(j.start_date);
+  return {
+    job: {
+      id: j.id, number: j.number, label: label(j), client: j.client, term: isShort(j) ? 'short' : 'long', duration: j.duration || 'permanent',
+      startDate: j.start_date || null, endDate: j.end_date || null, startsIn: start ? Math.round((start - istDayStart(Date.now())) / DAY) : null,
+      pay: payLabel(j), openings: Number(j.openings) || 0, filled: byTab.joined.length, confirmed: byTab.joined.length + byTab.shortlisted.length,
+    },
+    counts, tabs: { ...byTab, new: rows.filter((r) => r.isNew) },
+  };
 }
 
 const MUST_LABEL = (j) => ({

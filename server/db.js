@@ -239,6 +239,13 @@ export function setJobStatus(id, status) {
   db.prepare('UPDATE jobs SET status = ?, data = ? WHERE id = ?').run(status, JSON.stringify(data), id);
 }
 
+/** Merges a few fields into a job's data (for example when the agency last looked at its applications). */
+export function patchJobData(id, patch) {
+  const row = db.prepare('SELECT data FROM jobs WHERE id = ?').get(id);
+  if (!row) return;
+  db.prepare('UPDATE jobs SET data = ? WHERE id = ?').run(JSON.stringify({ ...JSON.parse(row.data), ...patch }), id);
+}
+
 /** Every application that belongs to a job: applied to it, or rematched into it. */
 export function listCandidatesForJob(jobId) {
   return db.prepare('SELECT * FROM candidates WHERE job_id = ? OR rematch_job_id = ? ORDER BY applied_at DESC').all(jobId, jobId).map(rowToCandidate);
