@@ -317,3 +317,10 @@
 .sc-wrap .banner { justify-content: flex-start; align-items: flex-start; margin: 0 0 16px; padding: 14px 16px; border-radius: 14px; }
 .sc-wrap .banner.blue { border-color: var(--pen-bg); }
 .sc-wrap .iv-line { margin-bottom: 16px; }
+
+/* Are-you-sure dialog (closing a job) */
+.confirm-dlg { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--card); color: var(--ink); padding: 24px; max-width: 440px; width: calc(100% - 32px); }
+.confirm-dlg::backdrop { background: var(--scrim); }
+.confirm-dlg h2 { font-size: 19px; line-height: 1.35; margin: 0 0 8px; letter-spacing: -0.01em; }
+.confirm-dlg p { color: var(--muted); font-size: 14.5px; line-height: 1.55; margin: 0 0 20px; }
+.confirm-dlg-actions { display: flex; justify-content: flex-end; gap: 10px; }

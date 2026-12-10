@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Copy, Lock, MessageCircle, Phone, Power, RotateCcw, Search, Share2, Users, X } from 'lucide-react';
 import { api } from '../../api.js';
 import { Avatar, seedOf } from '../../components.jsx';
+import ConfirmDialog from './ConfirmDialog.jsx';
 import Shell, { ErrorBox, Loading, ago, useAgency } from './Shell.jsx';
 
 // The job's Applications page, in the layout of the original job dashboard:
@@ -66,7 +67,10 @@ function Inner() {
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
-  const toggleJob = async () => {
+  const [asking, setAsking] = useState(false);
+  const toggleJob = async (sure = false) => {
+    if (job.status === 'open' && sure !== true) return setAsking(true);
+    setAsking(false);
     setBusy(true);
     try { await api.post(`/admin/jobs/${id}/status`, { open: job.status !== 'open' }); await load(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
@@ -89,7 +93,7 @@ function Inner() {
               <Link className="btn btn-black" to={`/admin/leads?job=${id}`}><Users size={16} /> Find more on Kaamyab</Link>
               <button className="btn btn-outline" onClick={copyLink}><Copy size={15} /> {copied ? 'Copied' : 'Apply link'}</button>
               <Link className="btn btn-outline" to={`/admin/jobs/${id}/share`}><Share2 size={15} /> Share</Link>
-              <button className="btn btn-outline" onClick={toggleJob} disabled={busy}>
+              <button className="btn btn-outline" onClick={() => toggleJob()} disabled={busy}>
                 {job.status === 'open' ? <><Power size={15} /> Close job</> : <><RotateCcw size={15} /> Reopen job</>}
               </button>
             </div>
@@ -161,6 +165,16 @@ function Inner() {
           </div>
           <p className="footnote">Fit = must-haves met on the call, an estimate. Click a row for the full scorecard, answers and the call. Joined workers no longer show to any agency.</p>
         </>
+      )}
+      {job && (
+        <ConfirmDialog
+          open={asking}
+          title={`Are you sure you want to close job ${job.number}, ${job.label}?`}
+          body="It moves to Closed, and callers to your hiring line are no longer offered it. You can reopen it at any time."
+          confirmLabel="Close job"
+          onConfirm={() => toggleJob(true)}
+          onCancel={() => setAsking(false)}
+        />
       )}
     </>
   );
