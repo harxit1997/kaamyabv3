@@ -265,6 +265,7 @@
 
 /* ---------------------------------------------------------------- agency Jobs: cards in the original layout */
 .job-card-head .job-num { flex: none; background: #fff; color: var(--ink); font-family: var(--mono); font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+.job-card-head .job-num .lbl { font-family: var(--font); font-weight: 500; color: var(--muted); }
 .job-card .job-numbers { gap: 18px; flex-wrap: wrap; }
 .chip.chip-new { background: var(--accent); color: var(--accent-on); border-color: var(--accent); }
 .job-fill-row { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 6px; }

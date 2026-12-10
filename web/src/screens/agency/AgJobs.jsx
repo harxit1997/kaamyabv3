@@ -45,7 +45,7 @@ function JobCard({ j, onOpen, onStatus, busy }) {
       <div className="job-card-head">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
           <h3>{j.role} · {j.area}</h3>
-          <span className="job-num">{j.number}</span>
+          <span className="job-num"><span className="lbl">Job ID:</span> {j.number}</span>
         </div>
         <p>{j.address || j.client}</p>
       </div>

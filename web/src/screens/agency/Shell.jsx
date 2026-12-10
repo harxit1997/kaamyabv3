@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Briefcase, Home, Network, SquarePlus, Users, Wallet } from 'lucide-react';
+import { Briefcase, Home, Network, SquarePlus, Wallet } from 'lucide-react';
 import { api } from '../../api.js';
 
 const AgencyCtx = createContext(null);
@@ -23,7 +23,8 @@ export default function Shell({ children }) {
     ['/admin/jobs', Briefcase, 'Jobs', pathname.startsWith('/admin/jobs') && !posting],
     ['/admin/jobs/new', SquarePlus, 'Post a job', posting],
     ['/admin/leads', Network, 'Kaamyab leads'],
-    ['/admin/callers', Users, 'All callers'],
+    // All callers is hidden for now; the route /admin/callers still works. Put this line back to show it:
+    // ['/admin/callers', Users, 'All callers'],
     ['/admin/plan', Wallet, 'Plan'],
   ];
   return (

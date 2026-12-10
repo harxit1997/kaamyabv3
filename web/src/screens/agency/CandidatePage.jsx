@@ -20,7 +20,7 @@ export default function CandidatePage() {
 function Inner() {
   const { id: jobId, cid, id: plainId } = useParams();
   const id = cid || plainId;
-  const backTo = cid ? `/admin/jobs/${jobId}/candidates` : '/admin/callers';
+  const backTo = cid ? `/admin/jobs/${jobId}/candidates` : '/admin/today'; // All callers is hidden from the menu for now
   const status = useStatus();
   const [c, setC] = useState(null);
   const [error, setError] = useState('');
@@ -89,7 +89,7 @@ function Inner() {
 
   return (
     <>
-      <Link to={backTo} className="back-pill" style={{ marginBottom: 16 }}><ChevronLeft size={18} /> {cid ? 'Back to job' : 'All callers'}</Link>
+      <Link to={backTo} className="back-pill" style={{ marginBottom: 16 }}><ChevronLeft size={18} /> {cid ? 'Back to job' : 'Today'}</Link>
       <div className="sc-wrap">
         <div>
           <header className="sc-head">
