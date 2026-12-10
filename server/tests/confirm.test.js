@@ -227,3 +227,19 @@ test('a lead call Sarvam refuses shows why on Calls to past callers, not "callin
   assert.deepEqual([row.dial.status, row.dial.reason], ['failed', 'key']);
   assert.ok(agency.candidatesForJob('quickstaff', job).leadCalls >= 1);
 });
+
+test('Call now after the demo was opened: the half-done lead call starts over so the phone can ring', async () => {
+  const { keyShape } = await import('../providers/sarvam-phone.js');
+  assert.match(keyShape('sk_samvaad_abcdefgh_xyz'), /Voice Agents key/);
+  assert.match(keyShape('sk_abc123'), /model API key/);
+  const job = 'job-214';
+  const { own, network } = net.softLeads('quickstaff', job);
+  const lead = [...own, ...network].find((x) => true);
+  assert.ok(lead, 'a lead to call');
+  const [lr] = net.requestLeads('quickstaff', job, [lead.id]);
+  const c = store.getCandidate(lr.candidate_id);
+  store.updateCandidate(c.id, { status: 'on_call', state: { ...c.state, step: 'lang' } });
+  assert.equal(net.resetLeadCall(lr.id), true);
+  assert.equal(store.getCandidate(c.id).status, 'calling');
+  assert.equal(net.resetLeadCall(lr.id), false); // fresh already: nothing to reset
+});

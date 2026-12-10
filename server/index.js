@@ -460,6 +460,7 @@ admin.post('/lead-requests/:id/dial', wrap(async (req, res) => {
   const lr = net.getLeadRequest(req.params.id);
   if (!lr || lr.agency_id !== AG()) return res.status(404).json({ error: 'Not found' });
   if (!(line.inboundReady() && providers.phoneConfigured())) return res.status(503).json({ error: 'The phone line is not set up' });
+  net.resetLeadCall(lr.id);
   const c = store.getCandidate(lr.candidate_id);
   if (c?.phone_call?.status === 'dialing') store.updateCandidate(c.id, { phone_call: { ...c.phone_call, status: 'retry' } });
   try {

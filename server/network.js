@@ -330,6 +330,24 @@ export function requestLeads(agencyId, jobId, workerIds, now = Date.now()) {
   return out;
 }
 
+/**
+ * Before ringing a lead again: a call left half-done (the demo was opened in the browser, or a
+ * dial failed) starts over, so the phone call can go out. A finished call is left alone.
+ */
+export function resetLeadCall(leadRequestId, now = Date.now()) {
+  const lr = getLeadRequest(leadRequestId);
+  const c = lr && store.getCandidate(lr.candidate_id);
+  if (!c || lr.status !== 'calling' || c.state?.done) return false;
+  if (c.status === 'calling') return false; // never started: nothing to reset
+  const job = store.getJob(lr.job_id);
+  const w = getWorker(lr.worker_id);
+  store.updateCandidate(c.id, {
+    status: 'calling', phone_call: null,
+    state: createState({ job: { ...job, id: lr.job_id }, lang: c.lang, name: w?.name, flow: 'invite' }),
+  });
+  return true;
+}
+
 /** What a finished pool-invite call means for its lead request (pure; unit-tested). */
 export function leadOutcome(state) {
   if (!state?.done) return 'calling';
