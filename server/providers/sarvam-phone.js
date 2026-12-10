@@ -74,6 +74,7 @@ export async function placeCall({ id, phone, variables, webhookUrl = null }) {
     app_config: {
       app_id: c.appId,
       app_version: c.appVersion,
+      app_type: 'agent',
       connection_config: { connection_id: c.connectionId, agent_phone_number: c.agentNumber },
       agent_variables: variables,
     },
