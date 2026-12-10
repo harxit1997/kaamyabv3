@@ -20,8 +20,8 @@ export default function Shell({ children }) {
   // [to, icon, label, active?]: Jobs stays lit on a job's pages, but not on Post a job.
   const nav = [
     ['/admin/today', Home, 'Today'],
-    ['/admin/jobs', Briefcase, 'Jobs', pathname.startsWith('/admin/jobs') && !posting],
     ['/admin/jobs/new', SquarePlus, 'Post a job', posting],
+    ['/admin/jobs', Briefcase, 'Jobs', pathname.startsWith('/admin/jobs') && !posting],
     ['/admin/leads', Network, 'Kaamyab leads'],
     // All callers is hidden for now; the route /admin/callers still works. Put this line back to show it:
     // ['/admin/callers', Users, 'All callers'],
