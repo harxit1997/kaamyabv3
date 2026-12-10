@@ -188,5 +188,6 @@ Fill these in from the repo on first run and keep them current:
 - **Voice in the browser:** `web/src/voice.js` (Demo: Web Speech; record mode: `/api/stt`, `/api/tts`) and `web/src/realtime.js` + `server/realtime.js` (Sarvam realtime STT/TTS with barge-in).
 - **Limits for a public link:** `server/limits.js`. Over a limit, a call runs fully in Demo mode.
 - **Seed:** `server/seed.js` plays `seed-data.js` through the real engine; `seed-v3.js` adds agencies, workers, soft leads and placements. After changing prompts or extraction, delete `data/` and check the seeded outcomes.
+- **Hidden features:** built but switched off for now (All callers, typing Hindi/Marathi in English letters). Switches are in `web/src/features.js`; the list, with what each does and where its code is, is `docs/hidden-features.md`. Hide new features the same way and add a row.
 - **Design tokens:** `:root` in `web/src/styles.css`; v3 layouts in `web/src/v3.css`.
 - **City and languages:** Pune (areas in `server/engine/areas.js`); Hindi, Marathi and English only.

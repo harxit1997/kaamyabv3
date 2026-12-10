@@ -6,6 +6,7 @@ import { createContext, useContext, useRef, useState } from 'react';
 import { Keyboard } from 'lucide-react';
 import { api } from '../../api.js';
 import { useT } from './lang.jsx';
+import { FEATURES } from '../../features.js';
 
 const KEY = 'kaamyab.typeLang';
 const TypingCtx = createContext({ lang: 'en', noKey: () => {} });
@@ -19,6 +20,12 @@ async function convert(word, lang) {
 
 /** Holds the typing language for the fields inside it, with the English · हिंदी · मराठी switch on top. */
 export function TypingLang({ children }) {
+  // Hidden for now (web/src/features.js): no bar, and every field types plain text.
+  if (!FEATURES.typeInHindiMarathi) return children;
+  return <TypingLangOn>{children}</TypingLangOn>;
+}
+
+function TypingLangOn({ children }) {
   const t = useT();
   const [lang, setLang] = useState(() => (['hi', 'mr'].includes(localStorage.getItem(KEY)) ? localStorage.getItem(KEY) : 'en'));
   const [missing, setMissing] = useState(false);

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Briefcase, Home, Network, SquarePlus, Wallet } from 'lucide-react';
+import { Briefcase, Home, Network, SquarePlus, Users, Wallet } from 'lucide-react';
+import { FEATURES } from '../../features.js';
 import { api } from '../../api.js';
 import { AdminLangProvider, LangSwitch, adminLang, adminLocale, translate, useT } from './lang.jsx';
 
@@ -29,8 +30,8 @@ function ShellInner({ children }) {
     ['/admin/jobs/new', SquarePlus, t('Post a job'), posting],
     ['/admin/jobs', Briefcase, t('Jobs'), pathname.startsWith('/admin/jobs') && !posting],
     ['/admin/leads', Network, t('Kaamyab leads')],
-    // All callers is hidden for now; the route /admin/callers still works. Put this line back to show it:
-    // ['/admin/callers', Users, 'All callers'],
+    // Hidden for now: set FEATURES.allCallers in web/src/features.js (see docs/hidden-features.md).
+    ...(FEATURES.allCallers ? [['/admin/callers', Users, t('All callers')]] : []),
     ['/admin/plan', Wallet, t('Plan')],
   ];
   return (
