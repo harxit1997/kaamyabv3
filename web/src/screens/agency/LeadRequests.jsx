@@ -81,6 +81,7 @@ function Inner() {
                     : l.status === 'calling' && l.dial?.status === 'failed' ? t(DIAL_FAIL[l.dial.reason] || DIAL_FAIL.failed)
                     : l.status === 'calling' && ['dialing', 'retry'].includes(l.dial?.status) ? t('Ringing their phone · try {n} of 3', { n: Math.min(3, l.tries + 1) })
                     : l.status === 'calling' && l.dial?.status === 'connected' ? t('On the call now')
+                    : l.status === 'calling' && d.phoneLine ? t('Not rung yet. Press Call now.')
                     : l.status === 'calling' ? t('Waiting: no phone line. Play the call here.')
                       : l.status === 'no_answer' ? (l.tries === 1 ? t('1 try in 48 hours') : t('{n} tries in 48 hours', { n: l.tries }))
                         : l.status === 'declined' ? t('Still open to other jobs') : '';
@@ -89,7 +90,7 @@ function Inner() {
                       <td><div>{l.name}</div><div className="sub">{l.area}{l.km !== null ? ` · ${l.km} km` : ''}</div></td>
                       <td><div><span className={`dot ${tone}`} />{what}</div><div className="sub" style={{ marginLeft: 16 }}>{sub}</div></td>
                       <td>{l.phone ? <span className="mono">{l.phone.replace(/(\d{5})(\d{5})/, '$1 $2')}</span> : <span className="card-sub">{t('Locked')}</span>}
-                        {l.status === 'calling' && l.dial?.status === 'failed' && <button className="link-accent" style={{ marginLeft: 14 }} disabled={busy === l.id} onClick={() => dial(l)}>{t('Call again')}</button>}
+                        {l.status === 'calling' && d.phoneLine && (!l.dial || l.dial.status === 'failed') && <button className="link-accent" style={{ marginLeft: 14 }} disabled={busy === l.id} onClick={() => dial(l)}>{busy === l.id ? t('Calling…') : l.dial ? t('Call again') : t('Call now')}</button>}
                         {l.status === 'calling' && l.dial?.status !== 'connected' && <button className="link-accent" style={{ marginLeft: 14 }} onClick={() => play(l)}>{t('Play the call (demo)')}</button>}
                         {l.status === 'accepted' && l.candidateId && <Link className="link-accent" style={{ marginLeft: 14 }} to={`/admin/jobs/${id}/candidates/${l.candidateId}`}>{t('Scorecard')}</Link>}
                       </td>

@@ -454,7 +454,7 @@ admin.post('/jobs/:id/lead-requests', wrap(async (req, res) => {
   }
   res.status(201).json({ requested: made.length, skipped: ids.length - made.length });
 }));
-admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()) })));
+admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()), phoneLine: line.inboundReady() && providers.phoneConfigured() })));
 // Ring the worker again for a lead call still waiting (after a failed dial or no pickup).
 admin.post('/lead-requests/:id/dial', wrap(async (req, res) => {
   const lr = net.getLeadRequest(req.params.id);
