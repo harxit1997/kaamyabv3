@@ -90,7 +90,7 @@ function JobsInner() {
   const [details, setDetails] = useState({});
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
-  const [closing, setClosing] = useState(null); // job waiting for 'are you sure'
+  const [closing, setClosing] = useState(null); // job waiting for 'are you sure' (close or reopen)
 
   const tab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'long';
   const q = params.get('q') || '';
@@ -137,7 +137,7 @@ function JobsInner() {
 
   const open = (j) => navigate(`/admin/jobs/${j.id}/candidates`);
   const setStatus = async (j, sure = false) => {
-    if (j.status === 'open' && !sure) return setClosing(j);
+    if (!sure) return setClosing(j);
     setClosing(null);
     setBusyId(j.id);
     try { await api.post(`/admin/jobs/${j.id}/status`, { open: j.status !== 'open' }); await load(); } finally { setBusyId(''); }
@@ -199,9 +199,9 @@ function JobsInner() {
       )}
       <ConfirmDialog
         open={!!closing}
-        title={closing ? `Are you sure you want to close job ${closing.number}, ${closing.role} · ${closing.area}?` : ''}
-        body="It moves to Closed, and callers to your hiring line are no longer offered it. You can reopen it at any time."
-        confirmLabel="Close job"
+        title={closing ? `Are you sure you want to ${closing.status === 'open' ? 'close' : 'reopen'} job ${closing.number}, ${closing.role} · ${closing.area}?` : ''}
+        body={closing?.status === 'open' ? "It moves to Closed, and callers to your hiring line are no longer offered it. You can reopen it at any time." : "It moves back to your open jobs, and callers to your hiring line can be offered it again."}
+        confirmLabel={closing?.status === 'open' ? 'Close job' : 'Reopen job'}
         onConfirm={() => setStatus(closing, true)}
         onCancel={() => setClosing(null)}
       />

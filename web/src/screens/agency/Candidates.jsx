@@ -69,7 +69,7 @@ function Inner() {
   };
   const [asking, setAsking] = useState(false);
   const toggleJob = async (sure = false) => {
-    if (job.status === 'open' && sure !== true) return setAsking(true);
+    if (sure !== true) return setAsking(true);
     setAsking(false);
     setBusy(true);
     try { await api.post(`/admin/jobs/${id}/status`, { open: job.status !== 'open' }); await load(); } catch (e) { setError(e.message); } finally { setBusy(false); }
@@ -169,9 +169,9 @@ function Inner() {
       {job && (
         <ConfirmDialog
           open={asking}
-          title={`Are you sure you want to close job ${job.number}, ${job.label}?`}
-          body="It moves to Closed, and callers to your hiring line are no longer offered it. You can reopen it at any time."
-          confirmLabel="Close job"
+          title={`Are you sure you want to ${job.status === 'open' ? 'close' : 'reopen'} job ${job.number}, ${job.label}?`}
+          body={job.status === 'open' ? "It moves to Closed, and callers to your hiring line are no longer offered it. You can reopen it at any time." : "It moves back to your open jobs, and callers to your hiring line can be offered it again."}
+          confirmLabel={job.status === 'open' ? 'Close job' : 'Reopen job'}
           onConfirm={() => toggleJob(true)}
           onCancel={() => setAsking(false)}
         />
