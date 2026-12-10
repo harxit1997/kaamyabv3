@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { api } from '../../api.js';
 import Shell, { ErrorBox, Loading, ago } from './Shell.jsx';
 
@@ -70,9 +70,6 @@ export default function Today() {
         <div>
           <div className="crumb">{date}</div>
           <h1>Today</h1>
-        </div>
-        <div className="actions">
-          <Link className="btn btn-black" to="/admin/jobs/new"><Plus size={17} /> New job</Link>
         </div>
       </div>
       <HowItWorks />
