@@ -10,6 +10,7 @@ import express from 'express';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { adminLangMiddleware } from './admin-lang.js';
 
 // Optional local .env (never required). Docker passes env vars directly.
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -341,6 +342,7 @@ app.post('/api/tts', anyLogin, wrap(async (req, res) => {
 
 const admin = express.Router();
 admin.use(auth.requireAdmin);
+admin.use(adminLangMiddleware); // X-Admin-Lang: agency screens in en, hi or mr (server/admin-lang.js)
 admin.get('/jobs', wrap((req, res) => res.json(svc.jobsOverview())));
 admin.get('/jobs/:id/dashboard', wrap((req, res) => res.json(svc.jobDashboard(req.params.id))));
 // CSV of every candidate for one job (optionally one status). Opens in Excel with Hindi/Marathi intact.
