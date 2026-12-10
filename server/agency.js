@@ -383,6 +383,8 @@ export function candidatesForJob(agencyId, jobId) {
       note: txStored(c.note || ''), slotLabel: c.slot ? slotText(c.slot, reqLang()) : null, retryAt: c.retry_at || null,
       met: c.scorecard?.total ? c.scorecard.met : null, total: c.scorecard?.total || null,
       isNew: (c.called_at || c.applied_at) > seenAt,
+      // The last confirm call (Kaamyab called to check they applied and are still free).
+      availability: c.availability ? { status: c.availability.status, join: c.availability.join || null, keepCalling: c.availability.keepCalling ?? null, at: c.availability.at, callId: c.availability.callId } : null,
     };
   };
   const rows = cands.map(row).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1) || (b.intent ?? -1) - (a.intent ?? -1) || b.at - a.at);

@@ -18,6 +18,7 @@ import jobs from './jobs.js';
 import candidate from './candidate.js';
 import newjob from './newjob.js';
 import leads from './leads.js';
+import confirm from './confirm.js';
 
-export default { ...common, ...today, ...jobs, ...candidate, ...newjob, ...leads };
-export const FILES = { common, today, jobs, candidate, newjob, leads };
+export default { ...common, ...today, ...jobs, ...candidate, ...newjob, ...leads, ...confirm };
+export const FILES = { common, today, jobs, candidate, newjob, leads, confirm };

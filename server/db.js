@@ -170,6 +170,33 @@ db.exec('CREATE INDEX IF NOT EXISTS candidates_by_worker ON candidates(worker_id
 try { db.exec('ALTER TABLE workers ADD COLUMN skills TEXT'); } catch { /* column already exists */ }
 // Skilled trades: level, own tools, last workplace, how they like to work (JSON).
 try { db.exec('ALTER TABLE workers ADD COLUMN trade_info TEXT'); } catch { /* column already exists */ }
+// The last confirm call's result on an application: { status, join, keepCalling, at, callId }.
+try { db.exec('ALTER TABLE candidates ADD COLUMN availability TEXT'); } catch { /* column already exists */ }
+// Confirm calls: Kaamyab calls a worker the agency selected, to check they applied and are still free.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS confirm_calls (
+    id TEXT PRIMARY KEY,
+    agency_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    candidate_id TEXT NOT NULL,
+    worker_id TEXT,
+    phone TEXT,
+    lang TEXT,
+    status TEXT NOT NULL,
+    mode TEXT,
+    state TEXT,
+    result TEXT,
+    transcript TEXT,
+    attempt_id TEXT,
+    interaction_id TEXT,
+    tries INTEGER NOT NULL DEFAULT 0,
+    duration INTEGER,
+    note TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS confirm_calls_by_job ON confirm_calls(job_id);
+`);
 
 const parse = (s) => (s ? JSON.parse(s) : null);
 
@@ -198,7 +225,7 @@ export function jobCount() {
 
 // ------------------------------------------------------------------ candidates
 
-const CAND_COLS = ['user_id', 'name', 'phone', 'lang', 'job_id', 'status', 'slot', 'rematch_job_id', 'summary', 'note', 'retry_at', 'human_callback', 'decision', 'decision_reason', 'applied_at', 'called_at', 'ended_at', 'state', 'scorecard', 'phone_call', 'worker_id', 'agency_id', 'channel', 'referred_by', 'lead_request_id', 'fit_pct', 'intent_pct'];
+const CAND_COLS = ['user_id', 'name', 'phone', 'lang', 'job_id', 'status', 'slot', 'rematch_job_id', 'summary', 'note', 'retry_at', 'human_callback', 'decision', 'decision_reason', 'applied_at', 'called_at', 'ended_at', 'state', 'scorecard', 'phone_call', 'worker_id', 'agency_id', 'channel', 'referred_by', 'lead_request_id', 'fit_pct', 'intent_pct', 'availability'];
 
 export function insertCandidate(c) {
   const cols = ['id', ...CAND_COLS];
@@ -210,12 +237,12 @@ export function insertCandidate(c) {
 export function updateCandidate(id, patch) {
   const keys = Object.keys(patch).filter((k) => CAND_COLS.includes(k));
   if (!keys.length) return;
-  const vals = keys.map((k) => (k === 'state' || k === 'scorecard' || k === 'phone_call' ? JSON.stringify(patch[k]) : patch[k] ?? null));
+  const vals = keys.map((k) => (k === 'state' || k === 'scorecard' || k === 'phone_call' || k === 'availability' ? JSON.stringify(patch[k]) : patch[k] ?? null));
   db.prepare(`UPDATE candidates SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...vals, id);
 }
 
 function rowToCandidate(r) {
-  return r ? { ...r, human_callback: !!r.human_callback, state: parse(r.state), scorecard: parse(r.scorecard), phone_call: parse(r.phone_call) } : null;
+  return r ? { ...r, human_callback: !!r.human_callback, state: parse(r.state), scorecard: parse(r.scorecard), phone_call: parse(r.phone_call), availability: parse(r.availability) } : null;
 }
 
 export function getCandidate(id) {

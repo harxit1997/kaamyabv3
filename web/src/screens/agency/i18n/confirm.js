@@ -1,0 +1,68 @@
+// Translations for confirm calls on a job's Applications page (Candidates.jsx, ConfirmCall.jsx).
+export default {
+  'Call to confirm': { hi: 'पुष्टि के लिए कॉल करें', mr: 'खात्रीसाठी कॉल करा' },
+  'Call 1 to confirm': { hi: '1 को पुष्टि के लिए कॉल करें', mr: '1 ला खात्रीसाठी कॉल करा' },
+  'Call {n} to confirm': { hi: '{n} को पुष्टि के लिए कॉल करें', mr: '{n} जणांना खात्रीसाठी कॉल करा' },
+  'Tick workers to call them': { hi: 'जिन्हें कॉल करना है उन्हें चुनें', mr: 'ज्यांना कॉल करायचा त्यांना निवडा' },
+  'Kaamyab calls each one from your hiring number and asks if they applied and are still free.': {
+    hi: 'कामयाब आपके भर्ती नंबर से हर एक को कॉल करके पूछता है कि क्या उन्होंने अप्लाई किया था और क्या वे अभी भी खाली हैं।',
+    mr: 'कामयाब तुमच्या भरती नंबरवरून प्रत्येकाला कॉल करून विचारतो की त्यांनी अर्ज केला होता का आणि ते अजून मोकळे आहेत का.',
+  },
+  'No phone line yet: you run each call here, answering as the worker.': {
+    hi: 'अभी फ़ोन लाइन नहीं है: हर कॉल यहीं चलाइए, कामगार की जगह जवाब देकर।',
+    mr: 'अजून फोन लाइन नाही: प्रत्येक कॉल इथेच चालवा, कामगाराच्या जागी उत्तर देऊन.',
+  },
+  'Kaamyab is calling 1 worker on the phone.': { hi: 'कामयाब 1 कामगार को फ़ोन कर रहा है।', mr: 'कामयाब 1 कामगाराला फोन करत आहे.' },
+  'Kaamyab is calling {n} workers on the phone.': { hi: 'कामयाब {n} कामगारों को फ़ोन कर रहा है।', mr: 'कामयाब {n} कामगारांना फोन करत आहे.' },
+  '1 call is ready to run here.': { hi: '1 कॉल यहाँ चलाने के लिए तैयार है।', mr: '1 कॉल इथे चालवण्यासाठी तयार आहे.' },
+  '{n} calls are ready to run here.': { hi: '{n} कॉल यहाँ चलाने के लिए तैयार हैं।', mr: '{n} कॉल इथे चालवण्यासाठी तयार आहेत.' },
+  '1 skipped: already being called or already working.': { hi: '1 छोड़ा गया: पहले से कॉल हो रहा है या काम पर लग चुके हैं।', mr: '1 वगळला: आधीच कॉल सुरू आहे किंवा कामावर लागले आहेत.' },
+  '{n} skipped: already being called or already working.': { hi: '{n} छोड़े गए: पहले से कॉल हो रहा है या काम पर लग चुके हैं।', mr: '{n} वगळले: आधीच कॉल सुरू आहे किंवा कामावर लागले आहेत.' },
+  '1 call to run here:': { hi: 'यहाँ चलाने के लिए 1 कॉल:', mr: 'इथे चालवायचा 1 कॉल:' },
+  '{n} calls to run here:': { hi: 'यहाँ चलाने के लिए {n} कॉल:', mr: 'इथे चालवायचे {n} कॉल:' },
+  'Run call with {name}': { hi: '{name} के साथ कॉल चलाएँ', mr: '{name} सोबत कॉल चालवा' },
+  'Asked not to be called again': { hi: 'दोबारा कॉल न करने को कहा', mr: 'पुन्हा कॉल करू नका असं सांगितलं' },
+  'Call again': { hi: 'फिर से कॉल करें', mr: 'पुन्हा कॉल करा' },
+  'Confirmed: can start {when}': { hi: 'पुष्टि हुई: {when} से शुरू कर सकते हैं', mr: 'खात्री झाली: {when} पासून सुरू करू शकतात' },
+
+  // results (RESULT in ConfirmCall.jsx)
+  'Calling to confirm': { hi: 'पुष्टि के लिए कॉल हो रहा है', mr: 'खात्रीसाठी कॉल सुरू आहे' },
+  'Confirmed: applied and free to start': { hi: 'पुष्टि हुई: अप्लाई किया था और शुरू करने को तैयार', mr: 'खात्री झाली: अर्ज केला होता आणि सुरू करायला तयार' },
+  'Not available now': { hi: 'अभी उपलब्ध नहीं', mr: 'आत्ता उपलब्ध नाही' },
+  'Says they did not apply': { hi: 'कहते हैं अप्लाई नहीं किया', mr: 'म्हणतात अर्ज केला नाही' },
+  'Wants to talk to a person': { hi: 'किसी इंसान से बात करना चाहते हैं', mr: 'माणसाशी बोलायचं आहे' },
+  'No clear answer': { hi: 'साफ़ जवाब नहीं मिला', mr: 'स्पष्ट उत्तर मिळालं नाही' },
+  'Did not pick up': { hi: 'फ़ोन नहीं उठाया', mr: 'फोन उचलला नाही' },
+  'Call ended': { hi: 'कॉल खत्म', mr: 'कॉल संपला' },
+
+  // start days
+  'Tomorrow': { hi: 'कल', mr: 'उद्या' },
+  'Day after tomorrow': { hi: 'परसों', mr: 'परवा' },
+  'Immediately': { hi: 'तुरंत', mr: 'लगेच' },
+  'Monday': { hi: 'सोमवार', mr: 'सोमवार' },
+  'Tuesday': { hi: 'मंगलवार', mr: 'मंगळवार' },
+  'Wednesday': { hi: 'बुधवार', mr: 'बुधवार' },
+  'Thursday': { hi: 'गुरुवार', mr: 'गुरुवार' },
+  'Friday': { hi: 'शुक्रवार', mr: 'शुक्रवार' },
+  'Saturday': { hi: 'शनिवार', mr: 'शनिवार' },
+  'Sunday': { hi: 'रविवार', mr: 'रविवार' },
+  'soon': { hi: 'जल्द', mr: 'लवकरच' },
+
+  // the call in the browser
+  'Confirm call with {name}': { hi: '{name} के साथ पुष्टि कॉल', mr: '{name} सोबत खात्री कॉल' },
+  'No phone call was placed. Answer as the worker would on the phone; Kaamyab decides the result the same way.': {
+    hi: 'कोई फ़ोन कॉल नहीं गई। कामगार फ़ोन पर जैसे जवाब देता, वैसे जवाब दीजिए; कामयाब नतीजा उसी तरह तय करता है।',
+    mr: 'फोन कॉल केला गेला नाही. कामगार फोनवर जसं उत्तर देईल तसं उत्तर द्या; कामयाब निकाल त्याच पद्धतीने ठरवतो.',
+  },
+  'From tomorrow': { hi: 'कल से', mr: 'उद्यापासून' },
+  '(no reply)': { hi: '(कोई जवाब नहीं)', mr: '(उत्तर नाही)' },
+  'No reply': { hi: 'जवाब नहीं', mr: 'उत्तर नाही' },
+  'I want to talk to a person': { hi: 'मुझे किसी इंसान से बात करनी है', mr: 'मला माणसाशी बोलायचं आहे' },
+  'Wants a person': { hi: 'इंसान से बात', mr: 'माणसाशी बोलणं' },
+  'What the worker says': { hi: 'कामगार क्या कहता है', mr: 'कामगार काय म्हणतो' },
+  'Or type what the worker says': { hi: 'या कामगार का जवाब लिखें', mr: 'किंवा कामगाराचं उत्तर लिहा' },
+  'Send': { hi: 'भेजें', mr: 'पाठवा' },
+  'Result': { hi: 'नतीजा', mr: 'निकाल' },
+  'Done': { hi: 'हो गया', mr: 'झालं' },
+  'Stop for now': { hi: 'अभी रोकें', mr: 'आत्ता थांबवा' },
+};

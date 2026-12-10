@@ -28,6 +28,7 @@ Logins:
 | LLM conversation (sarvam-105b) | `SARVAM_API_KEY`, `CONVERSATION_MODE` = `llm` (the default when a key is set) | Rule-based replies |
 | **Inbound hiring line** (real calls to the agency number) | `SARVAM_VA_TOOL_KEY`, `SARVAM_VA_AGENT_NUMBER`, `PUBLIC_URL`, plus the agent set up in the Sarvam console (`docs/sarvam-inbound.md`) | The number is shown; calls run in the browser |
 | Outbound calls (Call me, soft-lead calls) | All `SARVAM_VA_*` and `PUBLIC_URL` | "Play the call (demo)" runs it in the browser |
+| Confirm calls (agency ticks workers, Kaamyab calls to check they applied and are still free) | All `SARVAM_VA_*`, `SARVAM_VA_TOOL_KEY`, `PUBLIC_URL`, and the number in `OUTBOUND_ALLOW` (`docs/sarvam-confirm-calls.md`) | "Run call with …" runs it in the browser, the recruiter answering for the worker |
 | Durable data across redeploys | `DATABASE_URL` (hosted Postgres) | SQLite file in `DATA_DIR` only |
 | Call recordings | `SARVAM_VA_API_KEY`, `SARVAM_VA_ORG_ID`, `SARVAM_VA_WORKSPACE_ID` | Transcript only |
 
@@ -42,12 +43,13 @@ Logins:
 | `engine/scorecard.js`, `engine/scores.js` | Must-haves with evidence, fit %, intent % with stored signals |
 | `voice-line.js` | **Inbound hiring line.** Sarvam agent tools `start` / `turn`, the end-of-call webhook (stores the transcript, closes cut-off calls as a call back, replays the agent's variables if the tools were never used), the recording proxy, and the agent prompt and setup text |
 | `phone.js`, `providers/sarvam-phone.js` | Outbound calls through Sarvam Voice Agents |
+| `engine/confirm.js`, `confirm-calls.js` | **Confirm calls.** The engine (applied? still free? start day, or call later?) decides confirmed, not available, not applied, person, unclear; `confirm-calls.js` creates, dials, runs and records them (`confirm_calls` table, `candidates.availability`, worker status) |
 | `agency.js` | Agency screens: Today, paste-a-listing parser, share kit (WhatsApp text in 3 languages, job link), candidates by tab, scorecard, job link, call request |
 | `network.js` | Soft leads: eligible masked leads, lead requests, contact reveal only after a yes, billing log (record only) |
 | `service.js` | Jobs, sessions, workers, placements, per-call tokens |
 | `billing.js` | Packs: shortlisted candidates per 30 days, calls included, carry-over, extras, the fit-rate warning (record only) |
 | `pg-store.js` | Hosted Postgres (`DATABASE_URL`): loads the saved copy into SQLite at start (before seeding), saves the whole database as one row every 5 s when something changed and on SIGTERM/SIGINT, refuses to start if Postgres is unreachable, and stops saving if a newer instance takes over |
-| `db.js` | `node:sqlite` schema: `jobs`, `candidates`, `turns`, `users`, `sessions`, `agencies`, `workers`, `placements`, `lead_requests`, `billing_events`, `line_stats` |
+| `db.js` | `node:sqlite` schema: `jobs`, `candidates`, `turns`, `users`, `sessions`, `agencies`, `workers`, `placements`, `lead_requests`, `billing_events`, `line_stats`, `confirm_calls` |
 | `auth.js`, `limits.js` | Logins; usage limits for a public link (over a limit, the call runs in Demo mode) |
 | `realtime.js`, `providers/` | Sarvam realtime STT/TTS over WebSocket, the 105b chat calls, the rules-mode agent |
 | `seed.js`, `seed-data.js`, `seed-v3.js` | Demo data played through the real engine, plus agencies, the worker pool, soft leads and placements |
@@ -58,7 +60,7 @@ Logins:
 | Area | Routes |
 |---|---|
 | Public | `GET /api/status`, `GET /api/line/:slug/jobs/:num`, `POST /api/line/:slug/jobs/:num/call`, `POST /api/line/:slug/try` |
-| Sarvam | `POST /api/voice/sarvam/start`, `POST /api/voice/sarvam/turn` (header `X-Kaamyab-Key`), `POST /api/webhooks/sarvam-inbound`, `POST /api/webhooks/sarvam-voice/:id` |
+| Sarvam | `POST /api/voice/sarvam/start`, `POST /api/voice/sarvam/turn` (header `X-Kaamyab-Key`), `POST /api/webhooks/sarvam-inbound`, `POST /api/webhooks/sarvam-voice/:id`, `POST /api/webhooks/sarvam-confirm/:id` |
 | Calls | `/api/sessions/:id/*`, allowed for that call's worker, the admin, or a per-call token |
 | Agency | `/api/admin/*`, covering today, board (Jobs screen), parse-listing, jobs, jobs/:id/seen, share, trades, candidates, scorecards, soft-leads, lead-requests, placements, plan, callers, billing and phone-line |
 | Worker app | `/api/w/*` |

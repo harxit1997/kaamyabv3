@@ -1,0 +1,215 @@
+// Confirm calls: Kaamyab calls a worker the agency ticked to check they applied and are still free.
+// The engine (engine/confirm.js) decides the outcome; confirm-calls.js writes it to the records.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as store from '../db.js';
+import * as net from '../network.js';
+import * as agency from '../agency.js';
+import * as cf from '../confirm-calls.js';
+import { createConfirm, respond, start, resultOf } from '../engine/confirm.js';
+import { seedIfEmpty } from '../seed.js';
+
+await seedIfEmpty({ quiet: true });
+
+const fresh = (lang = 'hi') => start(createConfirm({ lang, name: 'Ramesh', agency: 'QuickStaff', role: 'Security guard', area: 'Hinjewadi' })).state;
+const say = (s, ...answers) => {
+  for (const a of answers) s = respond(s, typeof a === 'string' ? { text: a, confidence: 0.9 } : a).state;
+  return s;
+};
+
+// ---------------------------------------------------------------- engine
+
+test('engine: greeting names the agency, says the call is recorded and that Kaamyab never asks for money', () => {
+  const { messages } = start(createConfirm({ lang: 'en', name: 'Ramesh', agency: 'QuickStaff', role: 'Security guard', area: 'Hinjewadi' }));
+  const all = messages.map((m) => m.text).join(' ');
+  assert.match(all, /QuickStaff/);
+  assert.match(all, /recorded/);
+  assert.match(all, /never asks you for money/);
+  assert.match(all, /Security guard job in Hinjewadi/);
+});
+
+test('engine: applied yes, available yes, a day -> confirmed with that day', () => {
+  const s = say(fresh(), 'haan', 'haan chahiye', 'kal se');
+  assert.equal(s.done, true);
+  assert.equal(s.outcome, 'confirmed');
+  assert.deepEqual(resultOf(s), { outcome: 'confirmed', applied: true, available: true, join: 'tomorrow', keepCalling: null });
+});
+
+test('engine: Marathi yes, no day said twice -> still confirmed, day unknown', () => {
+  const s = say(fresh('mr'), 'होय', 'हो', 'माहीत नाही', 'बघू');
+  assert.equal(s.outcome, 'confirmed');
+  assert.equal(resultOf(s).join, null);
+});
+
+test('engine: never applied -> not_applied, nothing else asked', () => {
+  const r = respond(fresh('en'), { text: 'no I did not', confidence: 0.9 });
+  assert.equal(r.state.outcome, 'not_applied');
+  assert.equal(r.messages.length, 1);
+  assert.equal(resultOf(r.state).available, null);
+});
+
+test('engine: not available, may call later -> not_available, keepCalling yes', () => {
+  const s = say(fresh(), 'haan', 'nahi, ab nahi chahiye', 'haan');
+  assert.equal(s.outcome, 'not_available');
+  assert.equal(resultOf(s).keepCalling, true);
+});
+
+test('engine: not available, do not call -> keepCalling no', () => {
+  const s = say(fresh('en'), 'yes', 'no', 'no');
+  assert.equal(s.outcome, 'not_available');
+  assert.equal(resultOf(s).keepCalling, false);
+});
+
+test('engine: a "no" is never read as a yes', () => {
+  const s = say(fresh(), 'haan', 'nahi');
+  assert.equal(s.answers.available.value, false);
+  assert.equal(s.step, 'later');
+});
+
+test('engine: "no" to when can you start -> not available after all', () => {
+  const s = say(fresh('en'), 'yes', 'yes', 'no', 'yes');
+  assert.equal(s.outcome, 'not_available');
+  assert.equal(s.answers.available.value, false);
+});
+
+test('engine: unclear twice -> unclear; one miss gets a simpler question', () => {
+  const r1 = respond(fresh('en'), { text: 'hmm the weather', confidence: 0.9 });
+  assert.equal(r1.state.done, false);
+  assert.match(r1.messages.map((m) => m.text).join(' '), /Did you call about the Security guard job/);
+  const r2 = respond(r1.state, { text: 'blue', confidence: 0.9 });
+  assert.equal(r2.state.outcome, 'unclear');
+});
+
+test('engine: silence twice -> unclear', () => {
+  assert.equal(say(fresh(), { silence: true }, { silence: true }).outcome, 'unclear');
+});
+
+test('engine: low confidence is asked again, not guessed', () => {
+  const r = respond(fresh(), { text: 'haan', confidence: 0.3 });
+  assert.equal(r.state.done, false);
+  assert.equal(r.state.step, 'applied');
+});
+
+test('engine: "talk to a person" ends the call at any step', () => {
+  assert.equal(say(fresh(), 'haan', 'insaan se baat karni hai').outcome, 'human');
+  assert.equal(say(fresh('en'), { action: 'human' }).outcome, 'human');
+});
+
+test('engine: "repeat" repeats the question without using a try', () => {
+  const r = respond(fresh('en'), { text: 'repeat', confidence: 0.9 });
+  assert.equal(r.state.tries, 0);
+  assert.match(r.messages[0].text, /You applied for/);
+});
+
+test('engine: pure, the input state is not changed', () => {
+  const s0 = fresh();
+  const copy = JSON.parse(JSON.stringify(s0));
+  respond(s0, { text: 'haan', confidence: 0.9 });
+  assert.deepEqual(s0, copy);
+});
+
+// ---------------------------------------------------------------- records
+
+const jobId = 'job-214';
+const pick = (n = 1) => store.listCandidatesForJob(jobId).filter((c) => c.phone && !['calling', 'on_call'].includes(c.status) && net.workerByPhone(c.phone)?.status !== 'placed').slice(0, n);
+
+test('createCalls: one browser call per ticked worker when no phone line; skips other jobs and duplicates', () => {
+  const [a, b] = pick(2);
+  const out = cf.createCalls('quickstaff', jobId, [a.id, b.id, 'nope']);
+  assert.equal(out.created.length, 2);
+  assert.ok(out.created.every((c) => c.mode === 'browser' && c.status === 'queued'));
+  assert.deepEqual(out.skipped.map((s) => s.reason), ['not_this_job']);
+  // A second tick while the first is still waiting does not make another call.
+  assert.equal(cf.createCalls('quickstaff', jobId, [a.id]).skipped[0].reason, 'in_progress');
+  assert.equal(store.getCandidate(a.id).availability.status, 'calling');
+});
+
+test('createCalls: phone mode only where canPhone says so', () => {
+  const [, , c] = pick(3);
+  const out = cf.createCalls('quickstaff', jobId, [c.id], { canPhone: () => true });
+  assert.equal(out.created[0].mode, 'phone');
+});
+
+test('createCalls: another agency cannot call for this job', () => {
+  assert.throws(() => cf.createCalls('sakhi', jobId, [pick(1)[0].id]), /Job not found/);
+});
+
+test('a confirmed call updates the call, the application and the worker', () => {
+  const list = cf.listForJob('quickstaff', jobId).filter((c) => c.status === 'queued' && c.mode === 'browser');
+  const call = list[0];
+  const t0 = Date.now();
+  cf.startCall(call.id, { now: t0 });
+  cf.turn(call.id, { text: 'haan' }, t0 + 1000);
+  cf.turn(call.id, { text: 'haan' }, t0 + 2000);
+  const end = cf.turn(call.id, { text: 'parso se' }, t0 + 3000);
+  assert.equal(end.done, true);
+  assert.equal(end.call.status, 'confirmed');
+  const c = store.getCandidate(call.candidateId);
+  assert.equal(c.availability.status, 'confirmed');
+  assert.equal(c.availability.join, 'dayafter');
+  const w = net.workerByPhone(c.phone);
+  assert.equal(w.join_key, 'dayafter');
+  assert.equal(w.last_active_at, t0 + 3000);
+  // Shown on the job's Applications page.
+  const rows = Object.values(agency.candidatesForJob('quickstaff', jobId).tabs).flat();
+  assert.equal(rows.find((r) => r.id === c.id).availability.status, 'confirmed');
+});
+
+test('"do not call me" sets the worker not_looking and withdraws consent', () => {
+  const call = cf.listForJob('quickstaff', jobId).find((c) => c.status === 'queued' && c.mode === 'browser');
+  cf.startCall(call.id);
+  cf.turn(call.id, { text: 'haan' });
+  cf.turn(call.id, { text: 'nahi' });
+  const end = cf.turn(call.id, { text: 'nahi' });
+  assert.equal(end.call.status, 'not_available');
+  const w = net.workerByPhone(store.getCandidate(call.candidateId).phone);
+  assert.equal(w.status, 'not_looking');
+  assert.equal(w.consent, false);
+});
+
+test('webhook: a phone call that never connected is no_answer and can be called again', () => {
+  const call = cf.listForJob('quickstaff', jobId).find((c) => c.mode === 'phone');
+  const fake = async () => 'att-1';
+  return cf.dial(call.id, fake, { publicUrl: 'https://x', webhookToken: () => 't' }).then((d) => {
+    assert.equal(d.status, 'dialing');
+    const after = cf.endFromWebhook(call.id, { status: 'no_answer', duration: 0 });
+    assert.equal(after.status, 'no_answer');
+    assert.equal(store.getCandidate(call.candidateId).availability.status, 'no_answer');
+    assert.equal(cf.requeue('quickstaff', call.id).status, 'queued');
+  });
+});
+
+test('webhook: the line dropped mid-call -> the answers so far decide (unclear)', () => {
+  const call = cf.listForJob('quickstaff', jobId).find((c) => c.mode === 'phone');
+  cf.startCall(call.id, { interactionId: 'int-9' });
+  cf.turn(call.id, { said: 'haan' });
+  const after = cf.endFromWebhook(call.id, { status: 'connected', duration: 40, interaction_transcript: [{ role: 'user', en_text: 'yes' }] });
+  assert.equal(after.status, 'unclear');
+  assert.equal(after.transcript.length, 1);
+});
+
+test('a dialing call with no webhook for 10 minutes becomes no_answer', () => {
+  const c = pick(20).find((x) => !store.getCandidate(x.id).availability);
+  const t0 = Date.now() - 20 * 60000;
+  const { created } = cf.createCalls('quickstaff', jobId, [c.id], { canPhone: () => true, now: t0 });
+  return cf.dial(created[0].id, async () => 'att-2', { publicUrl: 'https://x', webhookToken: () => 't', now: t0 }).then(() => {
+    assert.ok(cf.expireStale() >= 1);
+    assert.equal(cf.getCall(created[0].id).status, 'no_answer');
+  });
+});
+
+test('a worker placed in a job is never called', () => {
+  const c = pick(1)[0];
+  const w = net.workerByPhone(c.phone);
+  net.updateWorker(w.id, { status: 'placed' });
+  assert.equal(cf.createCalls('quickstaff', jobId, [c.id]).skipped[0]?.reason, 'placed');
+  net.updateWorker(w.id, { status: 'available' });
+});
+
+test('engine: "I don\'t know" when to start is not a "no"', () => {
+  const s = say(fresh(), 'haan', 'haan', 'pata nahi');
+  assert.equal(s.done, false);
+  assert.equal(s.step, 'join');
+  assert.equal(say(s, 'pata nahi').outcome, 'confirmed');
+});

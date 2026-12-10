@@ -38,6 +38,8 @@ const line = await import('./voice-line.js');
 const agency = await import('./agency.js');
 const net = await import('./network.js');
 const billing = await import('./billing.js');
+const confirm = await import('./confirm-calls.js');
+const { outboundAllowed, webhookToken: phoneWebhookToken } = await import('./providers/sarvam-phone.js');
 
 // Hosted Postgres (DATABASE_URL): load the saved copy before seeding, so a redeploy keeps its data.
 const { createPgStore, pgConfigured } = await import('./pg-store.js');
@@ -263,16 +265,34 @@ const phoneOpts = () => {
 };
 app.post('/api/voice/sarvam/start', wrap(async (req, res) => {
   line.checkToolKey(req);
-  res.json(line.startPhone(req.body || {}));
+  const b = req.body || {};
+  // A confirm call (cf-...): the confirm engine runs it instead of the interview.
+  if (confirm.isConfirmId(b.call_id)) {
+    const out = confirm.startCall(String(b.call_id), { interactionId: b.interaction_id ? String(b.interaction_id).slice(0, 120) : null });
+    return res.json({ call_id: out.call.id, first_message: out.say, language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[out.call.lang] || 'Hindi', caller_known: true });
+  }
+  res.json(line.startPhone(b));
 }));
 app.post('/api/voice/sarvam/turn', wrap(async (req, res) => {
   line.checkToolKey(req);
+  if (confirm.isConfirmId(req.body?.call_id)) {
+    const out = confirm.turn(String(req.body.call_id), { said: req.body.said ?? req.body.text });
+    return res.json({ say: out.say, done: out.done, language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[out.call.lang] || 'Hindi', step: out.call.state?.step || 'end' });
+  }
   const out = await line.phoneTurn(req.body || {}, Date.now(), phoneOpts());
   res.json(out);
   if (out.done && req.body?.call_id && providers.llmConfigured()) improveSummary(String(req.body.call_id));
 }));
+// End of a confirm call (docs/sarvam-confirm-calls.md). The token is the HMAC we gave Sarvam for this call.
+app.post('/api/webhooks/sarvam-confirm/:id', wrap((req, res) => {
+  if (!providers.verifyPhoneWebhook(req.params.id, req.query.token)) return res.status(401).json({ error: 'Bad token' });
+  res.json({ ok: true, call: confirm.endFromWebhook(req.params.id, req.body || {}).status });
+}));
 app.post('/api/webhooks/sarvam-inbound', wrap(async (req, res) => {
   line.checkWebhook(req);
+  // A stored webhook on the agent gets confirm calls too: route them by the call id in the variables.
+  const cfId = req.body?.final_agent_variables?.call_id;
+  if (confirm.isConfirmId(cfId) && confirm.getCall(cfId)) return res.json({ ok: true, call: confirm.endFromWebhook(cfId, req.body).status });
   res.json(line.endPhone(req.body || {}));
 }));
 
@@ -436,6 +456,49 @@ admin.post('/lead-requests/:id/play', wrap((req, res) => {
   const lr = net.getLeadRequest(req.params.id);
   if (!lr || lr.agency_id !== AG()) return res.status(404).json({ error: 'Not found' });
   res.json({ id: lr.candidate_id, token: svc.callToken(lr.candidate_id) });
+}));
+// Confirm calls: the agency ticks applications and Kaamyab calls each worker to check they applied
+// and are still free (server/confirm-calls.js, engine/confirm.js). A real call goes out from the one
+// registered agent number when the line is set up and the number is in OUTBOUND_ALLOW; otherwise
+// the call waits for the recruiter to run it in the browser.
+const canPhone = (p) => line.inboundReady() && providers.phoneConfigured() && outboundAllowed(p);
+async function dialConfirm(id, req) {
+  try {
+    await confirm.dial(id, providers.placePhoneCall, { publicUrl: baseUrl(req), webhookToken: phoneWebhookToken });
+  } catch (e) {
+    console.error('Confirm call failed:', e.message);
+    confirm.fallBackToBrowser(id, e.message);
+  }
+}
+admin.post('/jobs/:id/confirm-calls', wrap(async (req, res) => {
+  const ids = Array.isArray(req.body?.candidateIds) ? req.body.candidateIds.map(String) : [];
+  if (!ids.length) return res.status(400).json({ error: 'Pick at least one worker' });
+  const out = confirm.createCalls(AG(), req.params.id, ids, { canPhone });
+  for (const c of out.created) if (c.mode === 'phone') await dialConfirm(c.id, req);
+  res.status(201).json({ created: out.created.length, phone: out.created.filter((c) => confirm.getCall(c.id).mode === 'phone').length, skipped: out.skipped });
+}));
+admin.get('/jobs/:id/confirm-calls', wrap((req, res) => {
+  confirm.expireStale();
+  res.json({ list: confirm.listForJob(AG(), req.params.id), phoneReady: line.inboundReady() && providers.phoneConfigured() });
+}));
+// Browser mode: the recruiter plays the worker's side of the same call.
+admin.post('/confirm-calls/:id/start', wrap((req, res) => {
+  const call = confirm.callFor(AG(), req.params.id);
+  if (call.mode !== 'browser') return res.status(409).json({ error: 'This call is on the phone' });
+  const out = confirm.startCall(call.id);
+  res.json({ say: out.say, done: out.done, call: out.call });
+}));
+admin.post('/confirm-calls/:id/turn', wrap((req, res) => {
+  const call = confirm.callFor(AG(), req.params.id);
+  if (call.mode !== 'browser') return res.status(409).json({ error: 'This call is on the phone' });
+  const b = req.body || {};
+  const out = confirm.turn(call.id, b.action === 'human' ? { action: 'human' } : b.silence ? {} : { text: typeof b.text === 'string' ? b.text.slice(0, 500) : '', confidence: 0.95 });
+  res.json({ say: out.say, done: out.done, call: out.call });
+}));
+admin.post('/confirm-calls/:id/retry', wrap(async (req, res) => {
+  const call = confirm.requeue(AG(), req.params.id);
+  if (canPhone(call.phone) && call.mode === 'phone') await dialConfirm(call.id, req);
+  res.json(confirm.getCall(call.id));
 }));
 admin.post('/candidates/:id/joined', wrap((req, res) => res.json(net.markJoined(AG(), req.params.id))));
 admin.get('/placements', wrap((req, res) => res.json(net.placementsView(AG()))));
