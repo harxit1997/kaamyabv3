@@ -49,6 +49,9 @@ The console is at indus.sarvam.ai → Voice Agents → Agents → Create from sc
    engine greets in the agency's language). A female voice (the agent is called Riya), speed 1.0,
    model temperature at the lowest ("Compliant").
 2. **Instructions.** Paste the prompt from `/api/admin/phone-line` (it's also `AGENT_PROMPT` in `server/voice-line.js`).
+   It tells the model that the greeting is already spoken (an older prompt said "your first sentence
+   is the greeting", and the model said the greeting twice), to call the tool once per thing the
+   caller says, to speak each line once, and to end the call as soon as `done` is true.
    Name the built-in tools in it: *Change Output Language* when the tool's language changes, *End
    Interaction* when `done` is true.
 3. **Variables.** Add the input variables `call_id` (no default), `first_message` (a short fallback
@@ -74,6 +77,20 @@ The console is at indus.sarvam.ai → Voice Agents → Agents → Create from sc
 8. **Deployment and inbound hours.** Deploy the app version on your number with an inbound config. The
    default window is 09:00–18:00. For a 24×7 line, set `start_time` 00:00, `end_time` 23:59, all seven
    days, timezone `Asia/Kolkata`.
+
+## What the caller hears
+
+1. Greeting, recorded-call line and "Kaamyab never asks for money", then the language.
+2. Name and area, then "what work do you want?". Up to 3 matching open jobs are read out (role,
+   area, pay, shift). The caller picks one by number, or says "none" ("कोई नहीं").
+3. A job picked: that job's interview (must-haves, role questions, pay, start date, read-back, terms).
+4. None of the jobs, work we have no job for ("driver"), or no open job at all: the general profile.
+   "What work do you want?" (skipped if already said), where they worked before and for how long,
+   Aadhaar, age, expected pay, start date. Then "Can we call you about other jobs?". The answers go to
+   the worker's profile, which feeds Kaamyab leads.
+
+Every question is asked at most twice (the second time in simpler words, or as a yes/no question),
+then the call moves on. The same words sent twice by a tool retry count once.
 
 ## 3. Check it
 

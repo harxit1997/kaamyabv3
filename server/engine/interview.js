@@ -58,11 +58,11 @@ const STEP_ORDER = ['language', 'name', 'consent', 'area', 'work', 'pick', 'pref
 const COLLECT_STEPS = new Set(['consent', 'area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'q1', 'q2', 'pay', 'join']);
 
 // Progress bar on the call screen has 9 segments.
-const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, prefer: 1, dates: 2, shift: 2, aadhaar: 2, age: 3, read: 3, police: 3, readback: 3, correct: 3, q1: 4, q2: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, pool: 8, offer: 8, slot: 8, end: 9 };
+const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, prefer: 1, dates: 2, shift: 2, aadhaar: 2, age: 3, read: 3, police: 3, readback: 3, correct: 3, q1: 4, q2: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, pool: 8, offer: 8, slot: 8, end: 9, g_work: 2, g_exp: 3, g_aadhaar: 4, g_age: 5, g_pay: 6, g_join: 7 };
 export const PROGRESS_STEPS = 9;
 
 // Which steps expect a yes/no answer (the UI shows quick-reply buttons for these).
-const YESNO_STEPS = new Set(['consent', 'dates', 'shift', 'aadhaar', 'read', 'police', 'readback', 'offer', 'slot', 'other_roles', 'terms', 'pool']);
+const YESNO_STEPS = new Set(['consent', 'dates', 'shift', 'aadhaar', 'read', 'police', 'readback', 'offer', 'slot', 'other_roles', 'terms', 'pool', 'g_aadhaar']);
 
 // Kinds of work ("families"): a caller asks for security, not for "security supervisor".
 const FAMILY_OF = { security_guard: 'security', security_supervisor: 'security', housekeeping: 'housekeeping', picker: 'warehouse', packer: 'warehouse', loader: 'warehouse', warehouse: 'warehouse', delivery_rider: 'delivery' };
@@ -186,6 +186,19 @@ export function promptFor(state, ctx) {
     }
     case 'prefer':
       return preferMessage(state, ctx);
+    // General profile (no job wanted from the list): what work, past work, Aadhaar, age, pay, start.
+    case 'g_work':
+      return bot(state, m === 'ask' ? 'gen_work_ask' : 'gen_work_simpler', both, { expect: 'free' });
+    case 'g_exp':
+      return bot(state, m === 'ask' ? 'gen_exp_ask' : 'gen_exp_simpler', both, { expect: 'free' });
+    case 'g_aadhaar':
+      return bot(state, m === 'ask' ? 'aadhaar_ask' : 'aadhaar_simpler', both, { expect: 'yesno' });
+    case 'g_age':
+      return bot(state, m === 'ask' ? 'age_ask' : 'age_simpler', both, { expect: 'free' });
+    case 'g_pay':
+      return bot(state, m === 'ask' ? 'pay_ask' : 'pay_simpler', both, { expect: 'free' });
+    case 'g_join':
+      return bot(state, m === 'ask' ? 'join_ask' : 'join_simpler', both, { expect: 'free' });
     case 'pick':
       return pickMessage(state, ctx);
     case 'other_roles': {
@@ -397,8 +410,8 @@ function firstMustStep(job) {
 function escalate(state, hasYesNoFallback) {
   state.tries += 1;
   if (state.tries === 1) state.mode = 'simpler';
-  else if (state.tries === 2) state.mode = hasYesNoFallback ? 'yesno' : 'simpler';
-  else return false;
+  else if (state.tries === 2 && hasYesNoFallback) state.mode = 'yesno';
+  else return false; // asked twice (or the yes/no fallback was tried): move on, never a loop
   return true;
 }
 
@@ -664,13 +677,45 @@ function startPick(s, ctx, roles, messages, { exclude = [], skip = [] } = {}) {
   const offer = open.length ? open : openJobs(s, ctx);
   if (!offer.length) {
     messages.push(bot(s, 'no_jobs', {}));
-    s.noJob = true;
-    goTo(s, 'pool');
+    startGeneral(s, messages);
     return;
   }
   s.prefer = { want, picks: rankJobs(s, offer), families: familiesOf(offer) };
   goTo(s, 'prefer');
 }
+
+/**
+ * The caller wants none of the jobs read out (or there are none): the general profile. A few short
+ * questions about the worker, saved to the Kaamyab network, then consent to be called. Questions
+ * already answered earlier in the call are skipped.
+ */
+function startGeneral(s, messages) {
+  s.noJob = true;
+  s.general = true;
+  s.jobId = null;
+  s.prefer = null;
+  messages.push(bot(s, 'gen_intro', {}));
+  goTo(s, nextGeneral(s));
+}
+
+const GENERAL_STEPS = ['g_work', 'g_exp', 'g_aadhaar', 'g_age', 'g_pay', 'g_join'];
+/** The next general-profile question not answered yet (pool consent when all are done). */
+function nextGeneral(s) {
+  const a = s.answers;
+  const known = {
+    g_work: !!(a.wantedWork || (a.work?.roles || []).some((r) => r !== 'any')),
+    g_exp: !!a.experience,
+    g_aadhaar: a.aadhaar?.has === true || a.aadhaar?.has === false || !!a.aadhaar?.skipped,
+    g_age: !!(a.age?.value || a.age?.skipped),
+    g_pay: !!(a.pay?.value || a.pay?.skipped),
+    g_join: !!(a.join?.key || a.join?.skipped),
+  };
+  const after = GENERAL_STEPS.indexOf(s.step);
+  return GENERAL_STEPS.find((st, i) => i > after && !known[st]) || 'pool';
+}
+
+// "None of these" at the job list (Hindi, Marathi, English, and romanised).
+const NONE_OF_THESE = /(^| )(कोई नहीं|कोई भी नहीं|इनमें से कोई नहीं|इनमे से कोई नहीं|नहीं चाहिए|कोणतीच नाही|कोणतीही नाही|यापैकी नाही|यापैकी कोणतीच नाही|नको|none|none of these|none of them|koi nahi|koi bhi nahi|koi nahin|nahi chahiye|kontich nahi|nako)( |$)/;
 
 /**
  * The caller wants a different job (or kind of work) than the one being discussed or the ones just
@@ -720,7 +765,8 @@ function jobChangeOf(s, ctx, text, ai) {
   if (!change && ai?.intent === 'change' && !aboutQuestions(text)) change = true;
   if (!change) return null;
   const leave = exclude.length ? exclude : want.length ? [] : current;
-  return { exclude: leave, want: want.filter((f) => !leave.includes(f)) };
+  // plain: "something else / none" with no kind of work named either way.
+  return { exclude: leave, want: want.filter((f) => !leave.includes(f)), plain: !exclude.length && !want.length };
 }
 
 /** The hiring-line caller picked a job: the rest of the interview is about it. */
@@ -737,6 +783,11 @@ function chooseJob(s, ctx, jobId, messages) {
 
 /** After pool consent: book a slot (fit, review, rematched) or end the call (not fit / no job). */
 function toOutcome(s, ctx, messages) {
+  if (s.general) {
+    messages.push({ ...bot(s, s.answers.pool?.consent === false ? 'gen_end_no' : 'gen_end_yes', {}), kind: 'end' });
+    finish(s, 'no_jobs');
+    return;
+  }
   if (s.noJob) {
     messages.push({ ...bot(s, 'notfit_end', {}), kind: 'end' });
     finish(s, 'no_jobs');
@@ -830,6 +881,13 @@ export function respond(state, input, ctx) {
   // ---- "I want a different job" (hiring line), at any step after the job list: back to the list
   // with other jobs, or "we have no such job, tell us what you want".
   const change = text && !input.action ? jobChangeOf(s, ctx, text, ai) : null;
+  if (change && s.step === 'pick' && change.plain) {
+    candidate.text_en = candidate.text_en || 'None of these jobs.';
+    startGeneral(s, messages);
+    if (!messages.some((m) => m.step === s.step && m.expect)) messages.push(combine(messages.pop(), promptFor(s, ctx)));
+    for (const m of messages) m.progress = PROGRESS[s.step];
+    return { state: s, candidate, messages, done: false };
+  }
   if (change) {
     candidate.text_en = candidate.text_en || 'Asked for a different job.';
     switchJob(s, ctx, change, text, messages);
@@ -1218,6 +1276,20 @@ export function respond(state, input, ctx) {
         break;
       }
       const roles = extractRoles(text);
+      // Work we have no name for ("driver", "cook"): note their words, never ask the same again.
+      if (!roles.length && extractYesNo(text).value === null && normalize(text).replace(/ /g, '').length >= 3 && sttConf >= 0.5) {
+        s.answers.wantedWork = { roles: [], text, at: input.at ?? Date.now() };
+        extracted = { value: text, confidence: 0.7 };
+        const open = openJobs(s, ctx);
+        if (!open.length) {
+          messages.push(bot(s, 'no_jobs', {}));
+          startGeneral(s, messages);
+          break;
+        }
+        s.prefer = { want: [], picks: rankJobs(s, open), families: familiesOf(open) };
+        goTo(s, 'prefer');
+        break;
+      }
       if (!roles.length && !retryOr(false, () => {})) {
         startPick(s, ctx, ['any'], messages);
         break;
@@ -1239,9 +1311,15 @@ export function respond(state, input, ctx) {
         extracted = yesNo();
         if (extracted.value === true && conf(extracted) >= LOW_CONFIDENCE) picked = jobs[0].id;
         else if (extracted.value === false && conf(extracted) >= LOW_CONFIDENCE) {
-          messages.push(bot(s, 'no_jobs', {}));
-          s.noJob = true;
-          goTo(s, 'pool');
+          startGeneral(s, messages);
+          break;
+        }
+      }
+      if (!picked && jobs.length > 1 && extractPick(text, jobs.length) === null) {
+        const yn = yesNo();
+        if (NONE_OF_THESE.test(normalize(text)) || (yn.value === false && conf(yn) >= LOW_CONFIDENCE)) {
+          extracted = { value: 'none of these', confidence: 0.9 };
+          startGeneral(s, messages);
           break;
         }
       }
@@ -1272,7 +1350,8 @@ export function respond(state, input, ctx) {
         extracted = { value: `job ${ctx.jobs.find((j) => j.id === picked)?.number || picked}`, confidence: 0.9 };
         break;
       }
-      retryOr(false, () => chooseJob(s, ctx, jobs[0].id, messages));
+      // Not understood twice: never push a job on them; note their details instead.
+      retryOr(false, () => startGeneral(s, messages));
       break;
     }
 
@@ -1285,12 +1364,13 @@ export function respond(state, input, ctx) {
       const yn = yesNo();
       const at = input.at ?? Date.now();
       const note = (fams) => {
-        s.answers.wantedWork = { roles: fams, text, at };
+        // A plain "no" keeps the work they named before ("driver"); new words replace it.
+        const keep = !fams.length && s.answers.wantedWork?.text && (yn.value === false || normalize(text).split(' ').length < 2);
+        s.answers.wantedWork = keep ? s.answers.wantedWork : { roles: fams, text, at };
         if (fams.length) s.answers.work = { ...(s.answers.work || {}), roles: fams, text };
         const mk = (l) => ({ wanted: familyText(fams, l, 'or') });
         messages.push(bot(s, fams.length ? 'prefer_noted' : 'prefer_noted_any', { ...mk(lang), __en: mk('en') }));
-        s.noJob = true;
-        goTo(s, 'pool');
+        startGeneral(s, messages);
       };
       if (roles.some((f) => openFams.includes(f))) {
         extracted = { value: roles.join(', '), confidence: 0.9 };
@@ -1381,6 +1461,67 @@ export function respond(state, input, ctx) {
         addReview(s, 'Terms read-back not confirmed');
         goTo(s, 'pool');
       });
+      break;
+    }
+
+    // ---------------------------------------------------------------- general profile
+    // One answer each. Not understood: one simpler try, then move on (never a third ask).
+    case 'g_work': case 'g_exp': case 'g_aadhaar': case 'g_age': case 'g_pay': case 'g_join': {
+      const at = input.at ?? Date.now();
+      const next = () => goTo(s, nextGeneral(s));
+      const onceMore = (skip) => {
+        missed = true;
+        if (s.tries === 0) {
+          s.tries = 1;
+          s.mode = 'simpler';
+          messages.push(combine(bot(s, 'not_understood', {}), promptFor(s, ctx)));
+          return;
+        }
+        skip();
+        next();
+      };
+      const words = normalize(text).split(' ').filter(Boolean).length;
+      if (s.step === 'g_work') {
+        const roles = extractRoles(text).filter((r) => r !== 'any');
+        if (roles.length || (words >= 1 && sttConf >= 0.5)) {
+          const fams = [...new Set(roles.map(familyOf))];
+          s.answers.wantedWork = { roles: fams, text, at };
+          if (fams.length) s.answers.work = { ...(s.answers.work || {}), roles: fams, text };
+          extracted = { value: fams.length ? fams.join(', ') : text, confidence: 0.9 };
+          next();
+        } else onceMore(() => { s.answers.wantedWork = { roles: [], text, at }; });
+      } else if (s.step === 'g_exp') {
+        const yn = extractYesNo(text);
+        if (words >= 1 && sttConf >= 0.5) {
+          s.answers.experience = { none: yn.value === false && words <= 3, text, at };
+          extracted = { value: text, confidence: 0.9 };
+          next();
+        } else onceMore(() => { s.answers.experience = { text: '', skipped: true }; });
+      } else if (s.step === 'g_aadhaar') {
+        extracted = yesNo();
+        if (extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE) {
+          s.answers.aadhaar = { has: extracted.value, text };
+          next();
+        } else onceMore(() => { s.answers.aadhaar = { has: null, skipped: true, text }; });
+      } else if (s.step === 'g_age') {
+        extracted = ageOf();
+        if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
+          s.answers.age = { value: extracted.value, adult: extracted.value >= 18, text };
+          next();
+        } else onceMore(() => { s.answers.age = { value: null, skipped: true, text }; });
+      } else if (s.step === 'g_pay') {
+        extracted = payOf();
+        if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
+          s.answers.pay = { value: extracted.value, text };
+          next();
+        } else onceMore(() => { s.answers.pay = { value: null, skipped: true, text }; });
+      } else {
+        extracted = joinOf();
+        if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
+          s.answers.join = { key: extracted.value, text };
+          next();
+        } else onceMore(() => { s.answers.join = { key: null, skipped: true, text }; });
+      }
       break;
     }
 

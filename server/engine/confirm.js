@@ -13,6 +13,19 @@
 //   human           asked to talk to a person
 //   unclear         could not get a clear answer (two tries, then silence or the line dropped)
 //
+// The lead call (kind 'lead'): the agency asked Kaamyab to check a worker from Kaamyab leads.
+//
+//   looking    "Are you still looking for work?"
+//   interest   "<agency> needs a <role> in <area>, <pay>. Do you want this job? (we share your number)"
+//   join       "When can you start?"   (only when they want it)
+//
+//   confirmed      looking yes, wants this job: the number unlocks for the agency
+//   available      looking yes, not this job: still available for others
+//   not_available  not looking for work now
+//   human, unclear as above
+//
+// Every question is asked at most twice (once more in simpler words), then the call ends politely.
+//
 // Pure: createConfirm(), start() and respond() only read their arguments.
 
 import { extractJoinDate, extractYesNo, wantsHuman, wantsRepeat } from './extract.js';
@@ -63,6 +76,46 @@ const L = {
     mr: 'दुसऱ्या नोकरीसाठी कॉल करू का? हो की नाही.',
     en: 'Shall we call you about other jobs? Yes or no.',
   },
+  lead_greet: {
+    hi: 'नमस्ते {name} जी, मैं रिया, कामयाब से बोल रही हूँ। आपने पहले कामयाब पर काम के लिए कॉल किया था। यह कॉल रिकॉर्ड हो रही है। कामयाब आपसे कभी पैसे नहीं माँगता, एक रुपया भी नहीं।',
+    mr: 'नमस्कार {name}, मी रिया, कामयाबकडून बोलतेय. तुम्ही आधी कामयाबवर कामासाठी कॉल केला होता. हा कॉल रेकॉर्ड होतोय. कामयाब तुमच्याकडून कधीही एक रुपयाही मागत नाही.',
+    en: 'Hello {name}, I am Riya from Kaamyab. You called Kaamyab about work before. This call is recorded. Kaamyab never asks you for money, not a single rupee.',
+  },
+  looking: {
+    hi: 'क्या आप अभी भी काम ढूँढ रहे हैं?',
+    mr: 'तुम्ही अजूनही काम शोधत आहात का?',
+    en: 'Are you still looking for work?',
+  },
+  looking_simpler: {
+    hi: 'अभी काम चाहिए? हाँ या नहीं बोलिए।',
+    mr: 'आत्ता काम हवं आहे का? हो किंवा नाही सांगा.',
+    en: 'Do you need work now? Please say yes or no.',
+  },
+  interest: {
+    hi: '{agency} को {area} में {role} चाहिए, {pay}। क्या आपको यह नौकरी चाहिए? हाँ बोलेंगे तो हम आपका नंबर {agency} को देंगे।',
+    mr: '{agency} ला {area} मध्ये {role} हवा आहे, {pay}. तुम्हाला ही नोकरी हवी आहे का? हो म्हणालात तर आम्ही तुमचा नंबर {agency} ला देऊ.',
+    en: '{agency} needs a {role} in {area}, {pay}. Do you want this job? If you say yes, we will give your number to {agency}.',
+  },
+  interest_simpler: {
+    hi: '{area} में {role} की नौकरी चाहिए? हाँ या नहीं।',
+    mr: '{area} मधील {role} ची नोकरी हवी का? हो की नाही.',
+    en: 'Do you want the {role} job in {area}? Yes or no.',
+  },
+  end_lead_confirmed: {
+    hi: 'धन्यवाद। मैंने आपका नंबर {agency} को दे दिया है। वे जल्द ही आपको कॉल करेंगे।',
+    mr: 'धन्यवाद. मी तुमचा नंबर {agency} ला दिला आहे. ते लवकरच तुम्हाला कॉल करतील.',
+    en: 'Thank you. I have given your number to {agency}. They will call you soon.',
+  },
+  end_lead_other: {
+    hi: 'ठीक है। आपके लायक दूसरी नौकरी आते ही हम कॉल करेंगे। धन्यवाद।',
+    mr: 'ठीक आहे. तुमच्यासाठी दुसरी योग्य नोकरी आली की आम्ही कॉल करू. धन्यवाद.',
+    en: 'Okay. We will call you when another job that suits you opens. Thank you.',
+  },
+  end_not_looking: {
+    hi: 'ठीक है, हम आपको और कॉल नहीं करेंगे। जब काम चाहिए हो, कामयाब के नंबर पर फिर कॉल कीजिए। धन्यवाद।',
+    mr: 'ठीक आहे, आम्ही तुम्हाला आणखी कॉल करणार नाही. काम हवं असेल तेव्हा कामयाबच्या नंबरवर पुन्हा कॉल करा. धन्यवाद.',
+    en: 'Okay, we will not call you again. When you need work, call the Kaamyab number again. Thank you.',
+  },
   again: {
     hi: 'माफ़ कीजिए, ठीक से सुनाई नहीं दिया।',
     mr: 'माफ करा, नीट ऐकू आलं नाही.',
@@ -105,20 +158,22 @@ const fill = (tpl, vars) => tpl.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 const line = (s, key) => ({ key, text: fill(L[key][s.lang] || L[key].en, s.vars), text_en: fill(L[key].en, s.varsEn || s.vars) });
 
 /**
- * @param o { lang: 'hi'|'mr'|'en', name, agency, role, area, roleEn?, areaEn? }
+ * @param o { lang: 'hi'|'mr'|'en', name, agency, role, area, roleEn?, areaEn?, kind?: 'confirm'|'lead', pay?, payEn? }
  */
 export function createConfirm(o) {
   const lang = ['hi', 'mr', 'en'].includes(o.lang) ? o.lang : 'hi';
+  const kind = o.kind === 'lead' ? 'lead' : 'confirm';
   return {
-    kind: 'confirm', lang, step: 'applied', tries: 0, done: false, outcome: null,
-    vars: { name: o.name || '', agency: o.agency || 'Kaamyab', role: o.role || '', area: o.area || '' },
-    varsEn: { name: o.name || '', agency: o.agency || 'Kaamyab', role: o.roleEn || o.role || '', area: o.areaEn || o.area || '' },
+    kind, lang, step: kind === 'lead' ? 'looking' : 'applied', tries: 0, done: false, outcome: null,
+    vars: { name: o.name || '', agency: o.agency || 'Kaamyab', role: o.role || '', area: o.area || '', pay: o.pay || '' },
+    varsEn: { name: o.name || '', agency: o.agency || 'Kaamyab', role: o.roleEn || o.role || '', area: o.areaEn || o.area || '', pay: o.payEn || o.pay || '' },
     answers: {},
   };
 }
 
 /** The greeting and the first question. */
 export function start(state) {
+  if (state.kind === 'lead') return { state, messages: [line(state, 'lead_greet'), line(state, 'looking')] };
   return { state, messages: [line(state, 'greet'), line(state, 'applied')] };
 }
 
@@ -149,6 +204,21 @@ export function respond(state, input = {}) {
 
   const low = Number(input.confidence ?? 1) < 0.5;
 
+  if (s.step === 'looking' || s.step === 'interest') {
+    const yn = DONT_KNOW.test(text.toLowerCase()) ? { value: null } : extractYesNo(text);
+    if (yn.value === null || low) return retry(s);
+    s.answers[s.step] = { value: yn.value, text };
+    s.tries = 0;
+    if (s.step === 'looking') {
+      if (!yn.value) return finish(s, 'not_available', 'end_not_looking', []);
+      s.step = 'interest';
+      return { state: s, messages: [ask(s, 'interest')] };
+    }
+    if (!yn.value) return finish(s, 'available', 'end_lead_other', []);
+    s.step = 'join';
+    return { state: s, messages: [ask(s, 'join')] };
+  }
+
   if (s.step === 'applied' || s.step === 'available' || s.step === 'later') {
     const yn = extractYesNo(text);
     if (yn.value === null || low) return retry(s);
@@ -169,16 +239,21 @@ export function respond(state, input = {}) {
 
   if (s.step === 'join') {
     const j = extractJoinDate(text);
+    const endKey = s.kind === 'lead' ? 'end_lead_confirmed' : 'end_confirmed';
     if (j.value) {
       s.answers.join = { value: j.value, text };
-      return finish(s, 'confirmed', 'end_confirmed', []);
+      return finish(s, 'confirmed', endKey, []);
     }
     // A plain "yes" (they are free) without a day still confirms them; the day stays unknown.
     // "I don't know" (pata nahi, माहीत नाही) is not a "no": it counts as no day given.
     const yn = DONT_KNOW.test(text.toLowerCase()) ? { value: null } : extractYesNo(text);
     if (yn.value === true || s.tries >= 1) {
       s.answers.join = { value: null, text };
-      return finish(s, 'confirmed', 'end_confirmed', []);
+      return finish(s, 'confirmed', endKey, []);
+    }
+    if (yn.value === false && s.kind === 'lead') {
+      s.answers.interest = { value: false, text };
+      return finish(s, 'available', 'end_lead_other', []);
     }
     if (yn.value === false) {
       // "No" to "when can you start" means they are not free after all.
@@ -200,6 +275,7 @@ export function resultOf(state) {
     applied: a.applied?.value ?? null,
     available: a.available?.value ?? null,
     join: a.join?.value ?? null,
-    keepCalling: state.outcome === 'not_available' ? a.later?.value ?? null : null,
+    keepCalling: state.outcome === 'not_available' ? a.later?.value ?? (state.kind === 'lead' ? false : null) : null,
+    ...(state.kind === 'lead' ? { looking: a.looking?.value ?? null, interest: a.interest?.value ?? null } : {}),
   };
 }

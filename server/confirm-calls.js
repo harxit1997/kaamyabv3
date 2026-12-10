@@ -20,6 +20,7 @@ import * as store from './db.js';
 import * as net from './network.js';
 import { findJob, jobSummary } from './service.js';
 import { createConfirm, resultOf, respond, start } from './engine/confirm.js';
+import { jobVars } from './engine/i18n.js';
 
 const { db } = store;
 const httpError = (status, message) => Object.assign(new Error(message), { status });
@@ -40,11 +41,47 @@ function update(id, patch, now = Date.now()) {
   return getCall(id);
 }
 
-/** The engine's opening state for one application. */
+/** The engine's opening state: a confirm call for an application, or a lead availability call. */
 function stateFor(c, job) {
   const agency = net.getAgency(job.agency_id || 'quickstaff');
   const s = jobSummary(job, c.lang || 'hi');
-  return createConfirm({ lang: c.lang || 'hi', name: (c.name || '').split(' ')[0], agency: agency?.name || 'Kaamyab', role: s.role, area: s.area, roleEn: s.roleEn, areaEn: s.areaEn });
+  const lead = !!c.lead_request_id;
+  const pay = lead ? jobVars(job, c.lang || 'hi', agency).payText : '';
+  const payEn = lead ? jobVars(job, 'en', agency).payText : '';
+  return createConfirm({ kind: lead ? 'lead' : 'confirm', lang: c.lang || 'hi', name: (c.name || '').split(' ')[0], agency: agency?.name || 'Kaamyab', role: s.role, area: s.area, roleEn: s.roleEn, areaEn: s.areaEn, pay, payEn });
+}
+
+/**
+ * A lead availability call for one Kaamyab-leads request (the agency asked us to check the worker).
+ * Reuses the call still waiting, if any. `canPhone(phone)` as in createCalls.
+ */
+export function createLeadCall(agencyId, leadRequestId, { canPhone = () => false, now = Date.now() } = {}) {
+  const lr = net.getLeadRequest(leadRequestId);
+  if (!lr || lr.agency_id !== agencyId) throw httpError(404, 'Lead not found');
+  const c = store.getCandidate(lr.candidate_id);
+  if (!c?.phone) throw httpError(409, 'No phone number for this worker');
+  const last = db.prepare('SELECT id FROM confirm_calls WHERE candidate_id = ? ORDER BY created_at DESC LIMIT 1').get(c.id);
+  if (last) {
+    const call = getCall(last.id);
+    if (call.status === 'queued' || call.status === 'dialing') return update(call.id, { mode: canPhone(c.phone) ? 'phone' : 'browser' }, now);
+    if (OPEN.has(call.status)) return call;
+    if (lr.status === 'calling') return requeue(agencyId, call.id, now, canPhone(c.phone) ? 'phone' : 'browser');
+    return call;
+  }
+  const id = `cf-${randomUUID().slice(0, 8)}`;
+  const mode = canPhone(c.phone) ? 'phone' : 'browser';
+  db.prepare(`INSERT INTO confirm_calls (id, agency_id, job_id, candidate_id, worker_id, phone, lang, status, mode, state, tries, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, 0, ?, ?)`)
+    .run(id, agencyId, lr.job_id, c.id, lr.worker_id, c.phone, c.lang || 'hi', mode, JSON.stringify(stateFor(c, findJob(lr.job_id))), now, now);
+  // A call started the old way (the full interview) starts over as the short availability call.
+  store.updateCandidate(c.id, { status: 'calling', availability: { status: 'calling', at: now, callId: id } });
+  return getCall(id);
+}
+
+/** The latest availability call for a lead request (null if none yet). */
+export function callForLead(leadRequest) {
+  const r = leadRequest?.candidate_id && db.prepare('SELECT id FROM confirm_calls WHERE candidate_id = ? ORDER BY created_at DESC LIMIT 1').get(leadRequest.candidate_id);
+  return r ? getCall(r.id) : null;
 }
 
 /**
@@ -141,7 +178,16 @@ export function finishCall(id, now = Date.now()) {
       ...(status === 'human' ? { human_callback: 1 } : {}),
     });
     const w = call.worker_id ? net.getWorker(call.worker_id) : c?.phone ? net.workerByPhone(c.phone) : null;
-    if (w && w.status !== 'placed') {
+    if (c?.lead_request_id) {
+      net.applyLeadAvailability(c.lead_request_id, status, { join: r.join, now });
+      // The scorecard shows this call: its lines become the candidate's transcript (once).
+      if (!store.listTurns(c.id).length) {
+        for (const [i, l] of (getCall(id).transcript || []).entries()) {
+          store.insertTurn(c.id, { speaker: l.who === 'worker' ? 'candidate' : 'bot', step: 'availability', text: l.text, text_en: l.en || null, kind: 'normal' }, (l.at || now) + i);
+        }
+      }
+    }
+    else if (w && w.status !== 'placed') {
       const patch = {};
       if (status === 'confirmed') Object.assign(patch, { last_active_at: now, status: 'available', ...(r.join ? { join_key: r.join } : {}) });
       if (status === 'not_available') Object.assign(patch, r.keepCalling === false ? { status: 'not_looking', consent: false } : { last_active_at: now });
@@ -169,6 +215,8 @@ export function endFromWebhook(id, payload = {}, now = Date.now()) {
     const label = { no_answer: 'No answer', busy: 'Line busy' }[payload.status] || 'Could not connect';
     update(id, { ...patch, status: 'no_answer', note: label }, now);
     store.updateCandidate(call.candidate_id, { availability: { status: 'no_answer', at: now, callId: id } });
+    const lc = store.getCandidate(call.candidate_id);
+    if (lc?.lead_request_id) net.applyLeadAvailability(lc.lead_request_id, 'no_answer', { now });
   } else {
     update(id, patch, now);
     if (getCall(id).status === 'on_call') finishCall(id, now);
@@ -183,17 +231,19 @@ export function expireStale(now = Date.now()) {
   for (const r of stale) {
     update(r.id, { status: 'no_answer', note: 'No result from the phone line' }, now);
     store.updateCandidate(r.candidate_id, { availability: { status: 'no_answer', at: now, callId: r.id } });
+    const lc = store.getCandidate(r.candidate_id);
+    if (lc?.lead_request_id) net.applyLeadAvailability(lc.lead_request_id, 'no_answer', { now });
   }
   return stale.length;
 }
 
 /** Call again: a fresh attempt on the same row (keeps the try count). */
-export function requeue(agencyId, id, now = Date.now()) {
+export function requeue(agencyId, id, now = Date.now(), mode = null) {
   const call = getCall(id);
   if (!call || call.agency_id !== agencyId) throw httpError(404, 'Call not found');
   if (OPEN.has(call.status)) throw httpError(409, 'This call is still under way');
   const c = store.getCandidate(call.candidate_id);
-  const next = update(id, { status: 'queued', state: stateFor(c, findJob(call.job_id)), result: null, transcript: [], note: null }, now);
+  const next = update(id, { status: 'queued', state: stateFor(c, findJob(call.job_id)), result: null, transcript: [], note: null, ...(mode ? { mode } : {}) }, now);
   store.updateCandidate(call.candidate_id, { availability: { status: 'calling', at: now, callId: id } });
   return next;
 }

@@ -5,7 +5,8 @@ import { useT } from './lang.jsx';
 // A confirm call run in the browser (no phone line set up, or the number is not allowed for real
 // calls). Kaamyab's lines show as they would be spoken on the phone; the recruiter answers for the
 // worker. The same engine decides the outcome as on a real call.
-export default function ConfirmCall({ call, onClose }) {
+// `lead`: the short availability call for a Kaamyab lead (engine/confirm.js, kind 'lead').
+export default function ConfirmCall({ call, onClose, lead = false }) {
   const t = useT();
   const ref = useRef(null);
   const [lines, setLines] = useState([]);
@@ -40,7 +41,7 @@ export default function ConfirmCall({ call, onClose }) {
 
   return (
     <dialog ref={ref} className="confirm-dlg cf-call" aria-labelledby="cf-call-title" onCancel={(e) => { e.preventDefault(); close(); }}>
-      <h2 id="cf-call-title">{t('Confirm call with {name}', { name: call.name })}</h2>
+      <h2 id="cf-call-title">{lead ? t('Availability call with {name}', { name: call.name }) : t('Confirm call with {name}', { name: call.name })}</h2>
       <p className="cf-call-help">{t('No phone call was placed. Answer as the worker would on the phone; Kaamyab decides the result the same way.')}</p>
       <div className="cf-lines" aria-live="polite" ref={box}>
         {lines.map((l, i) => (
@@ -67,7 +68,7 @@ export default function ConfirmCall({ call, onClose }) {
           </form>
         </>
       ) : (
-        <p className="cf-result"><b>{t('Result')}:</b> {t(RESULT[outcome] || 'Call ended')}</p>
+        <p className="cf-result"><b>{t('Result')}:</b> {t((lead ? LEAD_RESULT : RESULT)[outcome] || 'Call ended')}</p>
       )}
       <div className="confirm-dlg-actions">
         <button className={`btn ${done ? 'btn-black' : 'btn-outline'}`} onClick={close}>{done ? t('Done') : t('Stop for now')}</button>
@@ -75,6 +76,14 @@ export default function ConfirmCall({ call, onClose }) {
     </dialog>
   );
 }
+
+export const LEAD_RESULT = {
+  confirmed: 'Wants this job: number unlocked',
+  available: 'Available, but not for this job',
+  not_available: 'Not looking for work now',
+  human: 'Wants to talk to a person',
+  unclear: 'No clear answer',
+};
 
 export const RESULT = {
   calling: 'Calling to confirm',

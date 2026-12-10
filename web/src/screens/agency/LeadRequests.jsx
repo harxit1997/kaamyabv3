@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api.js';
-import { setCallAuth } from '../../callAuth.js';
+import ConfirmCall from './ConfirmCall.jsx';
 import Shell, { ErrorBox, Loading, ago } from './Shell.jsx';
 import { useT } from './lang.jsx';
 
 const WHAT = {
-  accepted: ['Said yes, interviewed', 'ok'],
+  accepted: ['Said yes: wants this job', 'ok'],
   calling: ['Calling now', 'warn'],
   declined: ['Not interested in this job', ''],
   no_answer: ['No answer', ''],
@@ -19,6 +19,7 @@ const DIAL_FAIL = {
   not_allowed: 'Phone call not placed: this number is not in OUTBOUND_ALLOW.',
   not_set_up: 'Phone call not placed: the phone line is not set up.',
   failed: 'Phone call not placed: the phone line gave an error.',
+  no_answer: 'No answer. Call again later.',
 };
 
 export default function LeadRequests() {
@@ -28,7 +29,6 @@ export default function LeadRequests() {
 function Inner() {
   const t = useT();
   const { id } = useParams();
-  const navigate = useNavigate();
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const load = () => api.get(`/admin/jobs/${id}/lead-requests`).then(setD).catch((e) => setError(e.message));
@@ -43,12 +43,12 @@ function Inner() {
     try { await api.post(`/admin/lead-requests/${lr.id}/dial`, {}); await load(); } catch (e) { setError(e.message); } finally { setBusy(''); }
   };
 
-  // Demo: with no phone line set up, take the lead's call in the browser, as the worker would.
+  // No phone call: run the short availability call here, answering as the worker would.
+  const [running, setRunning] = useState(null);
   const play = async (lr) => {
     try {
-      const r = await api.post(`/admin/lead-requests/${lr.id}/play`);
-      setCallAuth(r.id, r.token);
-      navigate(`/line/${r.id}`);
+      const r = await api.post(`/admin/lead-requests/${lr.id}/play`, {});
+      setRunning({ ...r.call, name: lr.name });
     } catch (e) { setError(e.message); }
   };
   const list = d?.list || [];
@@ -77,14 +77,15 @@ function Inner() {
                 {list.map((l) => {
                   const [whatEn, tone] = WHAT[l.status] || [l.status, ''];
                   const what = WHAT[l.status] ? t(whatEn) : whatEn;
-                  const sub = l.status === 'accepted' ? t('Fit {fit}% · intent {intent}% · {ago}', { fit: l.fit ?? '–', intent: l.intent ?? '–', ago: ago(l.at) })
+                  const sub = l.status === 'accepted' ? (l.intent == null ? t('Fit {fit}% · {ago}', { fit: l.fit ?? '–', ago: ago(l.at) }) : t('Fit {fit}% · intent {intent}% · {ago}', { fit: l.fit ?? '–', intent: l.intent, ago: ago(l.at) }))
                     : l.status === 'calling' && l.dial?.status === 'failed' ? t(DIAL_FAIL[l.dial.reason] || DIAL_FAIL.failed)
                     : l.status === 'calling' && ['dialing', 'retry'].includes(l.dial?.status) ? t('Ringing their phone · try {n} of 3', { n: Math.min(3, l.tries + 1) })
                     : l.status === 'calling' && l.dial?.status === 'connected' ? t('On the call now')
                     : l.status === 'calling' && d.phoneLine ? t('Not rung yet. Press Call now.')
                     : l.status === 'calling' ? t('Waiting: no phone line. Play the call here.')
                       : l.status === 'no_answer' ? (l.tries === 1 ? t('1 try in 48 hours') : t('{n} tries in 48 hours', { n: l.tries }))
-                        : l.status === 'declined' ? t('Still open to other jobs') : '';
+                        : l.status === 'declined' && l.checked?.status === 'not_available' ? t('Not looking for work now · checked {when}', { when: ago(l.checked.at) })
+                          : l.status === 'declined' ? t('Still open to other jobs') : '';
                   return (
                     <tr key={l.id}>
                       <td><div>{l.name}</div><div className="sub">{l.area}{l.km !== null ? ` · ${l.km} km` : ''}</div></td>
@@ -102,8 +103,9 @@ function Inner() {
               </tbody>
             </table>
           </section>
+          {running && <ConfirmCall lead call={running} onClose={() => { setRunning(null); load(); }} />}
           <div className="banner">
-            <div>{t('Workers who said yes now appear in Candidates for job {num} with their full scorecard', { num: d.job.number })}</div>
+            <div>{t('Workers who said yes appear in the applications for job {num}, under Needs review, with their number', { num: d.job.number })}</div>
             <Link className="btn btn-white" to={`/admin/jobs/${id}/candidates`}>{t('Open candidates')}</Link>
           </div>
         </>

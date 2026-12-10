@@ -256,3 +256,78 @@ test('a phone setting pasted with its name ("SARVAM_VA_WORKSPACE_ID=...") or quo
     for (const [k, v] of [['SARVAM_VA_WORKSPACE_ID', keep.ws], ['SARVAM_VA_ORG_ID', keep.org]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
 });
+
+// ---------------------------------------------------------------- lead availability call
+
+const freshLead = (lang = 'hi') => start(createConfirm({ kind: 'lead', lang, name: 'Ramesh', agency: 'QuickStaff', role: 'Security guard', area: 'Wakad', pay: '16,500 रुपये महीना' })).state;
+
+test('lead call: greets once, says Kaamyab never asks for money, asks "still looking for work?"', () => {
+  const r = start(createConfirm({ kind: 'lead', lang: 'en', name: 'Ramesh', agency: 'QuickStaff', role: 'Security guard', area: 'Wakad', pay: '16,500 rupees a month' }));
+  const said = r.messages.map((m) => m.text).join(' ');
+  assert.match(said, /never asks you for money/);
+  assert.match(said, /still looking for work\?$/);
+  assert.equal(said.split('I am Riya').length, 2, 'the greeting is said once');
+});
+
+test('lead call: looking yes, wants this job, a day -> confirmed with the day', () => {
+  const s = say(freshLead(), 'हाँ', 'हाँ, चाहिए', 'कल से');
+  assert.equal(s.outcome, 'confirmed');
+  assert.equal(resultOf(s).join, 'tomorrow');
+  assert.equal(resultOf(s).looking, true);
+});
+
+test('lead call: not looking -> not_available, ends at once (no more questions)', () => {
+  const r = respond(freshLead(), { text: 'नहीं, अभी काम लग गया है', confidence: 0.9 });
+  assert.equal(r.state.outcome, 'not_available');
+  assert.equal(r.state.done, true);
+  assert.equal(r.messages.length, 1);
+});
+
+test('lead call: looking but not this job -> available (for other jobs)', () => {
+  assert.equal(say(freshLead(), 'हाँ', 'नहीं').outcome, 'available');
+});
+
+test('lead call: an unclear answer is asked once more in simpler words, then the call ends (no loop)', () => {
+  const s1 = respond(freshLead(), { text: 'हम्म', confidence: 0.9 });
+  assert.equal(s1.state.done, false);
+  assert.match(s1.messages.map((m) => m.text).join(' '), /हाँ या नहीं/);
+  const s2 = respond(s1.state, { text: 'हम्म', confidence: 0.9 });
+  assert.equal(s2.state.done, true);
+  assert.equal(s2.state.outcome, 'unclear');
+});
+
+/** A lead request for job 214 with its availability call, run as on the phone. */
+function leadCall(answers) {
+  const job = 'job-214';
+  const { own, network } = net.softLeads('quickstaff', job);
+  const lead = [...own, ...network].find((x) => !net.leadRequestsForJob('quickstaff', job).some((l) => l.name === x.name));
+  assert.ok(lead, 'a lead to call');
+  const [lr] = net.requestLeads('quickstaff', job, [lead.id]);
+  const call = cf.createLeadCall('quickstaff', lr.id);
+  assert.equal(call.mode, 'browser');
+  cf.startCall(call.id);
+  let r;
+  for (const a of answers) r = cf.turn(call.id, { text: a });
+  return { lr: net.getLeadRequest(lr.id), worker: net.getWorker(lead.id), candidate: store.getCandidate(lr.candidate_id), r };
+}
+
+test('lead call -> yes: the lead is accepted (number unlocks), the worker is marked available with the date', () => {
+  const { lr, worker, candidate, r } = leadCall(['हाँ', 'हाँ', 'सोमवार से']);
+  assert.equal(r.done, true);
+  assert.equal(lr.status, 'accepted');
+  assert.equal(worker.availability.status, 'available');
+  assert.ok(worker.availability.at > 0);
+  assert.equal(candidate.status, 'review');
+  const row = net.leadRequestsForJob('quickstaff', 'job-214').find((x) => x.id === lr.id);
+  assert.ok(row.phone, 'number unlocked');
+  assert.equal(row.checked.status, 'available');
+});
+
+test('lead call -> not looking: the worker is not_available, out of soft leads, with the date checked', () => {
+  const { lr, worker } = leadCall(['नहीं']);
+  assert.equal(lr.status, 'declined');
+  assert.equal(worker.status, 'not_looking');
+  assert.equal(worker.availability.status, 'not_available');
+  const { own, network } = net.softLeads('quickstaff', 'job-214');
+  assert.ok(![...own, ...network].some((x) => x.id === worker.id));
+});

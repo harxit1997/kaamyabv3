@@ -27,6 +27,7 @@ const parse = (s, fallback = null) => { try { return s ? JSON.parse(s) : fallbac
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
 function tx(fn) {
+  if (db.isTransaction) return fn(); // already inside the caller's transaction: one commit for both
   db.exec('BEGIN');
   try {
     const out = fn();
@@ -67,14 +68,14 @@ export function agencyByNumber(number) {
 
 // ------------------------------------------------------------------ workers
 
-const rowToWorker = (r) => (r ? { ...r, roles: parse(r.roles, []), trade_info: parse(r.trade_info, null), aadhaar: r.aadhaar === null ? null : !!r.aadhaar, night_ok: r.night_ok === null ? null : !!r.night_ok, consent: r.consent === null ? null : !!r.consent } : null);
+const rowToWorker = (r) => (r ? { ...r, roles: parse(r.roles, []), trade_info: parse(r.trade_info, null), availability: parse(r.availability, null), aadhaar: r.aadhaar === null ? null : !!r.aadhaar, night_ok: r.night_ok === null ? null : !!r.night_ok, consent: r.consent === null ? null : !!r.consent } : null);
 export const getWorker = (id) => rowToWorker(db.prepare('SELECT * FROM workers WHERE id = ?').get(id));
 export const workerByPhone = (phone) => rowToWorker(db.prepare('SELECT * FROM workers WHERE phone = ?').get(digits(phone)));
 export const workerByReferral = (code) => rowToWorker(db.prepare('SELECT * FROM workers WHERE referral_code = ?').get(String(code || '').toUpperCase()));
 export const listWorkers = () => db.prepare('SELECT * FROM workers').all().map(rowToWorker);
 
-const W_COLS = ['phone', 'name', 'lang', 'area_key', 'roles', 'experience_years', 'age', 'aadhaar', 'night_ok', 'expected_pay', 'join_key', 'travel_km', 'consent', 'consent_call_id', 'consent_at', 'status', 'intent_pct', 'intent', 'last_active_at', 'source', 'first_agency_id', 'referral_code', 'skills', 'trade_info'];
-const wVal = (k, v) => (v === undefined ? null : k === 'roles' || k === 'trade_info' ? JSON.stringify(v ?? null) : typeof v === 'boolean' ? (v ? 1 : 0) : v);
+const W_COLS = ['phone', 'name', 'lang', 'area_key', 'roles', 'experience_years', 'age', 'aadhaar', 'night_ok', 'expected_pay', 'join_key', 'travel_km', 'consent', 'consent_call_id', 'consent_at', 'status', 'intent_pct', 'intent', 'last_active_at', 'source', 'first_agency_id', 'referral_code', 'skills', 'trade_info', 'wanted_work', 'work_history', 'availability'];
+const wVal = (k, v) => (v === undefined ? null : k === 'roles' || k === 'trade_info' || k === 'availability' ? JSON.stringify(v ?? null) : typeof v === 'boolean' ? (v ? 1 : 0) : v);
 
 export function insertWorker(w, now = Date.now()) {
   const id = w.id || `w-${randomUUID().slice(0, 8)}`;
@@ -139,7 +140,7 @@ export function recordWorker(candidateId, now = Date.now()) {
   const roles = new Set(prev?.roles || []);
   if (job && (a.terms?.ok !== false) && s.endReason !== 'declined') roles.add(job.role_key);
   for (const r of a.otherRoles?.ok ? (a.otherRoles.roles.length ? a.otherRoles.roles : ['security_guard', 'housekeeping', 'warehouse']) : []) roles.add(r);
-  for (const r of a.work?.roles || []) if (r !== 'any') roles.add(r);
+  for (const r of [...(a.work?.roles || []), ...(a.wantedWork?.roles || [])]) if (r !== 'any') roles.add(r);
   const fit = job ? fitScore(s, job) : null;
   const intent = job ? intentScore(s, job) : null;
   const patch = {
@@ -147,13 +148,15 @@ export function recordWorker(candidateId, now = Date.now()) {
     lang: s.lang || c.lang,
     area_key: a.area?.key || prev?.area_key || null,
     roles: [...roles],
-    experience_years: experienceYears([a.q2?.text_en, a.q2?.text, a.q1?.text_en], s.lang) ?? prev?.experience_years ?? null,
+    experience_years: experienceYears([a.experience?.text, a.q2?.text_en, a.q2?.text, a.q1?.text_en], s.lang) ?? prev?.experience_years ?? null,
     age: a.age?.value ?? prev?.age ?? null,
     aadhaar: a.aadhaar?.has ?? prev?.aadhaar ?? null,
     night_ok: job?.shift_type === 'night' && a.shift ? a.shift.ok : prev?.night_ok ?? null,
     expected_pay: a.pay?.value ?? prev?.expected_pay ?? null,
     join_key: a.join?.key ?? prev?.join_key ?? null,
     travel_km: a.travel?.km ?? prev?.travel_km ?? null,
+    wanted_work: (a.wantedWork?.text || '').slice(0, 200) || prev?.wanted_work || null,
+    work_history: (a.experience && !a.experience.skipped ? a.experience.text : '').slice(0, 300) || prev?.work_history || null,
     last_active_at: now,
     intent_pct: intent?.pct ?? prev?.intent_pct ?? null,
     intent: intent ? intent.signals.filter((x) => x.met).map((x) => x.label).join(', ') : prev?.intent ?? null,
@@ -240,6 +243,8 @@ export function tradeLeads(agencyId, { trade = null, kind = 'skilled', now = Dat
       level: info.level || null, tools: info.tools ?? null, lastPlace: info.lastPlace || null, workType: info.workType || null,
       payUnit: info.payUnit || 'month', travelKm: w.travel_km ?? null, age: w.age ?? null, aadhaar: w.aadhaar ?? null,
       expectedPay: w.expected_pay, joinKey: w.join_key, lastActive: w.last_active_at,
+      // The last availability call: { status: 'available'|'not_available', at } (null: never checked).
+      checked: w.availability || null, wantedWork: w.wanted_work || null, workHistory: w.work_history || null,
       phoneChecked: PHONE_CHANNELS.has(w.source), source: (w.first_agency_id || 'quickstaff') === agencyId ? 'own' : 'network',
       jobId: job?.id || null, asked: requested.has(w.id),
     });
@@ -279,6 +284,7 @@ export function softLeads(agencyId, jobId, now = Date.now()) {
       roles: (w.roles || []).map((r) => (r === 'warehouse' ? say('Warehouse') : roleName(r, reqLang()))),
       experience: w.experience_years,
       languages: [w.lang].filter(Boolean),
+      checked: w.availability || null,
       fit: fit.pct,
       fitDetail: say('{met} of {total} must-haves from the last call', { met: fit.met, total: fit.total }),
       intent: w.intent_pct ?? 0,
@@ -369,6 +375,35 @@ export function applyLeadResult(candidateId, now = Date.now()) {
   return getLeadRequest(lr.id);
 }
 
+/**
+ * The availability call about a lead ended (server/engine/confirm.js, kind 'lead'). Updates the
+ * lead request, the worker (availability and last-checked date) and the job's candidate together.
+ *   confirmed      -> lead accepted (number unlocks), worker available, candidate in Needs review
+ *   available      -> lead declined (not this job), worker still available
+ *   not_available  -> lead declined, worker not looking (back only when they call for work)
+ *   anything else  -> no answer: try again (up to 3 tries), then the lead shows "No answer"
+ */
+export function applyLeadAvailability(leadRequestId, outcome, { join = null, now = Date.now() } = {}) {
+  const lr = getLeadRequest(leadRequestId);
+  if (!lr) return null;
+  const tries = lr.tries + 1;
+  const status = { confirmed: 'accepted', available: 'declined', not_available: 'declined' }[outcome] || (tries < 3 ? 'calling' : 'no_answer');
+  return tx(() => {
+    db.prepare('UPDATE lead_requests SET status = ?, tries = ?, updated_at = ? WHERE id = ?').run(status, tries, now, lr.id);
+    if (status === 'accepted' && lr.network) logBilling(lr.agency_id, 'lead_unlocked', lr.id, 0, now);
+    const w = getWorker(lr.worker_id);
+    if (w && w.status !== 'placed') {
+      if (outcome === 'confirmed' || outcome === 'available') updateWorker(w.id, { availability: { status: 'available', at: now }, last_active_at: now, ...(join ? { join_key: join } : {}) });
+      if (outcome === 'not_available') updateWorker(w.id, { availability: { status: 'not_available', at: now }, status: 'not_looking' });
+    }
+    const job = store.getJob(lr.job_id);
+    const fit = w && job ? profileFit(w, job).pct : null;
+    const cStatus = { accepted: 'review', declined: 'not_fit', no_answer: 'callback' }[status] || 'calling';
+    store.updateCandidate(lr.candidate_id, { status: cStatus, ...(fit !== null ? { fit_pct: fit } : {}), ...(outcome === 'human' ? { human_callback: 1 } : {}) });
+    return getLeadRequest(lr.id);
+  });
+}
+
 /** The worker's number, only after they said yes to this job on the Kaamyab call. */
 export function revealContact(agencyId, leadRequestId) {
   const lr = getLeadRequest(leadRequestId);
@@ -376,6 +411,21 @@ export function revealContact(agencyId, leadRequestId) {
   if (lr.status !== 'accepted') throw httpError(403, 'The number unlocks when the worker says yes on the call');
   const w = getWorker(lr.worker_id);
   return { phone: w.phone, name: w.name, candidateId: lr.candidate_id };
+}
+
+/** Why a lead's call did not go through, from the call's note (matches voice-line dialFailure). */
+const dialReason = (note) => (/401|403|unauthori[sz]ed|forbidden/i.test(note) ? 'key' : /OUTBOUND_ALLOW/.test(note) ? 'not_allowed' : /not set up/i.test(note) ? 'not_set_up' : 'failed');
+
+/** Where a lead's availability call is: { status: dialing|connected|failed|no_answer, reason, at } or null (not rung yet). */
+function leadDial(lr, c) {
+  const call = lr.candidate_id && db.prepare('SELECT status, mode, note, updated_at FROM confirm_calls WHERE candidate_id = ? ORDER BY created_at DESC LIMIT 1').get(lr.candidate_id);
+  if (!call) return c?.phone_call ? { status: c.phone_call.status || null, reason: c.phone_call.reason || null, at: c.phone_call.at || null } : null;
+  const at = call.updated_at;
+  if (call.status === 'dialing') return { status: 'dialing', reason: null, at };
+  if (call.status === 'on_call') return { status: 'connected', reason: null, at };
+  if (call.status === 'no_answer') return { status: 'failed', reason: 'no_answer', at };
+  if (call.status === 'queued' && /^Phone call not placed/.test(call.note || '')) return { status: 'failed', reason: dialReason(call.note), at };
+  return null;
 }
 
 export function leadRequestsForJob(agencyId, jobId) {
@@ -392,8 +442,9 @@ export function leadRequestsForJob(agencyId, jobId) {
       phone: lr.status === 'accepted' ? w?.phone : null,
       fit: c?.fit_pct ?? null, intent: c?.intent_pct ?? null, at: lr.updated_at,
       charged: lr.status === 'accepted' && lr.network,
-      // The phone side of a call still running: ringing, or why it could not be placed.
-      dial: lr.status === 'calling' && c?.phone_call ? { status: c.phone_call.status || null, reason: c.phone_call.reason || null, at: c.phone_call.at || null } : null,
+      checked: w?.availability || null,
+      // The phone side of a call still running: ringing, on the call, or why it did not go through.
+      dial: lr.status === 'calling' ? leadDial(lr, c) : null,
     };
   });
 }

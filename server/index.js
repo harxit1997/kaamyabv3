@@ -443,41 +443,38 @@ admin.post('/jobs/:id/lead-requests', wrap(async (req, res) => {
   const ids = Array.isArray(req.body?.workerIds) ? req.body.workerIds.map(String) : [];
   if (!ids.length) return res.status(400).json({ error: 'Pick at least one worker' });
   const made = net.requestLeads(AG(), req.params.id, ids);
-  // Real calls when the Sarvam line is set up; otherwise each waits for "Play the call" (demo).
-  if (line.inboundReady() && providers.phoneConfigured()) {
-    for (const lr of made) {
-      await line.dialOut(lr.candidate_id, providers.placePhoneCall).catch((e) => {
-        console.error('Lead call failed:', e.message);
-        line.markDialFailed(lr.candidate_id, e);
-      });
-    }
+  // Each lead gets the short availability call (engine/confirm.js, kind 'lead'): a real call when
+  // the line is set up and the number is in OUTBOUND_ALLOW, otherwise it waits to be run here.
+  for (const lr of made) {
+    const call = confirm.createLeadCall(AG(), lr.id, { canPhone });
+    if (call.mode === 'phone') await dialConfirm(call.id, req);
   }
   res.status(201).json({ requested: made.length, skipped: ids.length - made.length });
 }));
 admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()), phoneLine: line.inboundReady() && providers.phoneConfigured() })));
-// Ring the worker again for a lead call still waiting (after a failed dial or no pickup).
+// Ring the worker (again) for a lead still waiting: the short availability call.
 admin.post('/lead-requests/:id/dial', wrap(async (req, res) => {
   const lr = net.getLeadRequest(req.params.id);
   if (!lr || lr.agency_id !== AG()) return res.status(404).json({ error: 'Not found' });
-  if (!(line.inboundReady() && providers.phoneConfigured())) return res.status(503).json({ error: 'The phone line is not set up' });
-  net.resetLeadCall(lr.id);
-  const c = store.getCandidate(lr.candidate_id);
-  if (c?.phone_call?.status === 'dialing') store.updateCandidate(c.id, { phone_call: { ...c.phone_call, status: 'retry' } });
-  try {
-    await line.dialOut(lr.candidate_id, providers.placePhoneCall);
-    res.json({ ok: true });
-  } catch (e) {
-    console.error('Lead call failed:', e.message);
-    line.markDialFailed(lr.candidate_id, e);
-    res.json({ ok: false, reason: line.dialFailure(e) });
+  if (lr.status !== 'calling') return res.status(409).json({ error: 'This lead already has an answer' });
+  const call = confirm.createLeadCall(AG(), lr.id, { canPhone });
+  if (call.mode !== 'phone') {
+    const why = line.inboundReady() && providers.phoneConfigured() ? 'This number is not in OUTBOUND_ALLOW' : 'The phone line is not set up';
+    confirm.fallBackToBrowser(call.id, why);
+    return res.json({ ok: false, reason: line.inboundReady() && providers.phoneConfigured() ? 'not_allowed' : 'not_set_up' });
   }
+  await dialConfirm(call.id, req);
+  const after = confirm.getCall(call.id);
+  res.json({ ok: after.mode === 'phone', reason: after.mode === 'phone' ? null : line.dialFailure({ message: after.note }) });
 }));
 admin.get('/lead-requests/:id/contact', wrap((req, res) => res.json(net.revealContact(AG(), req.params.id))));
-// Demo only: take a pending lead call in the browser, as the worker would on the phone.
+// No phone call: run the lead's availability call here, the recruiter answering as the worker.
 admin.post('/lead-requests/:id/play', wrap((req, res) => {
   const lr = net.getLeadRequest(req.params.id);
   if (!lr || lr.agency_id !== AG()) return res.status(404).json({ error: 'Not found' });
-  res.json({ id: lr.candidate_id, token: svc.callToken(lr.candidate_id) });
+  if (lr.status !== 'calling') return res.status(409).json({ error: 'This lead already has an answer' });
+  const call = confirm.createLeadCall(AG(), lr.id, { canPhone: () => false });
+  res.json({ call: { id: call.id } });
 }));
 // Confirm calls: the agency ticks applications and Kaamyab calls each worker to check they applied
 // and are still free (server/confirm-calls.js, engine/confirm.js). A real call goes out from the one

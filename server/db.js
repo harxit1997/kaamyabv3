@@ -172,6 +172,11 @@ try { db.exec('ALTER TABLE workers ADD COLUMN skills TEXT'); } catch { /* column
 try { db.exec('ALTER TABLE workers ADD COLUMN trade_info TEXT'); } catch { /* column already exists */ }
 // The last confirm call's result on an application: { status, join, keepCalling, at, callId }.
 try { db.exec('ALTER TABLE candidates ADD COLUMN availability TEXT'); } catch { /* column already exists */ }
+// The worker's own words from the general profile ("driver", "4 years driving a tempo"), and the
+// last availability check (lead calls): { status: 'available'|'not_available', at }.
+for (const col of ['wanted_work TEXT', 'work_history TEXT', 'availability TEXT']) {
+  try { db.exec(`ALTER TABLE workers ADD COLUMN ${col}`); } catch { /* column already exists */ }
+}
 // Confirm calls: Kaamyab calls a worker the agency selected, to check they applied and are still free.
 db.exec(`
   CREATE TABLE IF NOT EXISTS confirm_calls (

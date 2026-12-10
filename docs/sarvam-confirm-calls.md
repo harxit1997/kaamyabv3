@@ -35,6 +35,28 @@ The result is written in one transaction to:
 - `candidates.availability`;
 - `workers`.
 
+## Lead availability calls (Kaamyab leads)
+
+On **Kaamyab leads**, an agency or a shop picks workers who called before and asks Kaamyab to call
+them. Each one gets the same short call, with the same engine (`kind: 'lead'`), from the same number:
+
+1. "You called Kaamyab about work before. Are you still looking for work?"
+2. If yes: "*Agency* needs a *role* in *area*, *pay*. Do you want this job? If you say yes, we will
+   give your number to *agency*."
+3. If yes: "From which day can you start work?"
+
+| Outcome | What changes |
+|---|---|
+| `confirmed` | The lead is accepted and the phone number unlocks. The worker is marked available, with the date checked. They appear in the job's Needs review tab. |
+| `available` | Still looking, but not for this job. The worker stays available, with the date checked. |
+| `not_available` | Not looking for work. The worker becomes `not_looking` (out of every lead list), with the date checked. They come back only when they call and ask for work. |
+| no answer, unclear, a person | The lead is tried again (up to 3 tries), then shows "No answer". |
+
+The Kaamyab leads cards show "Available · checked 2 days ago" (or "Not looking") from the last check.
+Every question is asked at most twice; the second time in simpler words, then the call ends politely.
+A real call goes only to numbers in `OUTBOUND_ALLOW`. Otherwise, the recruiter runs it on the
+**Calls to past callers** page.
+
 ## Phone or browser
 
 | Setup | What happens |

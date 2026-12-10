@@ -6,6 +6,14 @@ import Shell, { ErrorBox, Loading, ago } from './Shell.jsx';
 import { useAgencyJobs } from './AgJobs.jsx';
 import { adminLocale, useT } from './lang.jsx';
 
+/** "Available · checked 2 days ago" from the last availability call (nothing if never checked). */
+export function Checked({ c }) {
+  const t = useT();
+  if (!c?.at) return null;
+  const ok = c.status === 'available';
+  return <span className={`pill ${ok ? 'fit' : ''}`} style={{ marginLeft: 10 }}>{t(ok ? 'Available · checked {when}' : 'Not looking · checked {when}', { when: ago(c.at) })}</span>;
+}
+
 const LANG = { hi: 'Hindi', mr: 'Marathi', en: 'English' };
 const JOIN = { today: 'Today', thisweek: 'This week', nextweek: 'Next week', later: 'Later' };
 const LEVEL = { helper: 'Helper', skilled: 'Works on their own', head: 'Can lead a team' };
@@ -136,7 +144,7 @@ function ForJob() {
                       {rows.map((r) => (
                         <tr key={r.id} className={`click ${f?.id === r.id ? 'sel' : ''} ${picked.includes(r.id) ? 'picked' : ''}`} onClick={() => { setFocus(r.id); toggle(r.id); }}>
                           <td><input type="checkbox" className="chk" aria-label={t('Select {name}', { name: r.name })} checked={picked.includes(r.id)} onChange={() => { setFocus(r.id); toggle(r.id); }} onClick={(e) => e.stopPropagation()} /></td>
-                          <td><div>{r.name}</div><div className="sub">{r.roles.join(', ')}{r.experience ? ` · ${t(r.experience === 1 ? '1 year' : '{n} years', { n: r.experience })}` : ''}</div></td>
+                          <td><div>{r.name}<Checked c={r.checked} /></div><div className="sub">{r.roles.join(', ')}{r.experience ? ` · ${t(r.experience === 1 ? '1 year' : '{n} years', { n: r.experience })}` : ''}</div></td>
                           <td><div>{r.area}{r.km !== null ? ` · ${r.km} km` : ''}</div><div className="sub">{r.languages.map((l) => t(LANG[l])).join(', ')}</div></td>
                           <td className="r"><Meter v={r.fit} good={r.fit === 100} /></td>
                           <td className="r"><Meter v={r.intent} /></td>
@@ -160,7 +168,7 @@ function ForJob() {
                   <p className="tbl-foot">{t("Best fit first. Fit: how many of this job's must-haves they meet. Intent: how keen they sounded. Both are estimates from their last call.")}</p>
                 </section>
                 <HowItWorks
-                  steps={[t('Select the workers you want Kaamyab to call.'), t("Kaamyab calls each one about job {num} and asks this job's questions.", { num: job?.number || '' }), t("If they say yes, they appear in the job's applications with their number and full call.")]}
+                  steps={[t('Select the workers you want Kaamyab to call.'), t('Kaamyab calls each one: are they still looking for work, and do they want job {num}?', { num: job?.number || '' }), t("If they say yes, their number unlocks and they appear in the job's applications. Either way, their availability and the date checked are saved.")]}
                   rules={[
                     t('Only workers who agreed to be called about other jobs, and who checked in during the last 30 days.'),
                     d.hiddenPlaced ? t('Anyone in a job right now is never shown ({n} hidden today).', { n: d.hiddenPlaced }) : t('Anyone in a job right now is never shown.'),
@@ -266,7 +274,7 @@ function Trades({ kind = 'skilled' }) {
                     <div className="tc-who">
                       <span className="av av-navy">{initials(w.name)}</span>
                       <div>
-                        <div className="tc-name">{w.name}{w.phoneChecked && <span className="check-badge" style={{ marginLeft: 10 }}><PhoneCall size={12} /> {t('Phone checked')}</span>}</div>
+                        <div className="tc-name">{w.name}{w.phoneChecked && <span className="check-badge" style={{ marginLeft: 10 }}><PhoneCall size={12} /> {t('Phone checked')}</span>}<Checked c={w.checked} /></div>
                         <div className="sub">{[w.trade, w.experience ? t(w.experience === 1 ? '1 year' : '{n} years', { n: w.experience }) : null, LEVEL[w.level] ? t(LEVEL[w.level]) : null].filter(Boolean).join(' · ')}</div>
                       </div>
                     </div>
