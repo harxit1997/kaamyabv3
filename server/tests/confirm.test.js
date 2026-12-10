@@ -213,3 +213,17 @@ test('engine: "I don\'t know" when to start is not a "no"', () => {
   assert.equal(s.step, 'join');
   assert.equal(say(s, 'pata nahi').outcome, 'confirmed');
 });
+
+test('a lead call Sarvam refuses shows why on Calls to past callers, not "calling"', async () => {
+  const { markDialFailed } = await import('../voice-line.js');
+  const job = 'job-214';
+  const { own, network } = net.softLeads('quickstaff', job);
+  const lead = [...own, ...network][0];
+  assert.ok(lead, 'a lead to call');
+  const [lr] = net.requestLeads('quickstaff', job, [lead.id]);
+  markDialFailed(lr.candidate_id, Object.assign(new Error('Sarvam outbound call failed (401): (401) Unauthorized'), { status: 502 }));
+  const row = net.leadRequestsForJob('quickstaff', job).find((x) => x.id === lr.id);
+  assert.equal(row.status, 'calling');
+  assert.deepEqual([row.dial.status, row.dial.reason], ['failed', 'key']);
+  assert.ok(agency.candidatesForJob('quickstaff', job).leadCalls >= 1);
+});

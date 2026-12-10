@@ -13,6 +13,14 @@ const WHAT = {
   placed: ['Already working', ''],
 };
 
+// Why the phone call could not be placed (server/voice-line.js dialFailure).
+const DIAL_FAIL = {
+  key: 'Phone call not placed: Sarvam refused the API key. Check SARVAM_VA_API_KEY.',
+  not_allowed: 'Phone call not placed: this number is not in OUTBOUND_ALLOW.',
+  not_set_up: 'Phone call not placed: the phone line is not set up.',
+  failed: 'Phone call not placed: the phone line gave an error.',
+};
+
 export default function LeadRequests() {
   return <Shell><Inner /></Shell>;
 }
@@ -23,7 +31,17 @@ function Inner() {
   const navigate = useNavigate();
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
-  useEffect(() => { api.get(`/admin/jobs/${id}/lead-requests`).then(setD).catch((e) => setError(e.message)); }, [id]);
+  const load = () => api.get(`/admin/jobs/${id}/lead-requests`).then(setD).catch((e) => setError(e.message));
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 6000);
+    return () => clearInterval(timer);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [busy, setBusy] = useState('');
+  const dial = async (lr) => {
+    setBusy(lr.id);
+    try { await api.post(`/admin/lead-requests/${lr.id}/dial`, {}); await load(); } catch (e) { setError(e.message); } finally { setBusy(''); }
+  };
 
   // Demo: with no phone line set up, take the lead's call in the browser, as the worker would.
   const play = async (lr) => {
@@ -60,7 +78,10 @@ function Inner() {
                   const [whatEn, tone] = WHAT[l.status] || [l.status, ''];
                   const what = WHAT[l.status] ? t(whatEn) : whatEn;
                   const sub = l.status === 'accepted' ? t('Fit {fit}% · intent {intent}% · {ago}', { fit: l.fit ?? '–', intent: l.intent ?? '–', ago: ago(l.at) })
-                    : l.status === 'calling' ? t('Try {n} of 3', { n: Math.min(3, l.tries + 1) })
+                    : l.status === 'calling' && l.dial?.status === 'failed' ? t(DIAL_FAIL[l.dial.reason] || DIAL_FAIL.failed)
+                    : l.status === 'calling' && ['dialing', 'retry'].includes(l.dial?.status) ? t('Ringing their phone · try {n} of 3', { n: Math.min(3, l.tries + 1) })
+                    : l.status === 'calling' && l.dial?.status === 'connected' ? t('On the call now')
+                    : l.status === 'calling' ? t('Waiting: no phone line. Play the call here.')
                       : l.status === 'no_answer' ? (l.tries === 1 ? t('1 try in 48 hours') : t('{n} tries in 48 hours', { n: l.tries }))
                         : l.status === 'declined' ? t('Still open to other jobs') : '';
                   return (
@@ -68,7 +89,8 @@ function Inner() {
                       <td><div>{l.name}</div><div className="sub">{l.area}{l.km !== null ? ` · ${l.km} km` : ''}</div></td>
                       <td><div><span className={`dot ${tone}`} />{what}</div><div className="sub" style={{ marginLeft: 16 }}>{sub}</div></td>
                       <td>{l.phone ? <span className="mono">{l.phone.replace(/(\d{5})(\d{5})/, '$1 $2')}</span> : <span className="card-sub">{t('Locked')}</span>}
-                        {l.status === 'calling' && <button className="link-accent" style={{ marginLeft: 14 }} onClick={() => play(l)}>{t('Play the call (demo)')}</button>}
+                        {l.status === 'calling' && l.dial?.status === 'failed' && <button className="link-accent" style={{ marginLeft: 14 }} disabled={busy === l.id} onClick={() => dial(l)}>{t('Call again')}</button>}
+                        {l.status === 'calling' && l.dial?.status !== 'connected' && <button className="link-accent" style={{ marginLeft: 14 }} onClick={() => play(l)}>{t('Play the call (demo)')}</button>}
                         {l.status === 'accepted' && l.candidateId && <Link className="link-accent" style={{ marginLeft: 14 }} to={`/admin/jobs/${id}/candidates/${l.candidateId}`}>{t('Scorecard')}</Link>}
                       </td>
                       <td className="r">{l.status === 'accepted' ? (l.charged ? t('2 candidates if shortlisted') : t('1 candidate if shortlisted')) : l.status === 'calling' ? '–' : t('Nothing')}</td>

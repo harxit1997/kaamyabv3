@@ -445,11 +445,32 @@ admin.post('/jobs/:id/lead-requests', wrap(async (req, res) => {
   const made = net.requestLeads(AG(), req.params.id, ids);
   // Real calls when the Sarvam line is set up; otherwise each waits for "Play the call" (demo).
   if (line.inboundReady() && providers.phoneConfigured()) {
-    for (const lr of made) line.dialOut(lr.candidate_id, providers.placePhoneCall).catch((e) => console.error('Lead call failed:', e.message));
+    for (const lr of made) {
+      await line.dialOut(lr.candidate_id, providers.placePhoneCall).catch((e) => {
+        console.error('Lead call failed:', e.message);
+        line.markDialFailed(lr.candidate_id, e);
+      });
+    }
   }
   res.status(201).json({ requested: made.length, skipped: ids.length - made.length });
 }));
 admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()) })));
+// Ring the worker again for a lead call still waiting (after a failed dial or no pickup).
+admin.post('/lead-requests/:id/dial', wrap(async (req, res) => {
+  const lr = net.getLeadRequest(req.params.id);
+  if (!lr || lr.agency_id !== AG()) return res.status(404).json({ error: 'Not found' });
+  if (!(line.inboundReady() && providers.phoneConfigured())) return res.status(503).json({ error: 'The phone line is not set up' });
+  const c = store.getCandidate(lr.candidate_id);
+  if (c?.phone_call?.status === 'dialing') store.updateCandidate(c.id, { phone_call: { ...c.phone_call, status: 'retry' } });
+  try {
+    await line.dialOut(lr.candidate_id, providers.placePhoneCall);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('Lead call failed:', e.message);
+    line.markDialFailed(lr.candidate_id, e);
+    res.json({ ok: false, reason: line.dialFailure(e) });
+  }
+}));
 admin.get('/lead-requests/:id/contact', wrap((req, res) => res.json(net.revealContact(AG(), req.params.id))));
 // Demo only: take a pending lead call in the browser, as the worker would on the phone.
 admin.post('/lead-requests/:id/play', wrap((req, res) => {

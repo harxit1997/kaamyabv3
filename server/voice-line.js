@@ -230,6 +230,25 @@ export async function dialOut(id, placeCall, now = Date.now()) {
   return phoneCall;
 }
 
+/**
+ * Why a phone call could not be placed, as a short code the agency screen explains:
+ * key (Sarvam refused the API key), not_allowed (number not in OUTBOUND_ALLOW), not_set_up, failed.
+ */
+export function dialFailure(e) {
+  const m = String(e?.message || '');
+  if (/\(401\)|\(403\).*sarvam|unauthori[sz]ed|forbidden/i.test(m) && /sarvam/i.test(m)) return 'key';
+  if (/OUTBOUND_ALLOW/.test(m)) return 'not_allowed';
+  if (e?.status === 503 || /not set up/i.test(m)) return 'not_set_up';
+  return 'failed';
+}
+
+/** Records a failed dial on the call, so the screen says so instead of "calling". */
+export function markDialFailed(id, e, now = Date.now()) {
+  const c = store.getCandidate(id);
+  if (!c) return;
+  store.updateCandidate(id, { phone_call: { ...(c.phone_call || {}), status: 'failed', reason: dialFailure(e), at: now } });
+}
+
 /** The call recording from Sarvam's Analytics API (audio/wav), or null when there is none. */
 export async function fetchRecording(interactionId) {
   const c = inboundConfig();

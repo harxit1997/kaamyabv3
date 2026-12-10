@@ -374,6 +374,8 @@ export function leadRequestsForJob(agencyId, jobId) {
       phone: lr.status === 'accepted' ? w?.phone : null,
       fit: c?.fit_pct ?? null, intent: c?.intent_pct ?? null, at: lr.updated_at,
       charged: lr.status === 'accepted' && lr.network,
+      // The phone side of a call still running: ringing, or why it could not be placed.
+      dial: lr.status === 'calling' && c?.phone_call ? { status: c.phone_call.status || null, reason: c.phone_call.reason || null, at: c.phone_call.at || null } : null,
     };
   });
 }

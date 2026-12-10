@@ -418,6 +418,8 @@ export function candidatesForJob(agencyId, jobId) {
       pay: payLabel(j), openings: Number(j.openings) || 0, filled: byTab.joined.length, confirmed: byTab.joined.length + byTab.shortlisted.length,
     },
     counts, tabs: { ...byTab, new: rows.filter((r) => r.isNew) },
+    // Kaamyab-leads calls for this job (their own page: Calls to past callers).
+    leadCalls: store.db.prepare('SELECT COUNT(*) n FROM lead_requests WHERE agency_id = ? AND job_id = ?').get(agencyId, jobId).n,
   };
 }
 

@@ -128,6 +128,7 @@ function Inner() {
             </div>
             <div className="head-actions">
               <Link className="btn btn-black" to={`/admin/leads?job=${id}`}><Users size={16} /> {t('Find more on Kaamyab')}</Link>
+              {d.leadCalls > 0 && <Link className="btn btn-outline" to={`/admin/jobs/${id}/lead-requests`}><Phone size={15} /> {t('Kaamyab lead calls ({n})', { n: d.leadCalls })}</Link>}
               <button className="btn btn-outline" onClick={copyLink}><Copy size={15} /> {copied ? t('Copied') : t('Apply link')}</button>
               <Link className="btn btn-outline" to={`/admin/jobs/${id}/share`}><Share2 size={15} /> {t('Share')}</Link>
               <button className="btn btn-outline" onClick={() => toggleJob()} disabled={busy}>
@@ -168,6 +169,9 @@ function Inner() {
             </button>
           </div>
           {notice && <p className="cf-notice" role="status">{notice}</p>}
+          {waiting.some((c) => c.note?.startsWith('Phone call not placed')) && (
+            <p className="cf-notice" role="status">{waiting.some((c) => /401|Unauthori/i.test(c.note || '')) ? t('The phone call could not be placed (Sarvam refused the API key), so these calls run here.') : t('The phone call could not be placed, so these calls run here.')}</p>
+          )}
           {waiting.length > 0 && (
             <div className="cf-waiting">
               <span>{t(waiting.length === 1 ? '1 call to run here:' : '{n} calls to run here:', { n: waiting.length })}</span>

@@ -65,4 +65,16 @@ export default {
   'Result': { hi: 'नतीजा', mr: 'निकाल' },
   'Done': { hi: 'हो गया', mr: 'झालं' },
   'Stop for now': { hi: 'अभी रोकें', mr: 'आत्ता थांबवा' },
+
+  // Kaamyab lead calls (LeadRequests.jsx) and the link to them
+  'Kaamyab lead calls ({n})': { hi: 'कामयाब लीड कॉल ({n})', mr: 'कामयाब लीड कॉल ({n})' },
+  'Ringing their phone · try {n} of 3': { hi: 'उनका फ़ोन बज रहा है · 3 में से {n} कोशिश', mr: 'त्यांचा फोन वाजतोय · 3 पैकी {n} प्रयत्न' },
+  'The phone call could not be placed (Sarvam refused the API key), so these calls run here.': { hi: 'फ़ोन कॉल नहीं जा सकी (Sarvam ने API key नहीं मानी), इसलिए ये कॉल यहीं चलेंगी।', mr: 'फोन कॉल जाऊ शकला नाही (Sarvam ने API key नाकारली), म्हणून हे कॉल इथेच चालतील.' },
+  'The phone call could not be placed, so these calls run here.': { hi: 'फ़ोन कॉल नहीं जा सकी, इसलिए ये कॉल यहीं चलेंगी।', mr: 'फोन कॉल जाऊ शकला नाही, म्हणून हे कॉल इथेच चालतील.' },
+  'On the call now': { hi: 'अभी कॉल पर हैं', mr: 'आत्ता कॉलवर आहेत' },
+  'Waiting: no phone line. Play the call here.': { hi: 'इंतज़ार: फ़ोन लाइन नहीं है। कॉल यहीं चलाइए।', mr: 'प्रतीक्षा: फोन लाइन नाही. कॉल इथेच चालवा.' },
+  'Phone call not placed: Sarvam refused the API key. Check SARVAM_VA_API_KEY.': { hi: 'फ़ोन कॉल नहीं गई: Sarvam ने API key नहीं मानी। SARVAM_VA_API_KEY जाँचें।', mr: 'फोन कॉल गेला नाही: Sarvam ने API key नाकारली. SARVAM_VA_API_KEY तपासा.' },
+  'Phone call not placed: this number is not in OUTBOUND_ALLOW.': { hi: 'फ़ोन कॉल नहीं गई: यह नंबर OUTBOUND_ALLOW में नहीं है।', mr: 'फोन कॉल गेला नाही: हा नंबर OUTBOUND_ALLOW मध्ये नाही.' },
+  'Phone call not placed: the phone line is not set up.': { hi: 'फ़ोन कॉल नहीं गई: फ़ोन लाइन सेट नहीं है।', mr: 'फोन कॉल गेला नाही: फोन लाइन सेट केलेली नाही.' },
+  'Phone call not placed: the phone line gave an error.': { hi: 'फ़ोन कॉल नहीं गई: फ़ोन लाइन में गड़बड़ी हुई।', mr: 'फोन कॉल गेला नाही: फोन लाइनमध्ये त्रुटी आली.' },
 };
