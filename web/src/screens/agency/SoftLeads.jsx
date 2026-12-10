@@ -34,7 +34,7 @@ function Meter({ v, good }) {
 
 export default function SoftLeads() {
   const [params, setParams] = useSearchParams();
-  const mode = params.get('view') === 'trades' ? 'trades' : 'job';
+  const mode = ['trades', 'unskilled'].includes(params.get('view')) ? params.get('view') : 'job';
   return (
     <Shell>
       <SoftLeadsInner mode={mode} setParams={setParams} />
@@ -55,8 +55,9 @@ function SoftLeadsInner({ mode, setParams }) {
       <div className="seg" role="group" aria-label={t('Kaamyab leads')}>
         <button aria-pressed={mode === 'job'} onClick={() => setParams({})}>{t('For one of your jobs')}</button>
         <button aria-pressed={mode === 'trades'} onClick={() => setParams({ view: 'trades' })}>{t('Skilled trades')}</button>
+        <button aria-pressed={mode === 'unskilled'} onClick={() => setParams({ view: 'unskilled' })}>{t('Unskilled trades')}</button>
       </div>
-      {mode === 'trades' ? <Trades /> : <ForJob />}
+      {mode === 'job' ? <ForJob /> : <Trades key={mode} kind={mode === 'unskilled' ? 'unskilled' : 'skilled'} />}
     </>
   );
 }
@@ -133,7 +134,7 @@ function ForJob() {
                       {rows.map((r) => (
                         <tr key={r.id} className={`click ${f?.id === r.id ? 'sel' : ''}`} onClick={() => setFocus(r.id)}>
                           <td><input type="checkbox" className="chk" aria-label={t('Pick {name}', { name: r.name })} checked={picked.includes(r.id)} onChange={() => toggle(r.id)} onClick={(e) => e.stopPropagation()} /></td>
-                          <td><div>{r.name}</div><div className="sub">{r.roles.join(', ')}{r.experience ? ` · ${t('{n} years', { n: r.experience })}` : ''}</div></td>
+                          <td><div>{r.name}</div><div className="sub">{r.roles.join(', ')}{r.experience ? ` · ${t(r.experience === 1 ? '1 year' : '{n} years', { n: r.experience })}` : ''}</div></td>
                           <td><div>{r.area}{r.km !== null ? ` · ${r.km} km` : ''}</div><div className="sub">{r.languages.map((l) => t(LANG[l])).join(', ')}</div></td>
                           <td className="r"><Meter v={r.fit} good={r.fit === 100} /></td>
                           <td className="r"><Meter v={r.intent} /></td>
@@ -162,7 +163,7 @@ function ForJob() {
               {f ? (
                 <section className="card card-pad lead-side">
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><h2 style={{ fontSize: 24 }}>{f.name}</h2><span className={`src-tag ${f.source === 'network' ? 'net' : ''}`}>{f.source === 'network' ? t('Called another agency') : t('Called you before')}</span></div>
-                  <div className="card-sub">{f.roles.join(', ')}{f.experience ? ` · ${t('{n} years', { n: f.experience })}` : ''}</div>
+                  <div className="card-sub">{f.roles.join(', ')}{f.experience ? ` · ${t(f.experience === 1 ? '1 year' : '{n} years', { n: f.experience })}` : ''}</div>
                   <div className="kv">
                     <div><span className="k">{t('Lives in')}</span><span className="v">{f.area}{f.km !== null ? `, ${t('{km} km from {area}', { km: f.km, area: job?.area || '' })}` : ''}</span></div>
                     <div><span className="k">{t('Fit for job {num}', { num: job?.number || '' })}</span><span className="v">{f.fit}%, {f.fitDetail}</span></div>
@@ -195,7 +196,12 @@ const SOON = new Set(['today', 'thisweek']);
  * what an employer decides on (skills, level, tools, last job, pay, when they can start); the full
  * name, number and call recording unlock when the worker says yes to the agency's job.
  */
-function Trades() {
+// Names that also say what callers call the work (they say "watchman", "safai", ...).
+const ALSO = { security_guard: 'Security guard / watchman', housekeeping: 'Housekeeping / cleaner / sweeper' };
+
+/** Skilled trades or unskilled trades: workers by kind of work, not tied to one job. */
+function Trades({ kind = 'skilled' }) {
+  const skilled = kind === 'skilled';
   const t = useT();
   const { jobs } = useAgencyJobs();
   const navigate = useNavigate();
@@ -203,7 +209,7 @@ function Trades() {
   const [error, setError] = useState('');
   const [trade, setTrade] = useState('');
   const [busy, setBusy] = useState('');
-  useEffect(() => { api.get('/admin/trades').then(setD).catch((e) => setError(e.message)); }, []);
+  useEffect(() => { api.get(`/admin/trades?kind=${kind}`).then(setD).catch((e) => setError(e.message)); }, []);
   const rows = (d?.workers || []).filter((w) => !trade || w.tradeKeys.includes(trade));
   const jobFor = (w) => (jobs || []).find((j) => j.id === w.jobId);
   const ask = async (w) => {
@@ -215,7 +221,9 @@ function Trades() {
   };
   const soon = rows.filter((w) => SOON.has(w.joinKey)).length;
   const tradeWord = (w) => w.trade.split(',')[0];
-  const tradeName = trade ? d?.trades.find((x) => x.key === trade)?.name : null;
+  const nameOf = (x) => (!skilled && ALSO[x.key] ? t(ALSO[x.key]) : x.name);
+  const tradeName = trade ? nameOf(d?.trades.find((x) => x.key === trade) || {}) : null;
+  const chips = (d?.trades || []).filter((x) => skilled || x.count > 0);
 
   return (
     <>
@@ -224,21 +232,21 @@ function Trades() {
       {d && (
         <>
           <div className="lead-bar">
-            <div className="chips-row" role="group" aria-label={t('Trade')}>
-              <button className="chip-toggle" aria-pressed={!trade} onClick={() => setTrade('')}>{t('All trades')}<span className="c">{d.workers.length}</span></button>
-              {d.trades.map((x) => <button key={x.key} className="chip-toggle" aria-pressed={trade === x.key} onClick={() => setTrade(x.key)}>{x.name}<span className="c">{x.count}</span></button>)}
+            <div className="chips-row" role="group" aria-label={skilled ? t('Trade') : t('Kind of work')}>
+              <button className="chip-toggle" aria-pressed={!trade} onClick={() => setTrade('')}>{skilled ? t('All trades') : t('All work')}<span className="c">{d.workers.length}</span></button>
+              {chips.map((x) => <button key={x.key} className="chip-toggle" aria-pressed={trade === x.key} onClick={() => setTrade(x.key)}>{nameOf(x)}<span className="c">{x.count}</span></button>)}
             </div>
           </div>
           {rows.length > 0 && (
             <p className="trade-sum">
               <b>{tradeName
                 ? t(rows.length > 1 ? '{n} workers ({trade})' : '1 worker ({trade})', { n: rows.length, trade: tradeName })
-                : t(rows.length > 1 ? '{n} skilled workers' : '1 skilled worker', { n: rows.length })}</b>{' '}
+                : skilled ? t(rows.length > 1 ? '{n} skilled workers' : '1 skilled worker', { n: rows.length }) : t(rows.length > 1 ? '{n} workers' : '1 worker', { n: rows.length })}</b>{' '}
               {soon ? t('want work in Pune, {n} can start this week.', { n: soon }) : t('want work in Pune.')}{' '}
               {t('Everyone here spoke to Kaamyab in the last 30 days.')}
             </p>
           )}
-          {rows.length === 0 && <p className="card-sub">{t('Nobody in this trade has checked in during the last 30 days.')}</p>}
+          {rows.length === 0 && <p className="card-sub">{skilled ? t('Nobody in this trade has checked in during the last 30 days.') : t('Nobody for this work has checked in during the last 30 days.')}</p>}
 
           <div className="trade-list">
             {rows.map((w) => {
@@ -250,7 +258,7 @@ function Trades() {
                       <span className="av av-navy">{initials(w.name)}</span>
                       <div>
                         <div className="tc-name">{w.name}{w.phoneChecked && <span className="check-badge" style={{ marginLeft: 10 }}><PhoneCall size={12} /> {t('Phone checked')}</span>}</div>
-                        <div className="sub">{[w.trade, w.experience ? t('{n} years', { n: w.experience }) : null, LEVEL[w.level] ? t(LEVEL[w.level]) : null].filter(Boolean).join(' · ')}</div>
+                        <div className="sub">{[w.trade, w.experience ? t(w.experience === 1 ? '1 year' : '{n} years', { n: w.experience }) : null, LEVEL[w.level] ? t(LEVEL[w.level]) : null].filter(Boolean).join(' · ')}</div>
                       </div>
                     </div>
                     {(w.skills || w.tools) && (
@@ -283,7 +291,7 @@ function Trades() {
           </div>
 
           <HowItWorks
-            steps={[t('Find a worker you like.'), t('Kaamyab calls them about your job and asks its questions. You need an open job for that trade; adding one takes two minutes.'), t("If they say yes, you get their full name, number and the call, in that job's applications.")]}
+            steps={[t('Find a worker you like.'), skilled ? t('Kaamyab calls them about your job and asks its questions. You need an open job for that trade; adding one takes two minutes.') : t('Kaamyab calls them about your job and asks its questions. You need an open job for that kind of work; adding one takes two minutes.'), t("If they say yes, you get their full name, number and the call, in that job's applications.")]}
             rules={[
               t('Phone checked: they called Kaamyab from their own number.'),
               t('Skills, past work and documents are what they told Kaamyab. Meet them, see their work and check their Aadhaar before they start.'),

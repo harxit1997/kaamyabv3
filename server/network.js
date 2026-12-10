@@ -218,8 +218,13 @@ const PHONE_CHANNELS = new Set(['inbound_call', 'missed_call', 'call_me', 'refer
  * profiles any agency can browse. Same rules as soft leads: consent, available, active in 30 days.
  * The only check shown is that the worker called from this number.
  */
-export function tradeLeads(agencyId, { trade = null, now = Date.now() } = {}) {
-  const trades = Object.entries(ROLES).filter(([, r]) => r.trade).map(([k]) => k);
+/**
+ * Kaamyab leads by kind of work, not tied to one job. kind 'skilled': the trades (barber, cook, ...);
+ * kind 'unskilled': everyday work (security guard / watchman, housekeeping / cleaner / sweeper,
+ * warehouse, delivery, hotel and shop helpers, gardener, ...).
+ */
+export function tradeLeads(agencyId, { trade = null, kind = 'skilled', now = Date.now() } = {}) {
+  const trades = Object.entries(ROLES).filter(([, r]) => !!r.trade === (kind === 'skilled')).map(([k]) => k);
   const jobs = store.listJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId && j.status === 'open');
   const requested = new Set(db.prepare('SELECT worker_id FROM lead_requests WHERE agency_id = ?').all(agencyId).map((r) => r.worker_id));
   const rows = [];

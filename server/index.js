@@ -415,7 +415,7 @@ admin.get('/jobs/:id/share', wrap((req, res) => res.json(agency.shareKit(AG(), r
 admin.get('/jobs/:id/candidates', wrap((req, res) => res.json(agency.candidatesForJob(AG(), req.params.id))));
 admin.post('/jobs/:id/seen', wrap((req, res) => res.json(agency.markSeen(AG(), req.params.id))));
 admin.get('/board', wrap((req, res) => res.json(agency.jobsBoard(AG()))));
-admin.get('/trades', wrap((req, res) => res.json(net.tradeLeads(AG(), { trade: req.query.trade || null }))));
+admin.get('/trades', wrap((req, res) => res.json(net.tradeLeads(AG(), { trade: req.query.trade || null, kind: req.query.kind === 'unskilled' ? 'unskilled' : 'skilled' }))));
 admin.get('/scorecards/:id', wrap((req, res) => res.json(agency.scorecard(AG(), req.params.id, { recordings: line.recordingsReady() }))));
 admin.get('/leads/summary', wrap((req, res) => res.json(net.leadSummary(AG()))));
 admin.get('/jobs/:id/soft-leads', wrap((req, res) => res.json({ ...net.softLeads(AG(), req.params.id), billing: net.billingSummary(AG()) })));

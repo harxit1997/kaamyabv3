@@ -73,7 +73,7 @@ Agency screens and the admin login are in English, Hindi or Marathi, picked with
 | Jobs (Long-term, Short-term, Closed), New job | `/admin/jobs`, `/admin/jobs/new` | `AgJobs.jsx`, `NewJobV3.jsx` |
 | Get candidates | `/admin/jobs/:id/share` | `GetCandidates.jsx` |
 | Applications (original job-dashboard layout: job header, four numbers, status tabs, one row per caller with phone) and the scorecard page (navy header, contact, must-have tiles, answers, the call) | `/admin/jobs/:id/candidates`, `/admin/jobs/:id/candidates/:cid`; `/admin/candidates/:id` for callers with no job | `Candidates.jsx`, `CandidatePage.jsx` |
-| Kaamyab leads: For a job, Skilled trades; calls to them | `/admin/leads?job=`, `/admin/leads?view=trades`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
+| Kaamyab leads: For a job, Skilled trades, Unskilled trades (`tradeLeads(agency, { kind })` in `server/network.js`); calls to them | `/admin/leads?job=`, `/admin/leads?view=trades`, `/admin/leads?view=unskilled`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
 | All callers | `/admin/callers` | `AllCallers.jsx` |
 | Plan (packs) | `/admin/plan` | `Plan.jsx` |
 | Front door | `/`: "I'm looking for work" or "Recruiter login" | `screens/Welcome.jsx` |

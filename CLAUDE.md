@@ -138,7 +138,7 @@ The menu has five items: Today, Jobs, Kaamyab leads, All callers, Plan.
 - **New job:** kind of site (society, company or factory, shop or hotel) presets the usual terms; permanent, short-term or one event with dates; pay per month or per day; days off and benefits; each requirement Must, Preferred or Off. Pasting a listing is optional.
 - **Share job:** the hiring number and ready-to-forward WhatsApp text. One screen only. No poster or QR designer.
 - **Job applications and scorecard:** per job, tabs New, Shortlisted, Needs review, Call back, Not fit, Joined, with recording and transcript. "Find more on Kaamyab" opens Kaamyab leads for that job.
-- **Kaamyab leads:** For a job (past callers and the network, ranked by fit, then intent; placed workers hidden) and Skilled trades.
+- **Kaamyab leads:** For a job (past callers and the network in one list, ranked by fit, then intent; placed workers hidden), Skilled trades, and Unskilled trades (everyday work such as security guard or watchman, housekeeping, cleaner or sweeper, warehouse, delivery, hotel and shop helpers).
 - **All callers:** every call across jobs, including callers with no matching job.
 - **Plan:** the packs, what this period used, and how it is counted.
 
