@@ -138,7 +138,7 @@ The menu has five items: Today, Jobs, Kaamyab leads, All callers, Plan.
 - **New job:** kind of site (society, company or factory, shop or hotel) presets the usual terms; permanent, short-term or one event with dates; pay per month or per day; days off and benefits; each requirement Must, Preferred or Off. Pasting a listing is optional.
 - **Share job:** the hiring number and ready-to-forward WhatsApp text. One screen only. No poster or QR designer.
 - **Job applications and scorecard:** per job, tabs New, Shortlisted, Needs review, Call back, Not fit, Joined, with recording and transcript. "Find more on Kaamyab" opens Kaamyab leads for that job.
-- **Kaamyab leads:** For a job (past callers and the network, ranked by fit, then intent; placed workers hidden) and Skilled trades.
+- **Kaamyab leads:** For a job (past callers and the network in one list, ranked by fit, then intent; placed workers hidden), Skilled trades, and Unskilled trades (everyday work such as security guard or watchman, housekeeping, cleaner or sweeper, warehouse, delivery, hotel and shop helpers).
 - **All callers:** every call across jobs, including callers with no matching job.
 - **Plan:** the packs, what this period used, and how it is counted.
 
@@ -149,7 +149,9 @@ Worker:
 
 Design follows the unslop rules:
 
-- Quiet greys, one marigold accent (`#e9a21b`), dark text on the accent. Agency screens only: worker screens (worker app, incoming call, the call, Done) are black, grey and white with no marigold, and follow the layout of the original worker app.
+- Palette "Workwear" (chosen by the team): uniform navy `#1d2b44` for structure (job headers, main buttons, the interview pass), safety orange `#ef5b1c` with white text only for what is new or needs action (new calls, warnings, the live call's mic and progress), concrete white `#f4f2ed` pages, green only for good outcomes, night navy `#111a29` call screens.
+- Every colour is a token on `:root` in `web/src/styles.css` (`--primary`, `--accent`, `--fill`, `--track`, `--call-*`, status pairs). Never hardcode a hex in CSS or JSX; add a token instead.
+- Worker screens follow the layout of the original worker app.
 - Instrument Sans, Mukta for Devanagari, IBM Plex Mono for numbers.
 - No purple, no gradients or glows, no emoji, no exclamation marks.
 - Touch targets of at least 48px on worker screens.
@@ -181,9 +183,11 @@ Fill these in from the repo on first run and keep them current:
 - **LLM converses, engine decides:** `CONVERSATION_MODE=llm` (default with a key) runs one sarvam-105b call per turn (`server/engine/conversation.js`, `providers/sarvam-converse.js`, `server/prompts/interviewer_system.md`). Its slots are validated and replayed through `respond()`; failures fall back to the rules.
 - **Hiring line (real inbound calls):** `server/voice-line.js`. A Sarvam Voice Agent on the agency number calls our tools `POST /api/voice/sarvam/start` and `/turn` (header `X-Kaamyab-Key`), so every turn runs through the engine. The end-of-call webhook is `/api/webhooks/sarvam-inbound`. Setup: `docs/sarvam-inbound.md`. Outbound (call-me, soft-lead calls): `server/phone.js`, `providers/sarvam-phone.js`.
 - **Agency side:** `server/agency.js` (Today, Jobs board `jobsBoard`, All callers, paste-a-listing parser, share kit, candidates, scorecard), `server/network.js` (workers, soft leads, skilled trades `tradeLeads`, placements), `server/billing.js` (packs). Screens are in `web/src/screens/agency/`. One admin login = one agency (`ADMIN_AGENCY`).
-- **Worker side:** two ways in. (1) The hiring line: call screen `web/src/screens/Call.jsx` at `/line/:id`, no login, a per-call token (`web/src/callAuth.js`, `callToken` in `server/service.js`). (2) The worker app (restored at the user's request): `Welcome.jsx` → `WorkerLogin.jsx` (`/login`) → `JobList.jsx` (`/jobs`) → `JobDetail.jsx` → `Ringing.jsx` → `Call.jsx` (`/call/:id`) → `Done.jsx`, plus `MyJobs.jsx` (`/my`) and `Account.jsx`; APIs `/api/auth/user/*` and `/api/w/*`. Job links `/j/:agency/:num` redirect into the app (`JobLinkRedirect.jsx`). Worker strings are in `web/src/i18n.js` (hi, mr, en). Agency screens are English.
+- **Worker side:** two ways in. (1) The hiring line: call screen `web/src/screens/Call.jsx` at `/line/:id`, no login, a per-call token (`web/src/callAuth.js`, `callToken` in `server/service.js`). (2) The worker app (restored at the user's request): `Welcome.jsx` → `WorkerLogin.jsx` (`/login`) → `JobList.jsx` (`/jobs`) → `JobDetail.jsx` → `Ringing.jsx` → `Call.jsx` (`/call/:id`) → `Done.jsx`, plus `MyJobs.jsx` (`/my`) and `Account.jsx`; APIs `/api/auth/user/*` and `/api/w/*`. Job links `/j/:agency/:num` redirect into the app (`JobLinkRedirect.jsx`). Worker strings are in `web/src/i18n.js` (hi, mr, en).
+- **Agency screens in English, Hindi or Marathi:** the recruiter picks the language at the top of every agency screen (and on the admin login). `web/src/screens/agency/lang.jsx` has `useT()` (`t('English text', { vars })`), `adminLocale()` for dates and the switch; translations are in `web/src/screens/agency/i18n/*.js`, keyed by the English text, with the shared words listed in `i18n/index.js`. Admin requests carry `X-Admin-Lang`; on the server `reqLang()` (`server/admin-lang.js`) gives the language, so role, area, shift and slot names and other server-built text follow it. Never translate a value the client uses as a key. `server/tests/admin-i18n.test.js` fails if a `t('...')` has no Hindi or Marathi.
 - **Voice in the browser:** `web/src/voice.js` (Demo: Web Speech; record mode: `/api/stt`, `/api/tts`) and `web/src/realtime.js` + `server/realtime.js` (Sarvam realtime STT/TTS with barge-in).
 - **Limits for a public link:** `server/limits.js`. Over a limit, a call runs fully in Demo mode.
 - **Seed:** `server/seed.js` plays `seed-data.js` through the real engine; `seed-v3.js` adds agencies, workers, soft leads and placements. After changing prompts or extraction, delete `data/` and check the seeded outcomes.
+- **Hidden features:** built but switched off for now (All callers, typing Hindi/Marathi in English letters). Switches are in `web/src/features.js`; the list, with what each does and where its code is, is `docs/hidden-features.md`. Hide new features the same way and add a row.
 - **Design tokens:** `:root` in `web/src/styles.css`; v3 layouts in `web/src/v3.css`.
 - **City and languages:** Pune (areas in `server/engine/areas.js`); Hindi, Marathi and English only.

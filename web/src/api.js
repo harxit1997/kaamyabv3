@@ -1,5 +1,6 @@
 // Tiny fetch wrapper for the Kaamyab API.
 import { callHeaders } from './callAuth.js';
+import { adminLang } from './screens/agency/lang.jsx';
 
 // When a logged-in request comes back 401 (session expired or logged out elsewhere), it fires a
 // "kb-unauthorized" event so the app can send the person back to the right login screen.
@@ -7,7 +8,7 @@ import { callHeaders } from './callAuth.js';
 async function request(method, path, body) {
   const res = await fetch(`/api${path}`, {
     method,
-    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(path.startsWith('/sessions/') ? callHeaders() : {}) },
+    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(path.startsWith('/sessions/') ? callHeaders() : {}), ...(path.startsWith('/admin') ? { 'X-Admin-Lang': adminLang() } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     credentials: 'same-origin',
   });

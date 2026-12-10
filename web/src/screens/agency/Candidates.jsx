@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Lock, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Lock, MessageCircle, Phone, Power, RotateCcw, Search, Share2, Users, X } from 'lucide-react';
 import { api } from '../../api.js';
-import Shell, { ErrorBox, JobSelect, Loading, ago, clock, inr } from './Shell.jsx';
-import { useAgencyJobs } from './AgJobs.jsx';
+import { Avatar, seedOf } from '../../components.jsx';
+import ConfirmDialog from './ConfirmDialog.jsx';
+import Shell, { ErrorBox, Loading, ago, useAgency } from './Shell.jsx';
+import { adminLocale, useT } from './lang.jsx';
 
+// The job's Applications page, in the layout of the original job dashboard:
+// job header, four numbers, status tabs with search, then one row per caller.
 const TABS = [['new', 'New'], ['shortlisted', 'Shortlisted'], ['review', 'Needs review'], ['callback', 'Call back'], ['not_fit', 'Not fit'], ['joined', 'Joined']];
 const TAB_HELP = {
   new: 'Everyone who called since you last opened this job.',
@@ -14,191 +18,166 @@ const TAB_HELP = {
   not_fit: 'Missed a must-have. Kaamyab offered them your other jobs.',
   joined: 'Started work. They no longer show to any agency.',
 };
-const STATUS = { fit: ['Shortlisted', 'ok'], rematched: ['Shortlisted (other job)', 'ok'], review: ['Needs review', 'warn'], callback: ['Call back', ''], calling: ['Calling', 'warn'], on_call: ['On the call', 'warn'], not_fit: ['Not fit', 'bad'] };
-const dates = (j) => {
-  const f = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-  return j.endDate && j.endDate !== j.startDate ? `${f(j.startDate)} to ${f(j.endDate)}` : f(j.startDate);
+const PILL = { fit: ['fit', 'Shortlisted'], rematched: ['fit', 'Shortlisted (other job)'], review: ['review', 'Needs review'], callback: ['callback', 'Call back'], calling: ['calling', 'Calling'], on_call: ['on_call', 'On the call'], not_fit: ['not_fit', 'Not fit'] };
+export const fmtPhone = (p = '') => (/^\d{10}$/.test(p) ? `+91 ${p.slice(0, 5)} ${p.slice(5)}` : p || '');
+const dates = (j, t) => {
+  const f = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(adminLocale(), { day: 'numeric', month: 'short' });
+  return j.endDate && j.endDate !== j.startDate ? t('{from} to {to}', { from: f(j.startDate), to: f(j.endDate) }) : f(j.startDate);
 };
-const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-
-function Scorecard({ id, onChange }) {
-  const [c, setC] = useState(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { setC(null); api.get(`/admin/scorecards/${id}`).then(setC).catch((e) => setError(e.message)); }, [id]);
-  const act = async (action, extra = {}) => {
-    setBusy(true); setError('');
-    try {
-      if (action === 'joined') await api.post(`/admin/candidates/${id}/joined`);
-      else await api.post(`/admin/candidates/${id}/decision`, { action, ...extra });
-      setC(await api.get(`/admin/scorecards/${id}`));
-      onChange?.();
-    } catch (e) { setError(e.message); } finally { setBusy(false); }
-  };
-  if (error) return <section className="card card-pad"><ErrorBox error={error} /></section>;
-  if (!c) return <section className="card card-pad"><Loading /></section>;
-  const [label, tone] = STATUS[c.status] || [c.status, ''];
-  const sc = c.scorecard || {};
-  const intentWhy = c.intent ? `${c.intent.met} of ${c.intent.total} signals: ${c.intent.signals.filter((s) => s.met).map((s) => s.why.charAt(0).toLowerCase() + s.why.slice(1)).join(', ')}.${c.intent.signals.some((s) => !s.met) ? ` Not: ${c.intent.signals.filter((s) => !s.met).map((s) => s.label.toLowerCase()).join(', ')}.` : ''}` : '';
-  const turns = c.phoneCall?.transcript?.length ? c.phoneCall.transcript.map((t, i) => ({ id: i, speaker: t.role === 'worker' ? 'me' : 'bot', text: t.local || t.en, text_en: t.local ? t.en : '' })) : c.turns;
-  const firstName = c.name.split(' ')[0];
-  const canBook = ['fit', 'rematched', 'review'].includes(c.status) && c.slot;
-  return (
-    <section className="card card-pad" aria-label={`Scorecard for ${c.name}`}>
-      <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-        <div className="av lg">{c.initials}</div>
-        <div style={{ flex: 1 }}>
-          <h2 style={{ fontSize: 24 }}>{c.name}</h2>
-          <div className="card-sub">{c.language}{c.area ? ` · lives in ${c.area}${c.km !== null && c.km !== undefined ? `, ${c.km} km` : ''}` : ''}{c.referrer ? ` · referred by ${c.referrer}` : ` · ${c.channel}`}</div>
-        </div>
-        <span style={{ alignSelf: 'flex-start', fontSize: 14 }}><span className={`dot ${tone}`} />{c.placed ? 'Joined' : label}</span>
-      </div>
-
-      {c.slot && !c.placed && c.status !== 'not_fit' && (
-        <div className="iv-line">
-          <b>Interview: {c.slotLabel}</b>
-          <span>{c.decision === 'confirmed' ? 'Confirmed. After they join, mark them as joined.' : `${firstName} picked this time on the call. Confirm it, or call them to change it.`}</span>
-        </div>
-      )}
-      <ErrorBox error={error} />
-      <div className="sc-actions">
-        {c.placed ? <span className="hint-line"><span className="dot ok" />Joined. Hidden from every other agency's candidate lists.</span> : (
-          <>
-            {canBook && c.decision !== 'confirmed' && <button className="btn btn-black" disabled={busy} onClick={() => act('confirm')}>Confirm interview</button>}
-            {c.decision === 'confirmed' && <button className="btn btn-black" disabled={busy} onClick={() => act('joined')}>Mark as joined</button>}
-            {c.decision !== 'calling_myself' && !c.locked && <button className="btn btn-white" disabled={busy} onClick={() => act('call')}>Call myself</button>}
-            <span className="grow" />
-            {c.decision !== 'not_fit' && c.status !== 'not_fit' && <button className="btn btn-white" disabled={busy} onClick={() => { const r = window.prompt('Why not fit?'); if (r) act('not_fit', { reason: r }); }}>Not fit</button>}
-            {c.decision && <button className="btn btn-ghost" disabled={busy} onClick={() => act('undo')}>Undo</button>}
-          </>
-        )}
-      </div>
-
-      <div className="score-pair">
-        <div className="score"><div className="k">Fit<span className="est">estimate</span></div><div className="v">{c.fit?.pct ?? '–'}{c.fit?.pct !== null && c.fit?.pct !== undefined ? '%' : ''}</div><div className="s">{c.fit ? `${c.fit.met} of ${c.fit.total} must-haves met` : 'No job picked'}</div></div>
-        <div className="score"><div className="k">Intent<span className="est">estimate</span></div><div className="v">{c.intent?.pct ?? '–'}{c.intent ? '%' : ''}</div><div className="s">{intentWhy}</div></div>
-      </div>
-
-      {c.must.length > 0 && (
-        <div className="must-grid">
-          {c.must.map((m) => <div key={m.key} className={`must ${m.pass === false ? 'no' : m.pass === null ? 'q' : ''}`}><div className="k">{m.label}</div><div className="v">{m.evidence}</div></div>)}
-        </div>
-      )}
-
-      <div className="kv">
-        {sc.answers?.[1] && <div><span className="k">Experience</span><span className="v">{sc.answers[1].text_en || sc.answers[1].text}</span></div>}
-        {sc.answers?.[0] && <div><span className="k">{sc.answers[0].label}</span><span className="v">{sc.answers[0].text_en || sc.answers[0].text}</span></div>}
-        {sc.pay !== null && sc.pay !== undefined && <div><span className="k">Expects</span><span className="v">{inr(sc.pay)} a month</span></div>}
-        {sc.join && <div><span className="k">Can join</span><span className="v">{sc.join}</span></div>}
-        {(sc.otherQuestions?.length > 0 || sc.asked?.length > 0) && <div><span className="k">{firstName} asked</span><span className="v">{[...(sc.asked || []).filter((a) => a !== 'Other'), ...(sc.otherQuestions || []).map((q) => `${q.text_en || q.text || q} (agency to answer)`)].join('; ')}</span></div>}
-        <div><span className="k">Read-back</span><span className="v">{c.terms ? (c.terms.ok ? `Pay, shift, days and no-fee line confirmed at ${clock(c.terms.at)}` : 'Did not accept the terms') : 'Not reached'}</span></div>
-        <div><span className="k">Other jobs</span><span className="v">{c.pool ? (c.pool.consent ? 'Agreed to be called for other jobs' : 'Does not want other calls') : 'Not asked'}</span></div>
-        <div><span className="k">Phone</span><span className="v">{c.locked ? <span className="hint-line" style={{ justifyContent: 'flex-end' }}><Lock size={14} /> Unlocks when they say yes</span> : <span className="mono">{c.phone}</span>}</span></div>
-        {c.summary && <div><span className="k">Summary</span><span className="v">{c.summary}</span></div>}
-      </div>
-
-      <div className="rec">
-        <div className="rec-head">
-          <span>{c.phoneCall?.hasRecording ? 'Call recording' : 'Call transcript'}</span>
-          <span className="meta">{c.duration ? mmss(c.duration) : c.phoneCall?.duration ? mmss(c.phoneCall.duration) : ''}{c.calledAt ? ` · ${clock(c.calledAt)}` : ''}</span>
-        </div>
-        {c.phoneCall?.hasRecording && <audio controls preload="none" src={`/api/admin/candidates/${c.id}/recording`} style={{ width: '100%', margin: '6px 0 10px' }} />}
-        <div className="rec-lines">
-          {turns.map((t) => (
-            <div key={t.id} className="rec-line">
-              <div className="who">{t.speaker === 'bot' ? 'Kaamyab' : firstName}{t.offset !== undefined ? ` · ${mmss(t.offset)}` : ''}</div>
-              <div className="t" lang={c.lang}>{t.text}</div>
-              {t.text_en && c.lang !== 'en' && <div className="g">{t.text_en}</div>}
-            </div>
-          ))}
-        </div>
-      </div>
-
-    </section>
-  );
-}
 
 export default function Candidates() {
-  const { id, cid } = useParams();
-  const navigate = useNavigate();
-  return <Shell><Inner id={id} cid={cid} navigate={navigate} /></Shell>;
+  return <Shell><Inner /></Shell>;
 }
 
-function Inner({ id, cid, navigate }) {
-  const { jobs } = useAgencyJobs();
+function Inner() {
+  const t = useT();
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const agency = useAgency();
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState(null);
   const [q, setQ] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+
   const load = (first = false) => api.get(`/admin/jobs/${id}/candidates`).then((x) => {
     setD(x);
-    if (cid) {
-      const t = TABS.slice(1).find(([k]) => x.tabs[k].some((r) => r.id === cid));
-      if (t) setTab(t[0]);
-    } else if (first) {
-      // Open on what is new since the last visit, else on the shortlist.
-      setTab(x.counts.new ? 'new' : 'shortlisted');
+    // Open on what is new since the last visit, else on the shortlist.
+    if (first) {
+      setTab((cur0) => cur0 || (x.counts.new ? 'new' : 'shortlisted'));
+      api.post(`/admin/jobs/${id}/seen`, {}).catch(() => {});
     }
-    // Calls shown now are no longer "new" next time.
-    if (first) api.post(`/admin/jobs/${id}/seen`, {}).catch(() => {});
-    return x;
   }).catch((e) => setError(e.message));
-  useEffect(() => { setD(null); setTab(null); load(true); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = (d?.tabs[tab || 'shortlisted'] || []).filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()));
-  const selected = cid || rows.find((r) => !r.placement)?.id;
+  useEffect(() => {
+    setD(null); setTab(null); load(true);
+    // Calls finishing on the hiring line show up without a refresh.
+    const timer = setInterval(() => load(false), 6000);
+    return () => clearInterval(timer);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const cur = tab || 'shortlisted';
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const digits = needle.replace(/\D/g, '');
+    return (d?.tabs[cur] || []).filter((r) => !needle || r.name.toLowerCase().includes(needle) || (digits.length >= 3 && (r.phone || '').includes(digits)));
+  }, [d, cur, q]);
+
+  const job = d?.job;
+  const copyLink = () => {
+    navigator.clipboard?.writeText(`${location.origin}/j/${agency?.slug}/${job.number}`);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+  const [asking, setAsking] = useState(false);
+  const toggleJob = async (sure = false) => {
+    if (sure !== true) return setAsking(true);
+    setAsking(false);
+    setBusy(true);
+    try { await api.post(`/admin/jobs/${id}/status`, { open: job.status !== 'open' }); await load(); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const open = (r) => navigate(`/admin/jobs/${id}/candidates/${r.id}`);
 
   return (
     <>
-      <div className="ag-head">
-        <div>
-          {d && <div className="crumb"><Link to="/admin/jobs" style={{ color: 'inherit' }}>Jobs</Link> / <span className="num-tag">{d.job.number}</span>{d.job.label}{d.job.client ? ` · ${d.job.client}` : ''}</div>}
-          <h1>Applications</h1>
-          {d && <p style={{ margin: '6px 0 0' }}>{d.job.pay}{d.job.term === 'short' ? ` · ${dates(d.job)}` : ''} · {d.job.term === 'short' ? `${d.job.confirmed} of ${d.job.openings} said yes` : `${d.job.filled} of ${d.job.openings} filled`}</p>}
-        </div>
-        <div className="actions" style={{ alignItems: 'flex-end' }}>
-          <Link className="btn btn-white" to={`/admin/leads?job=${id}`}>Find more on Kaamyab</Link>
-          <Link className="btn btn-white" to={`/admin/jobs/${id}/share`}>Share job</Link>
-          {jobs && <JobSelect jobs={jobs.filter((j) => j.status === 'open' || j.id === id)} value={id} onChange={(v) => navigate(`/admin/jobs/${v}/candidates`)} label="Job" />}
-          <div className="fld" style={{ minWidth: 220 }}>
-            <label htmlFor="q"><Search size={13} style={{ verticalAlign: -2 }} /> Search</label>
-            <input id="q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name" />
-          </div>
-        </div>
-      </div>
+      <Link to="/admin/jobs" className="back-pill" style={{ marginBottom: 14 }}><ChevronLeft size={18} /> {t('Jobs')}</Link>
       <ErrorBox error={error} />
       {!d && !error && <Loading />}
-      {d && (
+      {job && (
         <>
-          <div className="seg" role="group" aria-label="Candidate status">
-            {TABS.map(([k, l]) => <button key={k} aria-pressed={(tab || 'shortlisted') === k} onClick={() => { setTab(k); navigate(`/admin/jobs/${id}/candidates`); }}>{l}<span className="c">{d.counts[k]}</span></button>)}
+          <div className="page-head">
+            <div>
+              <div className="kicker"><span className="num-tag" style={{ marginRight: 8 }}>{job.number}</span>{job.status === 'open' ? t('Open job') : t('Closed job')}{job.term === 'short' ? ` · ${dates(job, t)}` : ''}</div>
+              <h1 className="title">{job.label}</h1>
+              <p className="subtitle">{[job.shift, job.pay, job.client].filter(Boolean).join(' · ')}</p>
+            </div>
+            <div className="head-actions">
+              <Link className="btn btn-black" to={`/admin/leads?job=${id}`}><Users size={16} /> {t('Find more on Kaamyab')}</Link>
+              <button className="btn btn-outline" onClick={copyLink}><Copy size={15} /> {copied ? t('Copied') : t('Apply link')}</button>
+              <Link className="btn btn-outline" to={`/admin/jobs/${id}/share`}><Share2 size={15} /> {t('Share')}</Link>
+              <button className="btn btn-outline" onClick={() => toggleJob()} disabled={busy}>
+                {job.status === 'open' ? <><Power size={15} /> {t('Close job')}</> : <><RotateCcw size={15} /> {t('Reopen job')}</>}
+              </button>
+            </div>
           </div>
-          <p className="tab-help">{TAB_HELP[tab || 'shortlisted']}</p>
-          <div className="md">
-            <section className="card c-list" aria-label="Candidates">
-              {rows.length === 0 && <p className="card-sub" style={{ padding: 16 }}>Nobody here yet.</p>}
-              {rows.map((r) => r.placement ? (
-                <div key={r.id} className="c-row" style={{ cursor: 'default' }}>
-                  <span className="av">{r.initials}</span>
-                  <span>
-                    <div className="nm">{r.name}</div>
-                    <div className="mt">{[r.language, r.area, r.channel].filter(Boolean).join(' · ')}</div>
-                  </span>
-                  <span className="sc"><div>Joined</div><div className="i">{new Date(r.joinedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div></span>
+
+          <section className="stats" aria-label={t("This job's numbers")}>
+            <div className="stat"><div className="stat-label">{t('Calls answered')}</div><div className="stat-value">{job.called}</div><div className="stat-note">{d.counts.new ? t('{n} new since your last visit', { n: d.counts.new }) : t('Nothing new since your last visit')}</div></div>
+            <div className="stat"><div className="stat-label">{t('Shortlisted')}</div><div className="stat-value">{d.counts.shortlisted}</div><div className="stat-note">{t('Met every must-have')}</div></div>
+            <div className="stat solid"><div className="stat-label">{t('Interviews booked')}</div><div className="stat-value">{job.booked}</div><div className="stat-note">{job.term === 'short' ? t('{n} of {total} said yes', { n: job.confirmed, total: job.openings }) : t('{n} of {total} filled', { n: job.filled, total: job.openings })}</div></div>
+            <div className="stat warn"><div className="stat-label">{t('Needs your review')}</div><div className="stat-value">{d.counts.review}</div><div className="stat-note">{d.counts.callback ? t('{n} to call back', { n: d.counts.callback }) : ' '}</div></div>
+          </section>
+
+          <div className="filter-bar">
+            <div className="segmented" role="group" aria-label={t('Filter candidates')} style={{ marginBottom: 0 }}>
+              {TABS.map(([k, l]) => <button key={k} aria-pressed={cur === k} onClick={() => setTab(k)}>{t(l)}<b>{d.counts[k] ?? 0}</b></button>)}
+            </div>
+            <label className="search-box">
+              <Search size={17} aria-hidden="true" />
+              <span className="sr-only">{t('Search candidates')}</span>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search name or mobile')} />
+              {q && <button type="button" onClick={() => setQ('')} aria-label={t('Clear search')}><X size={15} /></button>}
+            </label>
+          </div>
+          <p className="tab-help">{t(TAB_HELP[cur])}</p>
+
+          <div className="table" role="list">
+            <div className="crow chead" aria-hidden="true">
+              <span>{t('Candidate')}</span><span>{t('Contact')}</span><span className="col-lang">{t('Language')}</span><span>{t('Status')}</span><span className="col-sum">{t('Summary')}</span><span className="col-score">{t('Fit')}</span>
+            </div>
+            {rows.length === 0 && <div className="empty">{q ? t('No candidates match.') : cur === 'new' ? t('Nobody new since your last visit.') : t('Nobody here yet. Share the job to get more calls.')}</div>}
+            {rows.map((r) => {
+              const [cls, labelEn] = r.placement || cur === 'joined' ? ['fit', 'Joined'] : PILL[r.status] || ['rematched', r.status];
+              const label = PILL[r.status] || labelEn === 'Joined' ? t(labelEn) : labelEn;
+              const sub = r.placement || cur === 'joined' ? t('Joined {date}', { date: new Date(r.joinedAt).toLocaleDateString(adminLocale(), { day: 'numeric', month: 'short' }) })
+                : r.status === 'callback' && r.retryAt ? `${r.note || t('Call dropped')} · ${t('retry at {time}', { time: r.retryAt })}`
+                  : r.slotLabel && ['fit', 'rematched'].includes(r.status) ? t('Interview {when}', { when: r.slotLabel })
+                    : [r.area, r.referrer ? t('Referred by {name}', { name: r.referrer }) : r.channel, ago(r.at)].filter(Boolean).join(' · ');
+              const clickable = !r.placement;
+              return (
+                <div key={r.id} role="listitem" tabIndex={clickable ? 0 : -1} className={`crow ${clickable ? 'clickable' : ''}`}
+                  onClick={() => clickable && open(r)} onKeyDown={(e) => clickable && e.key === 'Enter' && open(r)}
+                  aria-label={clickable ? t('{name}, {status}. Open scorecard', { name: r.name, status: label }) : `${r.name}, ${label}`}>
+                  <div className="row-person">
+                    <Avatar initials={r.initials} seed={seedOf(r.name)} />
+                    <div style={{ minWidth: 0 }}>
+                      <div className="row-name">{r.name}{r.isNew && cur !== 'new' && <span className="new-dot" title={t('New since your last visit')} />}</div>
+                      <div className="row-note">{sub}</div>
+                    </div>
+                  </div>
+                  <div className="contact-cell" onClick={(e) => e.stopPropagation()}>
+                    {r.phone ? (
+                      <>
+                        <span className="phone-text">{fmtPhone(r.phone)}</span>
+                        <span className="contact-btns">
+                          <a href={`tel:+91${r.phone}`} aria-label={t('Call {name}', { name: r.name })} title={t('Call')}><Phone size={14} /></a>
+                          <a href={`https://wa.me/91${r.phone}`} target="_blank" rel="noreferrer" aria-label={t('WhatsApp {name}', { name: r.name })} title="WhatsApp"><MessageCircle size={14} /></a>
+                        </span>
+                      </>
+                    ) : <span className="row-note" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Lock size={13} /> {r.placement ? t('In your workers') : t('After they say yes')}</span>}
+                  </div>
+                  <div className="row-cell col-lang">{r.language}</div>
+                  <div><span className={`pill ${cls}`}>{label}</span></div>
+                  <div className="row-summary col-sum">{r.summary}</div>
+                  <div className={`row-score col-score ${r.fit === null || r.fit === undefined ? 'none' : ''}`}>
+                    {r.fit !== null && r.fit !== undefined ? <>{r.total ? `${r.met}/${r.total}` : `${r.fit}%`}{clickable && <ChevronRight size={16} />}</> : '–'}
+                  </div>
                 </div>
-              ) : (
-                <button key={r.id} className="c-row" aria-current={selected === r.id} onClick={() => navigate(`/admin/jobs/${id}/candidates/${r.id}`)}>
-                  <span className="av">{r.initials}</span>
-                  <span>
-                    <div className="nm">{r.name}{r.isNew && tab !== 'new' && <span className="new-dot" title="New since your last visit" />}</div>
-                    <div className="mt">{[tab === 'new' ? STATUS[r.status]?.[0] : null, r.language, r.area, r.referrer ? 'Referral' : r.channel, ago(r.at)].filter(Boolean).join(' · ')}</div>
-                  </span>
-                  <span className="sc">{r.fit !== null && <div>Fit {r.fit}%</div>}{r.intent !== null && <div className="i">Intent {r.intent}%</div>}</span>
-                </button>
-              ))}
-            </section>
-            {selected ? <Scorecard id={selected} onChange={load} /> : <div />}
+              );
+            })}
           </div>
+          <p className="footnote">{t('Fit = must-haves met on the call, an estimate. Click a row for the full scorecard, answers and the call. Joined workers no longer show to any agency.')}</p>
         </>
+      )}
+      {job && (
+        <ConfirmDialog
+          open={asking}
+          title={t(job.status === 'open' ? 'Are you sure you want to close job {num}, {label}?' : 'Are you sure you want to reopen job {num}, {label}?', { num: job.number, label: job.label })}
+          body={job.status === 'open' ? t('It moves to Closed, and callers to your hiring line are no longer offered it. You can reopen it at any time.') : t('It moves back to your open jobs, and callers to your hiring line can be offered it again.')}
+          confirmLabel={job.status === 'open' ? t('Close job') : t('Reopen job')}
+          onConfirm={() => toggleJob(true)}
+          onCancel={() => setAsking(false)}
+        />
       )}
     </>
   );

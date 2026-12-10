@@ -16,7 +16,7 @@ import SoftLeads from './screens/agency/SoftLeads.jsx';
 import LeadRequests from './screens/agency/LeadRequests.jsx';
 import Plan from './screens/agency/Plan.jsx';
 import AllCallers from './screens/agency/AllCallers.jsx';
-import Scorecard from './screens/Scorecard.jsx';
+import CandidatePage from './screens/agency/CandidatePage.jsx';
 // Worker
 import Welcome from './screens/Welcome.jsx';
 import Ringing from './screens/Ringing.jsx';
@@ -82,13 +82,13 @@ createRoot(document.getElementById('root')).render(
           <Route path="/admin/jobs/:id" element={admin(<JobRedirect />)} />
           <Route path="/admin/jobs/:id/share" element={admin(<GetCandidates />)} />
           <Route path="/admin/jobs/:id/candidates" element={admin(<Candidates />)} />
-          <Route path="/admin/jobs/:id/candidates/:cid" element={admin(<Candidates />)} />
+          <Route path="/admin/jobs/:id/candidates/:cid" element={admin(<CandidatePage />)} />
           <Route path="/admin/jobs/:id/lead-requests" element={admin(<LeadRequests />)} />
           <Route path="/admin/jobs/:id/dashboard" element={<JobRedirect />} />
           <Route path="/admin/callers" element={admin(<AllCallers />)} />
           <Route path="/admin/candidates" element={<Navigate to="/admin/callers" replace />} />
           <Route path="/admin/plan" element={admin(<Plan />)} />
-          <Route path="/admin/candidates/:id" element={admin(<Scorecard />)} />
+          <Route path="/admin/candidates/:id" element={admin(<CandidatePage />)} />
           <Route path="/admin/leads" element={admin(<SoftLeads />)} />
           <Route path="/admin/placements" element={<Navigate to="/admin/today" replace />} />
 

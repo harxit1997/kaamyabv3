@@ -10,6 +10,7 @@
 //   - Past the pack: ₹100 per extra candidate, ₹25 per extra call.
 //   - A job where callers keep failing a must-have gets a warning that names it.
 
+import { tx as say } from './admin-text.js';
 import * as store from './db.js';
 import * as net from './network.js';
 
@@ -128,7 +129,7 @@ export function planView(agencyId, now = Date.now()) {
   }
   const bill = computeBill({ pack: plan.pack, carried, shortlisted: used.shortlisted, calls: used.calls });
   return {
-    pack, since: plan.since, period: { start: period.start, end: period.end, renewsOn: period.end },
+    pack: { ...pack, name: say(pack.name) }, since: plan.since, period: { start: period.start, end: period.end, renewsOn: period.end },
     used, bill,
     perCandidate: pack.candidates ? Math.round(pack.price / pack.candidates) : 0,
     low: bill.left <= Math.max(2, Math.ceil(bill.allowance * 0.1)),

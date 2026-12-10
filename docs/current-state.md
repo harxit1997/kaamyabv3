@@ -65,13 +65,15 @@ Logins:
 
 ## Web (`web/src/`)
 
+Agency screens and the admin login are in English, Hindi or Marathi, picked with the switch at the top of each screen (`screens/agency/lang.jsx`, translations in `screens/agency/i18n/*.js`). Admin API calls send `X-Admin-Lang`; the server reads it with `reqLang()` (`server/admin-lang.js`) for role, area, shift, slot names and other text it builds.
+
 | Screen | Route | File |
 |---|---|---|
 | Today | `/admin` | `screens/agency/Today.jsx` |
 | Jobs (Long-term, Short-term, Closed), New job | `/admin/jobs`, `/admin/jobs/new` | `AgJobs.jsx`, `NewJobV3.jsx` |
 | Get candidates | `/admin/jobs/:id/share` | `GetCandidates.jsx` |
-| Applications (New tab) and scorecard | `/admin/jobs/:id/candidates`; `/admin/candidates/:id` for callers with no job | `Candidates.jsx`, `Scorecard.jsx` |
-| Kaamyab leads: For a job, Skilled trades; calls to them | `/admin/leads?job=`, `/admin/leads?view=trades`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
+| Applications (original job-dashboard layout: job header, four numbers, status tabs, one row per caller with phone) and the scorecard page (navy header, contact, must-have tiles, answers, the call) | `/admin/jobs/:id/candidates`, `/admin/jobs/:id/candidates/:cid`; `/admin/candidates/:id` for callers with no job | `Candidates.jsx`, `CandidatePage.jsx` |
+| Kaamyab leads: For a job, Skilled trades, Unskilled trades (`tradeLeads(agency, { kind })` in `server/network.js`); calls to them | `/admin/leads?job=`, `/admin/leads?view=trades`, `/admin/leads?view=unskilled`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
 | All callers | `/admin/callers` | `AllCallers.jsx` |
 | Plan (packs) | `/admin/plan` | `Plan.jsx` |
 | Front door | `/`: "I'm looking for work" or "Recruiter login" | `screens/Welcome.jsx` |
@@ -82,7 +84,7 @@ Logins:
 
 Supporting files:
 
-- **Styles:** `styles.css` (tokens) and `v3.css` (v3 layouts). Marigold `#e9a21b`; Instrument Sans, Mukta and IBM Plex Mono.
+- **Styles:** `styles.css` (tokens) and `v3.css` (v3 layouts). Workwear palette (navy `#1d2b44`, safety orange `#ef5b1c`, concrete white), all colours as tokens on `:root`; Instrument Sans, Mukta and IBM Plex Mono.
 - **Worker strings:** `i18n.js`.
 - **Call voice:** `voice.js` and `realtime.js`.
 

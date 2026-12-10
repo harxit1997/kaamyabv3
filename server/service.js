@@ -1,6 +1,8 @@
 // Application logic shared by the HTTP API and the seeder: applying, the call lifecycle,
 // saving turns and producing the recruiter's scorecard.
 
+import { reqLang } from './admin-lang.js';
+import { tx, txStored, langName } from './admin-text.js';
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import * as store from './db.js';
 import { AGENCY } from './seed-data.js';
@@ -649,19 +651,19 @@ function statusLabel(c) {
 export function candidateRow(c, jobsById, viewJobId = null) {
   const job = jobsById[c.job_id];
   const sc = c.scorecard;
-  const label = (j) => (j ? `${roleName(j.role_key, 'en')} · ${areaName(j.area_key, 'en')}` : '');
+  const label = (j) => (j ? `${roleName(j.role_key, reqLang())} · ${areaName(j.area_key, reqLang())}` : '');
   const cameFromOtherJob = viewJobId && c.rematch_job_id === viewJobId && c.job_id !== viewJobId;
   return {
     id: c.id,
     name: c.name,
     initials: c.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase(),
     phone: c.phone,
-    note: cameFromOtherJob ? `Rematched from ${label(job)}` : c.note || (c.status === 'calling' ? 'Calling now' : ''),
+    note: cameFromOtherJob ? tx('Rematched from {job}', { job: label(job) }) : txStored(c.note) || (c.status === 'calling' ? tx('Calling now') : ''),
     job: label(job) || c.job_id,
     jobId: c.job_id,
     rematchJobId: c.rematch_job_id,
     lang: c.lang,
-    language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[c.lang],
+    language: langName(c.lang) || undefined,
     status: c.status,
     statusLabel: statusLabel(c),
     summary: c.summary || '',
@@ -683,10 +685,10 @@ export function candidateDetail(id) {
   return {
     ...candidateRow(c, jobsById),
     phone: c.phone,
-    jobDetail: jobSummary(job, 'en', c.state?.answers?.area?.key),
+    jobDetail: jobSummary(job, reqLang(), c.state?.answers?.area?.key),
     scorecard: c.scorecard,
     slot: c.slot,
-    slotLabel: slotText(c.slot, 'en'),
+    slotLabel: slotText(c.slot, reqLang()),
     decisionReason: c.decision_reason,
     humanCallback: c.human_callback,
     retryAt: c.retry_at,
@@ -723,7 +725,7 @@ export function jobsOverview() {
     const mine = cands.filter((c) => c.job_id === j.id || c.rematch_job_id === j.id);
     const last = mine.reduce((m, c) => Math.max(m, c.applied_at), 0);
     return {
-      ...jobSummary(j, 'en'),
+      ...jobSummary(j, reqLang()),
       status: j.status,
       slots: j.slots.map(slotShort),
       questions: j.questions.map((q) => q.en),

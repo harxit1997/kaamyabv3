@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as store from '../db.js';
 import * as net from '../network.js';
+import * as agency from '../agency.js';
 import { seedIfEmpty } from '../seed.js';
 import { answerCall, startLineCall, submitTurn, ctxFor, sessionView } from '../service.js';
 import { createState, respond, start } from '../engine/interview.js';
@@ -201,6 +202,12 @@ test('the number unlocks only after the worker says yes to the new job on the ca
   assert.equal(net.getLeadRequest(lr.id).status, 'accepted');
   const contact = net.revealContact('quickstaff', lr.id);
   assert.equal(contact.phone, '9822041737');
+  const row = agency.candidatesForJob('quickstaff', 'job-214').tabs.shortlisted.find((r) => r.id === lr.candidate_id);
+  assert.equal(row?.phone, '9822041737', 'the Applications list shows the number once they said yes');
+  store.db.prepare("UPDATE lead_requests SET status = 'calling' WHERE id = ?").run(lr.id);
+  const hidden = agency.candidatesForJob('quickstaff', 'job-214').tabs.shortlisted.find((r) => r.id === lr.candidate_id);
+  assert.equal(hidden?.phone ?? null, null, 'never shown before the yes');
+  store.db.prepare("UPDATE lead_requests SET status = 'accepted' WHERE id = ?").run(lr.id);
   assert.throws(() => net.revealContact('securserve', lr.id), /not found/i, 'another agency never sees it');
 });
 
