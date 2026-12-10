@@ -148,7 +148,7 @@
 
 /* ---------------------------------------------------------------- hiring-line call (dark) */
 .trust { display: flex; gap: 14px; background: var(--call-surface); border-radius: 16px; padding: 16px; margin: 6px 0 14px; }
-.trust svg { color: var(--accent); flex: none; margin-top: 3px; }
+.trust svg { color: #f1f1ee; flex: none; margin-top: 3px; }
 .trust .g { color: #a3a39d; font-size: 14px; margin-top: 4px; }
 .choice-list { display: grid; gap: 10px; margin: 12px 0 4px; }
 .choice { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 64px; border: 0; border-radius: 18px; background: var(--call-surface-2); color: #f1f1ee; padding: 14px 20px; text-align: left; font-size: 19px; }
@@ -156,13 +156,13 @@
 .choice .n { font-family: var(--mono); font-size: 20px; width: 20px; }
 .choice .sub { display: block; font-size: 14px; opacity: 0.7; margin-top: 3px; }
 .choice:disabled { opacity: 0.5; }
-.slip { background: var(--slip); color: #161616; border-radius: 22px; padding: 20px 22px; margin: 10px 0 14px; }
-.slip-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 12px; border-bottom: 1px dashed #cfc9b8; }
+.slip { background: var(--call-surface-2); color: #f1f1ee; border: 1px solid #3a3a3d; border-radius: 22px; padding: 20px 22px; margin: 10px 0 14px; }
+.slip-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #3a3a3d; }
 .slip-head b { font-size: 18px; }
-.slip-head span { font-family: var(--mono); font-size: 13px; color: #6f6a5c; }
-.slip-row { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px dashed #cfc9b8; font-size: 16px; }
+.slip-head span { font-size: 13px; color: #a3a39d; text-align: right; }
+.slip-row { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #3a3a3d; font-size: 16px; }
 .slip-row:last-child { border-bottom: 0; }
-.slip-row .k { color: #6f6a5c; }
+.slip-row .k { color: #a3a39d; }
 .call-hint { text-align: center; color: #8d8d87; font-size: 13px; margin-top: 8px; }
 
 /* ---------------------------------------------------------------- job link page (worker) */

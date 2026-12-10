@@ -144,12 +144,12 @@ The menu has five items: Today, Jobs, Kaamyab leads, All callers, Plan.
 
 Worker:
 
-- The phone call itself.
-- An optional job link page with "Give a missed call" and "Call me".
+- The phone call itself (the hiring line), for workers with any phone.
+- The worker app for workers with a smartphone: choose language → mobile number + 4-digit code → name the first time → browse jobs → Listen → "I want this job" → the call in the browser → My jobs. A shared job link `/j/:agency/:num` opens that job in the app.
 
 Design follows the unslop rules:
 
-- Quiet greys, one marigold accent (`#e9a21b`), dark text on the accent.
+- Quiet greys, one marigold accent (`#e9a21b`), dark text on the accent. Agency screens only: worker screens (worker app, incoming call, the call, Done) are black, grey and white with no marigold, and follow the layout of the original worker app.
 - Instrument Sans, Mukta for Devanagari, IBM Plex Mono for numbers.
 - No purple, no gradients or glows, no emoji, no exclamation marks.
 - Touch targets of at least 48px on worker screens.
@@ -181,7 +181,7 @@ Fill these in from the repo on first run and keep them current:
 - **LLM converses, engine decides:** `CONVERSATION_MODE=llm` (default with a key) runs one sarvam-105b call per turn (`server/engine/conversation.js`, `providers/sarvam-converse.js`, `server/prompts/interviewer_system.md`). Its slots are validated and replayed through `respond()`; failures fall back to the rules.
 - **Hiring line (real inbound calls):** `server/voice-line.js`. A Sarvam Voice Agent on the agency number calls our tools `POST /api/voice/sarvam/start` and `/turn` (header `X-Kaamyab-Key`), so every turn runs through the engine. The end-of-call webhook is `/api/webhooks/sarvam-inbound`. Setup: `docs/sarvam-inbound.md`. Outbound (call-me, soft-lead calls): `server/phone.js`, `providers/sarvam-phone.js`.
 - **Agency side:** `server/agency.js` (Today, Jobs board `jobsBoard`, All callers, paste-a-listing parser, share kit, candidates, scorecard), `server/network.js` (workers, soft leads, skilled trades `tradeLeads`, placements), `server/billing.js` (packs). Screens are in `web/src/screens/agency/`. One admin login = one agency (`ADMIN_AGENCY`).
-- **Worker side:** no worker app or login. The call screen `web/src/screens/Call.jsx` at `/line/:id` (hiring line), the job link `web/src/screens/JobLink.jsx` at `/j/:agency/:num`, and the result `Done.jsx`. Job-link callers have no login; they get a per-call token (`web/src/callAuth.js`, `callToken` in `server/service.js`). Worker strings are in `web/src/i18n.js` (hi, mr, en). Agency screens are English.
+- **Worker side:** two ways in. (1) The hiring line: call screen `web/src/screens/Call.jsx` at `/line/:id`, no login, a per-call token (`web/src/callAuth.js`, `callToken` in `server/service.js`). (2) The worker app (restored at the user's request): `Welcome.jsx` → `WorkerLogin.jsx` (`/login`) → `JobList.jsx` (`/jobs`) → `JobDetail.jsx` → `Ringing.jsx` → `Call.jsx` (`/call/:id`) → `Done.jsx`, plus `MyJobs.jsx` (`/my`) and `Account.jsx`; APIs `/api/auth/user/*` and `/api/w/*`. Job links `/j/:agency/:num` redirect into the app (`JobLinkRedirect.jsx`). Worker strings are in `web/src/i18n.js` (hi, mr, en). Agency screens are English.
 - **Voice in the browser:** `web/src/voice.js` (Demo: Web Speech; record mode: `/api/stt`, `/api/tts`) and `web/src/realtime.js` + `server/realtime.js` (Sarvam realtime STT/TTS with barge-in).
 - **Limits for a public link:** `server/limits.js`. Over a limit, a call runs fully in Demo mode.
 - **Seed:** `server/seed.js` plays `seed-data.js` through the real engine; `seed-v3.js` adds agencies, workers, soft leads and placements. After changing prompts or extraction, delete `data/` and check the seeded outcomes.
