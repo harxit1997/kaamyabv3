@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarDays, ClipboardList, Copy, Power, RotateCcw, Search, X } from 'lucide-react';
+import { CalendarDays, ClipboardList, Power, RotateCcw, Search, X } from 'lucide-react';
 import { api } from '../../api.js';
 import Shell, { ErrorBox, Loading, ago, useAgency } from './Shell.jsx';
 
@@ -37,7 +37,7 @@ function Bar({ value, of }) {
 }
 
 /** One job, in the card layout of the original Jobs page. */
-function JobCard({ j, onOpen, onCopy, copied, onStatus, busy }) {
+function JobCard({ j, onOpen, onStatus, busy }) {
   const closed = j.status !== 'open';
   const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
   return (
@@ -72,7 +72,6 @@ function JobCard({ j, onOpen, onCopy, copied, onStatus, busy }) {
         {j.warning && !closed && <p className="job-warn">{j.warning}</p>}
         <div className="job-actions">
           <button className="btn btn-primary btn-sm" onClick={stop(onOpen)}><ClipboardList size={15} /> Review</button>
-          {!closed && <button className="btn btn-outline btn-sm" onClick={stop(onCopy)} title="Copy the job link to share"><Copy size={14} /> {copied ? 'Copied' : 'Apply link'}</button>}
           <button className="btn btn-outline btn-sm" onClick={stop(onStatus)} disabled={busy}>
             {closed ? <><RotateCcw size={14} /> Reopen</> : <><Power size={14} /> Close</>}
           </button>
@@ -89,7 +88,6 @@ function JobsInner() {
   const [board, setBoard] = useState(null);
   const [details, setDetails] = useState({});
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState('');
   const [busyId, setBusyId] = useState('');
 
   const tab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'long';
@@ -136,11 +134,6 @@ function JobsInner() {
   const anyFilter = q || role || area || lang;
 
   const open = (j) => navigate(`/admin/jobs/${j.id}/candidates`);
-  const copy = (j) => {
-    navigator.clipboard?.writeText(`${location.origin}/j/${agency.slug}/${j.number}`);
-    setCopied(j.id);
-    setTimeout(() => setCopied(''), 1500);
-  };
   const setStatus = async (j) => {
     setBusyId(j.id);
     try { await api.post(`/admin/jobs/${j.id}/status`, { open: j.status !== 'open' }); await load(); } finally { setBusyId(''); }
@@ -195,7 +188,7 @@ function JobsInner() {
           {shown.length === 0 && <div className="empty card">{anyFilter ? 'No jobs match these filters.' : empty}</div>}
           <div className="job-grid">
             {shown.map((j) => (
-              <JobCard key={j.id} j={j} onOpen={() => open(j)} onCopy={() => copy(j)} copied={copied === j.id} onStatus={() => setStatus(j)} busy={busyId === j.id} />
+              <JobCard key={j.id} j={j} onOpen={() => open(j)} onStatus={() => setStatus(j)} busy={busyId === j.id} />
             ))}
           </div>
         </>
