@@ -94,6 +94,8 @@ function ForJob() {
   const rows = d ? byFit([...d.own, ...d.network]) : [];
   const f = rows.find((r) => r.id === focus) || rows[0];
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const allPicked = rows.length > 0 && rows.every((r) => picked.includes(r.id));
+  const toggleAll = () => setPicked(allPicked ? [] : rows.map((r) => r.id));
   const request = async (ids) => {
     setBusy(true); setError('');
     try {
@@ -105,7 +107,7 @@ function ForJob() {
   const label = (s) => {
     const j = (jobs || []).find((x) => x.id === s.jobId);
     const n = s.own + s.network;
-    return `${s.number} · ${j ? `${j.role} · ${j.area}` : ''} (${n ? t('{n} to call', { n }) : t('nobody yet')})`;
+    return `${t('Job ID: {num}', { num: s.number })} · ${j ? `${j.role} · ${j.area}` : ''} (${n ? t('{n} to call', { n }) : t('nobody yet')})`;
   };
 
   return (
@@ -129,11 +131,11 @@ function ForJob() {
               <div>
                 <section className="card">
                   <table className="tbl">
-                    <thead><tr><th style={{ width: 40 }} /><th>{t('Worker')}</th><th>{t('Lives in')}</th><th className="r" title={t("How many of this job's must-haves they meet, from their last call")}>{t('Fit')}</th><th className="r" title={t('How keen they sounded on their last call')}>{t('Intent')}</th><th className="r" title={t('The last time they spoke to Kaamyab and said they want work')}>{t('Last checked in')}</th></tr></thead>
+                    <thead><tr><th style={{ width: 40 }}><input type="checkbox" className="chk" aria-label={t('Select all')} title={t('Select all')} checked={allPicked} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && !allPicked; }} onChange={toggleAll} disabled={rows.length === 0} /></th><th>{t('Worker')}</th><th>{t('Lives in')}</th><th className="r" title={t("How many of this job's must-haves they meet, from their last call")}>{t('Fit')}</th><th className="r" title={t('How keen they sounded on their last call')}>{t('Intent')}</th><th className="r" title={t('The last time they spoke to Kaamyab and said they want work')}>{t('Last checked in')}</th></tr></thead>
                     <tbody>
                       {rows.map((r) => (
-                        <tr key={r.id} className={`click ${f?.id === r.id ? 'sel' : ''}`} onClick={() => setFocus(r.id)}>
-                          <td><input type="checkbox" className="chk" aria-label={t('Pick {name}', { name: r.name })} checked={picked.includes(r.id)} onChange={() => toggle(r.id)} onClick={(e) => e.stopPropagation()} /></td>
+                        <tr key={r.id} className={`click ${f?.id === r.id ? 'sel' : ''} ${picked.includes(r.id) ? 'picked' : ''}`} onClick={() => { setFocus(r.id); toggle(r.id); }}>
+                          <td><input type="checkbox" className="chk" aria-label={t('Select {name}', { name: r.name })} checked={picked.includes(r.id)} onChange={() => { setFocus(r.id); toggle(r.id); }} onClick={(e) => e.stopPropagation()} /></td>
                           <td><div>{r.name}</div><div className="sub">{r.roles.join(', ')}{r.experience ? ` · ${t(r.experience === 1 ? '1 year' : '{n} years', { n: r.experience })}` : ''}</div></td>
                           <td><div>{r.area}{r.km !== null ? ` · ${r.km} km` : ''}</div><div className="sub">{r.languages.map((l) => t(LANG[l])).join(', ')}</div></td>
                           <td className="r"><Meter v={r.fit} good={r.fit === 100} /></td>
@@ -148,10 +150,17 @@ function ForJob() {
                       )}
                     </tbody>
                   </table>
+                  {rows.length > 0 && (
+                    <div className="pick-bar">
+                      <span>{picked.length ? t(picked.length === 1 ? '1 worker selected' : '{n} workers selected', { n: picked.length }) : t('No workers selected')}</span>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>{allPicked ? t('Clear selection') : t('Select all {n}', { n: rows.length })}</button>
+                      <button type="button" className="btn btn-black btn-sm" style={{ marginLeft: 'auto' }} disabled={busy || picked.length === 0} onClick={() => request(picked)}>{picked.length ? t(picked.length === 1 ? 'Call 1 selected worker' : 'Call {n} selected workers', { n: picked.length }) : t('Select workers to call')}</button>
+                    </div>
+                  )}
                   <p className="tbl-foot">{t("Best fit first. Fit: how many of this job's must-haves they meet. Intent: how keen they sounded. Both are estimates from their last call.")}</p>
                 </section>
                 <HowItWorks
-                  steps={[t('Tick the workers you like.'), t("Kaamyab calls each one about job {num} and asks this job's questions.", { num: job?.number || '' }), t("If they say yes, they appear in the job's applications with their number and full call.")]}
+                  steps={[t('Select the workers you want Kaamyab to call.'), t("Kaamyab calls each one about job {num} and asks this job's questions.", { num: job?.number || '' }), t("If they say yes, they appear in the job's applications with their number and full call.")]}
                   rules={[
                     t('Only workers who agreed to be called about other jobs, and who checked in during the last 30 days.'),
                     d.hiddenPlaced ? t('Anyone in a job right now is never shown ({n} hidden today).', { n: d.hiddenPlaced }) : t('Anyone in a job right now is never shown.'),
@@ -173,7 +182,7 @@ function ForJob() {
                     <div><span className="k">{t('From your pack')}</span><span className="v">{f.source === 'network' ? t('2 candidates, only if shortlisted') : t('1 candidate, only if shortlisted')}</span></div>
                   </div>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
-                    <button className="btn btn-black" style={{ flex: 1 }} disabled={busy || picked.length === 0} onClick={() => request(picked)}>{picked.length ? t('Call {n} ticked', { n: picked.length }) : t('Tick workers to call')}</button>
+                    <button className="btn btn-black" style={{ flex: 1 }} disabled={busy || picked.length === 0} onClick={() => request(picked)}>{picked.length ? t(picked.length === 1 ? 'Call 1 selected worker' : 'Call {n} selected workers', { n: picked.length }) : t('Select workers to call')}</button>
                     <button className="btn btn-white" disabled={busy} onClick={() => request([f.id])}>{t('Call {name} only', { name: first || '' })}</button>
                   </div>
                 </section>

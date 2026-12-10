@@ -339,3 +339,9 @@
 .typing-bar .seg { margin: 0; }
 .typing-bar .seg button { padding: 6px 14px; min-height: 34px; }
 .typing-bar .hint-line { font-size: 13.5px; }
+
+/* Kaamyab leads: selected rows and the selection bar */
+.tbl tr.picked td { background: var(--pen-bg); }
+.tbl tr.click:hover td { background: var(--fill); }
+.tbl tr.picked:hover td { background: var(--pen-bg); }
+.pick-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 24px; border-top: 1px solid var(--border); font-size: 14px; font-weight: 600; }
