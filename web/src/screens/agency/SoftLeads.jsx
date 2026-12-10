@@ -14,6 +14,8 @@ const UNIT = { month: 'expects a month', day: 'expects a day', job: 'expects a j
 const rupees = (n) => `₹${Number(n).toLocaleString(adminLocale())}`;
 
 /** A short "How this works" note: numbered steps, then the rules in plain words. */
+const byFit = (list) => [...list].sort((a, b) => b.fit - a.fit || b.intent - a.intent);
+
 function HowItWorks({ steps, rules }) {
   const t = useT();
   return (
@@ -69,7 +71,6 @@ function ForJob() {
   const [summary, setSummary] = useState(null);
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('network');
   const [picked, setPicked] = useState([]);
   const [focus, setFocus] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -84,13 +85,12 @@ function ForJob() {
     setD(null); setPicked([]); setFocus(null);
     api.get(`/admin/jobs/${jobId}/soft-leads`).then((x) => {
       setD(x);
-      const first = x.own.length || !x.network.length ? 'own' : 'network';
-      setTab(first);
-      setPicked(x[first].filter((r) => r.fit === 100).slice(0, 3).map((r) => r.id));
+      setPicked(byFit([...x.own, ...x.network]).filter((r) => r.fit === 100).slice(0, 3).map((r) => r.id));
     }).catch((e) => setError(e.message));
   }, [jobId]);
 
-  const rows = d ? d[tab] : [];
+  // One list: your past callers and other agencies' callers together, best fit first, then intent.
+  const rows = d ? byFit([...d.own, ...d.network]) : [];
   const f = rows.find((r) => r.id === focus) || rows[0];
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const request = async (ids) => {
@@ -121,12 +121,6 @@ function ForJob() {
                 {summary.map((s) => <option key={s.jobId} value={s.jobId}>{label(s)}</option>)}
               </select>
             </div>
-            {d && (
-              <div className="seg" role="group" aria-label={t('Who to show')} style={{ margin: 0 }}>
-                <button aria-pressed={tab === 'own'} onClick={() => { setTab('own'); setPicked([]); }}>{t('Your past callers')}<span className="c">{d.own.length}</span></button>
-                <button aria-pressed={tab === 'network'} onClick={() => { setTab('network'); setPicked([]); }}>{t('Callers of other agencies')}<span className="c">{d.network.length}</span></button>
-              </div>
-            )}
           </div>
           {jobId && !d && !error && <Loading />}
           {d && (
@@ -148,8 +142,7 @@ function ForJob() {
                       ))}
                       {rows.length === 0 && (
                         <tr><td colSpan={6} style={{ color: 'var(--muted)' }}>
-                          {tab === 'own' ? t('None of your past callers fit this job right now.') : t('Nobody from other agencies fits this job right now.')}
-                          {d[tab === 'own' ? 'network' : 'own'].length > 0 && ` ${t('Try {tab}.', { tab: tab === 'own' ? t('Callers of other agencies') : t('Your past callers') })}`}
+                          {t('Nobody fits this job right now.')}
                         </td></tr>
                       )}
                     </tbody>
