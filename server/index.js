@@ -54,6 +54,9 @@ if (pgStore) {
 }
 await seedIfEmpty();
 topUpDemo();
+// Roles agencies added on Post a job join the built-in ones (after Postgres restored them).
+const customRoles = await import('./custom-roles.js');
+customRoles.loadCustomRoles();
 if (pgStore) {
   await pgStore.save();
   pgStore.start();
@@ -117,7 +120,9 @@ app.get('/api/status', (req, res) => {
 app.get('/api/agency', (req, res) => res.json(AGENCY));
 app.get('/api/areas', (req, res) => res.json(AREAS.map((a) => ({ key: a.key, en: a.en, hi: a.hi, mr: a.mr })).sort((a, b) => a.en.localeCompare(b.en))));
 app.get('/api/perks', (req, res) => res.json(Object.entries(PERKS).map(([key, label]) => ({ key, ...label }))));
-app.get('/api/roles',(req, res) => res.json(Object.entries(ROLES).filter(([key]) => !key.startsWith('_')).map(([key, r]) => ({ key, name: r.name, description: r.description, defaults: r.defaults, questions: r.questions, trade: !!r.trade }))));
+// For one agency: its own added questions are included, other agencies' are not.
+const roleList = (agencyId) => Object.entries(ROLES).filter(([key]) => !key.startsWith('_')).map(([key, r]) => ({ key, name: r.name, description: r.description, defaults: r.defaults, questions: customRoles.questionsFor(key, agencyId), trade: !!r.trade, custom: !!r.custom }));
+app.get('/api/roles',(req, res) => res.json(Object.entries(ROLES).filter(([key]) => !key.startsWith('_')).map(([key, r]) => ({ key, name: r.name, description: r.description, defaults: r.defaults, questions: (r.questions || []).filter((q) => !q.agency), trade: !!r.trade }))));
 
 // ------------------------------------------------------------------ admin login
 
@@ -355,6 +360,38 @@ admin.get('/jobs/:id/candidates.csv', wrap((req, res) => {
     .set('Cache-Control', 'no-store')
     .send(csv);
 }));
+// Post a job: the built-in roles plus the ones agencies added. A new role is typed in English or
+// Devanagari; with a Sarvam key the other spellings are filled in (otherwise all three use what was typed).
+admin.get('/roles', (req, res) => res.json(roleList(AG())));
+admin.post('/roles', wrap(async (req, res) => {
+  const typed = String(req.body?.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const found = customRoles.findRoleByName(typed);
+  if (found) return res.json({ ...roleList(AG()).find((r) => r.key === found), created: false });
+  const deva = /[ऀ-ॿ]/.test(typed);
+  const live = providers.liveAvailable();
+  const name = deva
+    ? { en: live ? await providers.translateText(typed, 'hi', 'en').catch(() => '') : '', hi: typed, mr: typed }
+    : { en: typed, hi: live ? await providers.transliterate(typed, 'hi').catch(() => '') : '', mr: live ? await providers.transliterate(typed, 'mr').catch(() => '') : '' };
+  if (!name.en) name.en = typed;
+  const { key, created } = customRoles.addCustomRole(AG(), name);
+  res.status(created ? 201 : 200).json({ ...roleList(AG()).find((r) => r.key === key), created });
+}));
+// An agency's own role question, typed in English, Hindi or Marathi. With a Sarvam key it is
+// translated into the other two so every caller hears it in their language.
+admin.post('/roles/:key/questions', wrap(async (req, res) => {
+  const typed = String(req.body?.text || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const deva = /[ऀ-ॿ]/.test(typed);
+  const from = deva ? (['hi', 'mr'].includes(req.get('X-Admin-Lang')) ? req.get('X-Admin-Lang') : 'hi') : 'en';
+  const live = providers.liveAvailable();
+  const say = async (to) => (to === from ? typed : live ? await providers.translateText(typed, from, to).catch(() => '') : '');
+  const text = { en: await say('en'), hi: await say('hi'), mr: await say('mr') };
+  if (!text.en) text.en = typed;
+  const q = customRoles.addRoleQuestion(AG(), req.params.key, text);
+  res.status(201).json(q);
+}));
+admin.delete('/roles/:key/questions/:id', wrap(async (req, res) => {
+  res.json(customRoles.deleteRoleQuestion(AG(), req.params.key, req.params.id));
+}));
 admin.post('/jobs', wrap(async (req, res) => {
   const body = req.body || {};
   // With a Sarvam key, fill in any missing Hindi / Marathi version of the recruiter's note.
@@ -430,6 +467,8 @@ admin.post('/jobs/:id/lead-requests', wrap(async (req, res) => {
   res.status(201).json({ requested: made.length, skipped: ids.length - made.length });
 }));
 admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()) })));
+// One worker's history with this agency: their calls, Kaamyab's calls for you, jobs joined.
+admin.get('/workers/:id/history', wrap((req, res) => res.json(net.workerHistory(AG(), req.params.id))));
 admin.get('/lead-requests/:id/contact', wrap((req, res) => res.json(net.revealContact(AG(), req.params.id))));
 // Demo only: take a pending lead call in the browser, as the worker would on the phone.
 admin.post('/lead-requests/:id/play', wrap((req, res) => {

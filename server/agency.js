@@ -455,6 +455,7 @@ export function scorecard(agencyId, id, { recordings = false } = {}) {
     ...d,
     phone: locked ? null : d.phone,
     locked,
+    workerId: c.worker_id || net.workerByPhone(c.phone)?.id || null,
     area: area ? areaName(area, reqLang()) : null,
     km: area && j ? distanceKm(AREA_BY_KEY[area], AREA_BY_KEY[j.area_key]) : null,
     channel: chan(c.channel),

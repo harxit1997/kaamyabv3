@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Lock, PhoneCall } from 'lucide-react';
 import { api } from '../../api.js';
 import Shell, { ErrorBox, Loading, ago } from './Shell.jsx';
+import { CALL } from './WorkerHistory.jsx';
 import { useAgencyJobs } from './AgJobs.jsx';
 import { adminLocale, useT } from './lang.jsx';
 
@@ -68,22 +69,30 @@ function ForJob() {
   const t = useT();
   const { jobs } = useAgencyJobs();
   const [params, setParams] = useSearchParams();
-  const navigate = useNavigate();
   const [summary, setSummary] = useState(null);
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [picked, setPicked] = useState([]);
   const [focus, setFocus] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(0);
+  const [warn, setWarn] = useState('');
+  // The warning for a worker who cannot be called again goes away after 5 seconds.
+  useEffect(() => {
+    if (!warn) return undefined;
+    const timer = setTimeout(() => setWarn(''), 5000);
+    return () => clearTimeout(timer);
+  }, [warn]);
 
   useEffect(() => { api.get('/admin/leads/summary').then(setSummary).catch((e) => setError(e.message)); }, []);
   // Open on the job asked for, else the open job with the most workers to call.
   const jobId = params.get('job') || summary?.[0]?.jobId || null;
   const job = (jobs || []).find((j) => j.id === jobId);
 
+  const load = () => api.get(`/admin/jobs/${jobId}/soft-leads`).then(setD).catch((e) => setError(e.message));
   useEffect(() => {
     if (!jobId) return;
-    setD(null); setPicked([]); setFocus(null);
+    setD(null); setPicked([]); setFocus(null); setSent(0);
     api.get(`/admin/jobs/${jobId}/soft-leads`).then((x) => {
       setD(x);
       setPicked(byFit([...x.own, ...x.network]).filter((r) => r.fit === 100).slice(0, 3).map((r) => r.id));
@@ -91,17 +100,48 @@ function ForJob() {
   }, [jobId]);
 
   // One list: your past callers and other agencies' callers together, best fit first, then intent.
-  const rows = d ? byFit([...d.own, ...d.network]) : [];
+  // Workers Kaamyab already called for this job stay below them, with how the call went.
+  const called = d ? [...(d.called || [])].sort((a, b) => b.call.at - a.call.at) : [];
+  const rows = d ? [...byFit([...d.own, ...d.network]), ...called] : [];
+  const callable = rows.filter((r) => r.canCall);
+  const stillCalling = called.some((r) => r.call.status === 'calling');
+  // Calls finish in the background; refresh the statuses while any is still going.
+  useEffect(() => {
+    if (!stillCalling) return undefined;
+    const timer = setInterval(load, 15000);
+    return () => clearInterval(timer);
+  }, [stillCalling, jobId]);
   const f = rows.find((r) => r.id === focus) || rows[0];
-  const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-  const allPicked = rows.length > 0 && rows.every((r) => picked.includes(r.id));
-  const toggleAll = () => setPicked(allPicked ? [] : rows.map((r) => r.id));
+  const toggle = (id) => {
+    const r = rows.find((x) => x.id === id);
+    if (!r) return;
+    if (!r.canCall) {
+      // Said yes, said no, or being called now: nothing to tick; say why instead.
+      const v = { name: r.name, num: job?.number || '' };
+      setWarn(r.call?.status === 'accepted' ? t('{name} already said yes to job {num}.', v)
+        : r.call?.status === 'declined' ? t('{name} already said no to job {num}.', v)
+          : r.call?.status === 'calling' ? t('Kaamyab is already calling {name} about job {num}.', v)
+            : t('Kaamyab cannot call them again for this job.'));
+      return;
+    }
+    setWarn('');
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  };
+  const allPicked = callable.length > 0 && callable.every((r) => picked.includes(r.id));
+  const toggleAll = () => setPicked(allPicked ? [] : callable.map((r) => r.id));
   const request = async (ids) => {
     setBusy(true); setError('');
     try {
-      await api.post(`/admin/jobs/${jobId}/lead-requests`, { workerIds: ids });
-      navigate(`/admin/jobs/${jobId}/lead-requests`);
-    } catch (e) { setError(e.message); setBusy(false); }
+      const r = await api.post(`/admin/jobs/${jobId}/lead-requests`, { workerIds: ids });
+      setSent(r.requested); setPicked([]);
+      await load();
+      api.get('/admin/leads/summary').then(setSummary).catch(() => {});
+    } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  const callTag = (r, withTime = true) => {
+    const [label, tone] = CALL[r.call.status] || [r.call.status, ''];
+    return <span className="call-tag"><span className={`dot ${tone}`} />{CALL[r.call.status] ? t(label) : label}{withTime ? ` · ${ago(r.call.at)}` : ''}</span>;
   };
   const first = f?.name?.split(' ')[0];
   const label = (s) => {
@@ -126,23 +166,43 @@ function ForJob() {
             </div>
           </div>
           {jobId && !d && !error && <Loading />}
+          {d && sent > 0 && (
+            <div className="banner" role="status">
+              <div>{t(sent === 1 ? 'Kaamyab is calling 1 worker about job {num}. They stay in this list, and the status changes when the call ends.' : 'Kaamyab is calling {n} workers about job {num}. They stay in this list, and the status changes when the calls end.', { n: sent, num: job?.number || '' })}</div>
+              <Link className="btn btn-white" to={`/admin/jobs/${jobId}/lead-requests`}>{t('See all calls for this job')}</Link>
+            </div>
+          )}
+          {d && !sent && called.length > 0 && (
+            <p className="card-sub" style={{ marginBottom: 12 }}>{t(called.length === 1 ? 'Kaamyab has called 1 worker for this job.' : 'Kaamyab has called {n} workers for this job.', { n: called.length })} <Link className="link-accent" to={`/admin/jobs/${jobId}/lead-requests`}>{t('See all calls for this job')}</Link></p>
+          )}
           {d && (
             <div className="grid-2">
               <div>
-                <section className="card">
+                <section className="card lead-list">
+                  {rows.length > 0 && (
+                    <div className="pick-bar top">
+                      <span>{picked.length ? t(picked.length === 1 ? '1 worker selected' : '{n} workers selected', { n: picked.length }) : t('No workers selected')}</span>
+                      {callable.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>{allPicked ? t('Clear selection') : t('Select all {n}', { n: callable.length })}</button>}
+                      <button type="button" className="btn btn-black btn-sm" style={{ marginLeft: 'auto' }} disabled={busy || picked.length === 0} onClick={() => request(picked)}>{picked.length ? t(picked.length === 1 ? 'Call 1 selected worker' : 'Call {n} selected workers', { n: picked.length }) : t('Select workers to call')}</button>
+                      {warn && <div className="pick-warn" role="status">{warn}</div>}
+                    </div>
+                  )}
                   <table className="tbl">
-                    <thead><tr><th style={{ width: 40 }}><input type="checkbox" className="chk" aria-label={t('Select all')} title={t('Select all')} checked={allPicked} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && !allPicked; }} onChange={toggleAll} disabled={rows.length === 0} /></th><th>{t('Worker')}</th><th>{t('Lives in')}</th><th className="r" title={t("How many of this job's must-haves they meet, from their last call")}>{t('Fit')}</th><th className="r" title={t('How keen they sounded on their last call')}>{t('Intent')}</th><th className="r" title={t('The last time they spoke to Kaamyab and said they want work')}>{t('Last checked in')}</th></tr></thead>
+                    <thead><tr><th style={{ width: 40 }}><input type="checkbox" className="chk" aria-label={t('Select all')} title={t('Select all')} checked={allPicked} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && !allPicked; }} onChange={toggleAll} disabled={callable.length === 0} /></th><th>{t('Worker')}</th><th>{t('Lives in')}</th><th className="r" title={t("How many of this job's must-haves they meet, from their last call")}>{t('Fit')}</th><th className="r" title={t('How keen they sounded on their last call')}>{t('Intent')}</th><th className="r" title={t('The last time they spoke to Kaamyab and said they want work')}>{t('Last checked in')}</th></tr></thead>
                     <tbody>
-                      {rows.map((r) => (
-                        <tr key={r.id} className={`click ${f?.id === r.id ? 'sel' : ''} ${picked.includes(r.id) ? 'picked' : ''}`} onClick={() => { setFocus(r.id); toggle(r.id); }}>
-                          <td><input type="checkbox" className="chk" aria-label={t('Select {name}', { name: r.name })} checked={picked.includes(r.id)} onChange={() => { setFocus(r.id); toggle(r.id); }} onClick={(e) => e.stopPropagation()} /></td>
-                          <td><div>{r.name}</div><div className="sub">{r.roles.join(', ')}{r.experience ? ` · ${t(r.experience === 1 ? '1 year' : '{n} years', { n: r.experience })}` : ''}</div></td>
+                      {rows.map((r, i) => [
+                        called.length > 0 && (i === 0 || (r.call && !rows[i - 1].call)) && (
+                          <tr key={`grp-${r.id}`} className="grp"><td colSpan={6}>{r.call ? t('Already called for this job ({n})', { n: called.length }) : t('To call ({n})', { n: rows.length - called.length })}</td></tr>
+                        ),
+                        <tr key={r.id} className={`click ${f?.id === r.id ? 'sel' : ''} ${picked.includes(r.id) ? 'picked' : ''} ${r.call ? 'called' : ''}`} onClick={() => { setFocus(r.id); toggle(r.id); }}>
+                          <td><input type="checkbox" aria-label={t('Select {name}', { name: r.name })} checked={picked.includes(r.id)} aria-disabled={!r.canCall} className={`chk ${r.canCall ? '' : 'off'}`} title={r.canCall ? undefined : t('Already called for this job')} onChange={() => { setFocus(r.id); toggle(r.id); }} onClick={(e) => e.stopPropagation()} /></td>
+                          <td><div>{r.name}</div><div className="sub">{r.roles.join(', ')}{r.experience ? ` · ${t(r.experience === 1 ? '1 year' : '{n} years', { n: r.experience })}` : ''}</div>{r.call && callTag(r, false)}</td>
                           <td><div>{r.area}{r.km !== null ? ` · ${r.km} km` : ''}</div><div className="sub">{r.languages.map((l) => t(LANG[l])).join(', ')}</div></td>
                           <td className="r"><Meter v={r.fit} good={r.fit === 100} /></td>
                           <td className="r"><Meter v={r.intent} /></td>
                           <td className="r">{ago(r.lastActive)}</td>
-                        </tr>
-                      ))}
+                        </tr>,
+                      ])}
                       {rows.length === 0 && (
                         <tr><td colSpan={6} style={{ color: 'var(--muted)' }}>
                           {t('Nobody fits this job right now.')}
@@ -150,13 +210,6 @@ function ForJob() {
                       )}
                     </tbody>
                   </table>
-                  {rows.length > 0 && (
-                    <div className="pick-bar">
-                      <span>{picked.length ? t(picked.length === 1 ? '1 worker selected' : '{n} workers selected', { n: picked.length }) : t('No workers selected')}</span>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>{allPicked ? t('Clear selection') : t('Select all {n}', { n: rows.length })}</button>
-                      <button type="button" className="btn btn-black btn-sm" style={{ marginLeft: 'auto' }} disabled={busy || picked.length === 0} onClick={() => request(picked)}>{picked.length ? t(picked.length === 1 ? 'Call 1 selected worker' : 'Call {n} selected workers', { n: picked.length }) : t('Select workers to call')}</button>
-                    </div>
-                  )}
                   <p className="tbl-foot">{t("Best fit first. Fit: how many of this job's must-haves they meet. Intent: how keen they sounded. Both are estimates from their last call.")}</p>
                 </section>
                 <HowItWorks
@@ -170,7 +223,7 @@ function ForJob() {
               </div>
 
               {f ? (
-                <section className="card card-pad lead-side">
+                <section className="card card-pad lead-side" aria-live="polite">
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><h2 style={{ fontSize: 24 }}>{f.name}</h2><span className={`src-tag ${f.source === 'network' ? 'net' : ''}`}>{f.source === 'network' ? t('Called another agency') : t('Called you before')}</span></div>
                   <div className="card-sub">{f.roles.join(', ')}{f.experience ? ` · ${t(f.experience === 1 ? '1 year' : '{n} years', { n: f.experience })}` : ''}</div>
                   <div className="kv">
@@ -178,12 +231,20 @@ function ForJob() {
                     <div><span className="k">{t('Fit for job {num}', { num: job?.number || '' })}</span><span className="v">{f.fit}%, {f.fitDetail}</span></div>
                     <div><span className="k">{t('Intent')}</span><span className="v">{f.intent}%{f.intentDetail ? `: ${f.intentDetail.charAt(0).toLowerCase()}${f.intentDetail.slice(1)}` : ''}</span></div>
                     <div><span className="k">{t('Last checked in')}</span><span className="v">{ago(f.lastActive)}</span></div>
-                    <div><span className="k">{t('Phone number')}</span><span className="v hint-line" style={{ justifyContent: 'flex-end' }}><Lock size={14} /> {t('After they say yes')}</span></div>
+                    {f.call && <div><span className="k">{t('Kaamyab call')}</span><span className="v">{callTag(f)}{f.call.times > 1 ? ` · ${t('asked {n} times', { n: f.call.times })}` : ''}</span></div>}
+                    <div><span className="k">{t('Phone number')}</span>{f.call?.status === 'accepted' ? <span className="v">{t('On the scorecard')}</span> : <span className="v hint-line" style={{ justifyContent: 'flex-end' }}><Lock size={14} /> {t('After they say yes')}</span>}</div>
                     <div><span className="k">{t('From your pack')}</span><span className="v">{f.source === 'network' ? t('2 candidates, only if shortlisted') : t('1 candidate, only if shortlisted')}</span></div>
                   </div>
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
-                    <button className="btn btn-black" style={{ flex: 1 }} disabled={busy || picked.length === 0} onClick={() => request(picked)}>{picked.length ? t(picked.length === 1 ? 'Call 1 selected worker' : 'Call {n} selected workers', { n: picked.length }) : t('Select workers to call')}</button>
-                    <button className="btn btn-white" disabled={busy} onClick={() => request([f.id])}>{t('Call {name} only', { name: first || '' })}</button>
+                  {f.call && !f.canCall && (
+                    <p className="side-note">{f.call.status === 'calling' ? t('Kaamyab is calling them now. Up to 3 tries in 48 hours.')
+                      : f.call.status === 'accepted' ? t('They said yes to job {num}. Their number and the full call are on the scorecard.', { num: job?.number || '' })
+                        : f.call.status === 'declined' ? t('They said no to job {num}. They stay open to other jobs.', { num: job?.number || '' })
+                          : t('Kaamyab cannot call them again for this job.')}</p>
+                  )}
+                  <div className="side-actions">
+                    {f.canCall && <button className="btn btn-black" disabled={busy} onClick={() => request([f.id])}>{f.call ? t('Call {name} again', { name: first || '' }) : t('Call {name}', { name: first || '' })}</button>}
+                    {f.call?.status === 'accepted' && f.call.candidateId && <Link className="btn btn-black" to={`/admin/jobs/${jobId}/candidates/${f.call.candidateId}`}>{t('Open scorecard')}</Link>}
+                    <Link className="btn btn-white" to={`/admin/workers/${f.id}`}>{t('See call history')}</Link>
                   </div>
                 </section>
               ) : <div />}
@@ -213,7 +274,6 @@ function Trades({ kind = 'skilled' }) {
   const skilled = kind === 'skilled';
   const t = useT();
   const { jobs } = useAgencyJobs();
-  const navigate = useNavigate();
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [trade, setTrade] = useState('');
@@ -225,8 +285,9 @@ function Trades({ kind = 'skilled' }) {
     setBusy(w.id); setError('');
     try {
       await api.post(`/admin/jobs/${w.jobId}/lead-requests`, { workerIds: [w.id] });
-      navigate(`/admin/jobs/${w.jobId}/lead-requests`);
-    } catch (e) { setError(e.message); setBusy(''); }
+      await api.get(`/admin/trades?kind=${kind}`).then(setD);
+    } catch (e) { setError(e.message); }
+    setBusy('');
   };
   const soon = rows.filter((w) => SOON.has(w.joinKey)).length;
   const tradeWord = (w) => w.trade.split(',')[0];
@@ -288,9 +349,10 @@ function Trades({ kind = 'skilled' }) {
                     <div className="sub">{w.expectedPay ? t(UNIT[w.payUnit] || 'expects a month') : t('Pay not said')}</div>
                     <div className="sub" style={{ marginTop: 6 }}>{t('Checked in {when}', { when: ago(w.lastActive) })}</div>
                     <div style={{ marginTop: 'auto', paddingTop: 14 }}>
-                      {w.asked ? <span className="card-sub">{t('Kaamyab has called them for you')}</span>
+                      {w.call ? <span className="call-tag"><span className={`dot ${(CALL[w.call.status] || [])[1] || ''}`} />{CALL[w.call.status] ? t(CALL[w.call.status][0]) : w.call.status} · {ago(w.call.at)}</span>
                         : j ? <button className="btn btn-black" style={{ width: '100%' }} disabled={busy === w.id} onClick={() => ask(w)}>{t('Call about job {num}', { num: j.number })}</button>
                           : <Link className="btn btn-white" style={{ width: '100%' }} to="/admin/jobs/new">{t('Add a job for {trade}', { trade: tradeWord(w) })}</Link>}
+                      <Link className="link-accent" style={{ display: 'inline-block', marginTop: 10 }} to={`/admin/workers/${w.id}`}>{t('See call history')}</Link>
                     </div>
                   </div>
                   <div className="tc-lock"><Lock size={13} /> {t('When they say yes to your job you get their full name, phone number and the call recording.')}</div>

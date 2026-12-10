@@ -222,6 +222,50 @@ test('a worker who says no on the invite call stays locked and costs nothing', a
   assert.equal(unlocked, 0);
 });
 
+test('workers Kaamyab already called stay on the list with how the call went; only "no answer" can be called again', () => {
+  const start = net.softLeads('quickstaff', 'job-214');
+  const lead = start.network.find((r) => !['Mangesh L.', 'Prakash J.'].includes(r.name) && net.workerHistory('quickstaff', r.id).events.length === 0);
+  assert.ok(lead, 'someone left to call for 214');
+  const [lr] = net.requestLeads('quickstaff', 'job-214', [lead.id]);
+  let l = net.softLeads('quickstaff', 'job-214');
+  assert.ok(![...l.own, ...l.network].some((r) => r.id === lead.id), 'no longer counted as someone to call');
+  let row = l.called.find((r) => r.id === lead.id);
+  assert.equal(row?.call.status, 'calling', 'still listed, with the call status');
+  assert.equal(row.canCall, false);
+  assert.equal(net.requestLeads('quickstaff', 'job-214', [lead.id]).length, 0, 'never two calls at once');
+  // Earlier tests: Mangesh said yes, Prakash said no. Both stay listed; neither can be called again.
+  const yes = l.called.find((r) => r.call.status === 'accepted');
+  assert.match(yes?.name || '', /^Mangesh [^ .]{2,}$/, 'full name once they said yes');
+  assert.equal(l.called.find((r) => r.name === 'Prakash J.')?.call.status, 'declined');
+  assert.ok(l.called.every((r) => !('phone' in r)), 'no phone number in the list');
+  // No answer after 3 tries: can be called again, and the history keeps both calls.
+  store.db.prepare("UPDATE lead_requests SET status = 'no_answer', tries = 3 WHERE id = ?").run(lr.id);
+  row = net.softLeads('quickstaff', 'job-214').called.find((r) => r.id === lead.id);
+  assert.equal(row.canCall, true);
+  assert.equal(net.requestLeads('quickstaff', 'job-214', [lead.id]).length, 1);
+  row = net.softLeads('quickstaff', 'job-214').called.find((r) => r.id === lead.id);
+  assert.equal(row.call.status, 'calling');
+  assert.equal(row.call.times, 2);
+  const h = net.workerHistory('quickstaff', lead.id);
+  assert.equal(h.counts.weCalled, 2);
+  assert.deepEqual(h.events.filter((e) => e.kind === 'we_called').map((e) => e.status).sort(), ['calling', 'no_answer']);
+  assert.equal(h.worker.phone, null, 'number stays locked until they say yes');
+  assert.match(h.worker.name, /^\S+( \S\.)?$/);
+});
+
+test('worker history: shows the number after a yes, and only this agency\'s calls', () => {
+  const mangesh = net.workerByPhone('9822041737');
+  const h = net.workerHistory('quickstaff', mangesh.id);
+  assert.equal(h.worker.phone, '9822041737');
+  const ev = h.events.find((e) => e.kind === 'we_called' && e.status === 'accepted');
+  assert.equal(ev?.job?.number, '214');
+  assert.ok(ev.candidateId, 'scorecard link once they said yes');
+  const other = net.workerHistory('securserve', mangesh.id);
+  assert.equal(other.events.length, 0, 'another agency never sees these calls');
+  assert.equal(other.worker.phone, null);
+  assert.throws(() => net.workerHistory('quickstaff', 'no-such-worker'), /not found/i);
+});
+
 // ------------------------------------------------------------------ placements
 
 test('joining sets the worker to placed in the same step, and removes them from every soft-lead list', async () => {

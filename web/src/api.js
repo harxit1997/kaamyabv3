@@ -28,4 +28,5 @@ async function request(method, path, body) {
 export const api = {
   get: (p) => request('GET', p),
   post: (p, b = {}) => request('POST', p, b),
+  del: (p) => request('DELETE', p),
 };

@@ -70,10 +70,11 @@ Agency screens and the admin login are in English, Hindi or Marathi, picked with
 | Screen | Route | File |
 |---|---|---|
 | Today | `/admin` | `screens/agency/Today.jsx` |
-| Jobs (Long-term, Short-term, Closed), New job | `/admin/jobs`, `/admin/jobs/new` | `AgJobs.jsx`, `NewJobV3.jsx` |
+| Jobs (Long-term, Short-term, Closed), New job (short form + "More details"; search or add any role via `GET/POST /api/admin/roles`, `server/custom-roles.js`) | `/admin/jobs`, `/admin/jobs/new` | `AgJobs.jsx`, `NewJobV3.jsx`, `RolePicker.jsx` |
 | Get candidates | `/admin/jobs/:id/share` | `GetCandidates.jsx` |
 | Applications (original job-dashboard layout: job header, four numbers, status tabs, one row per caller with phone) and the scorecard page (navy header, contact, must-have tiles, answers, the call) | `/admin/jobs/:id/candidates`, `/admin/jobs/:id/candidates/:cid`; `/admin/candidates/:id` for callers with no job | `Candidates.jsx`, `CandidatePage.jsx` |
 | Kaamyab leads: For a job, Skilled trades, Unskilled trades (`tradeLeads(agency, { kind })` in `server/network.js`); calls to them | `/admin/leads?job=`, `/admin/leads?view=trades`, `/admin/leads?view=unskilled`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
+| Worker history: one worker's calls with this agency (theirs, Kaamyab's for you, each retry) and jobs joined, with Back. Workers already called stay in Kaamyab leads with the call status; only "no answer" can be called again (`workerHistory`, `softLeads().called` in `server/network.js`) | `/admin/workers/:id` | `WorkerHistory.jsx` |
 | All callers | `/admin/callers` | `AllCallers.jsx` |
 | Plan (packs) | `/admin/plan` | `Plan.jsx` |
 | Front door | `/`: "I'm looking for work" or "Recruiter login" | `screens/Welcome.jsx` |

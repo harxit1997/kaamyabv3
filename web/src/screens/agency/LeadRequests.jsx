@@ -65,7 +65,7 @@ function Inner() {
                         : l.status === 'declined' ? t('Still open to other jobs') : '';
                   return (
                     <tr key={l.id}>
-                      <td><div>{l.name}</div><div className="sub">{l.area}{l.km !== null ? ` · ${l.km} km` : ''}</div></td>
+                      <td><div>{l.workerId ? <Link className="link-accent" to={`/admin/workers/${l.workerId}`} title={t('See call history')}>{l.name}</Link> : l.name}</div><div className="sub">{l.area}{l.km !== null ? ` · ${l.km} km` : ''}</div></td>
                       <td><div><span className={`dot ${tone}`} />{what}</div><div className="sub" style={{ marginLeft: 16 }}>{sub}</div></td>
                       <td>{l.phone ? <span className="mono">{l.phone.replace(/(\d{5})(\d{5})/, '$1 $2')}</span> : <span className="card-sub">{t('Locked')}</span>}
                         {l.status === 'calling' && <button className="link-accent" style={{ marginLeft: 14 }} onClick={() => play(l)}>{t('Play the call (demo)')}</button>}

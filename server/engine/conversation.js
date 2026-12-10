@@ -24,12 +24,12 @@ const SYSTEM_TEMPLATE = readFileSync(join(here, '..', 'prompts', 'interviewer_sy
 
 export const INTENTS = ['ANSWER', 'JOB_QUESTION', 'REPEAT_REQUEST', 'CLARIFICATION_NEEDED', 'HUMAN_REQUEST', 'OFF_TOPIC', 'UNCLEAR', 'JOB_CHANGE'];
 export const TOPICS = ['work', 'pay', 'shift', 'weekly_off', 'location', 'pf', 'documents', 'food', 'stay', 'other'];
-export const SLOT_NAMES = ['area', 'shift_ok', 'aadhaar', 'age', 'expected_pay', 'joining_date', 'role_q1', 'role_q2'];
+export const SLOT_NAMES = ['area', 'shift_ok', 'aadhaar', 'age', 'expected_pay', 'joining_date', 'role_q1', 'role_q2', 'role_q3'];
 export const MIN_CONFIDENCE = 0.75;
 const LANG_NAME = { hi: 'Hindi', mr: 'Marathi', en: 'English' };
 
 /** Which interview step each slot answers, and back. */
-export const STEP_OF_SLOT = { area: 'area', shift_ok: 'shift', aadhaar: 'aadhaar', age: 'age', expected_pay: 'pay', joining_date: 'join', role_q1: 'q1', role_q2: 'q2' };
+export const STEP_OF_SLOT = { area: 'area', shift_ok: 'shift', aadhaar: 'aadhaar', age: 'age', expected_pay: 'pay', joining_date: 'join', role_q1: 'q1', role_q2: 'q2', role_q3: 'q3' };
 const SLOT_OF_STEP = Object.fromEntries(Object.entries(STEP_OF_SLOT).map(([k, v]) => [v, k]));
 const MUST_OF_SLOT = { area: 'distance', shift_ok: 'shift', aadhaar: 'aadhaar', age: 'age' };
 
@@ -89,6 +89,7 @@ function slotEnabled(name, job) {
   if (must) return job.must_haves?.[must] !== false;
   if (name === 'role_q1') return !!job.questions?.[0];
   if (name === 'role_q2') return !!job.questions?.[1];
+  if (name === 'role_q3') return !!job.questions?.[2];
   return true;
 }
 
@@ -102,6 +103,7 @@ function slotDescription(name, job) {
     case 'joining_date': return 'joining_date (when they can start)';
     case 'role_q1': return `role_q1 (answer to: "${job.questions[0].en}")`;
     case 'role_q2': return `role_q2 (answer to: "${job.questions[1].en}")`;
+    case 'role_q3': return `role_q3 (answer to: "${job.questions[2].en}")`;
     default: return name;
   }
 }
@@ -119,6 +121,7 @@ function filledValue(name, state) {
     case 'joining_date': return a.join?.key ?? p.join?.key ?? null;
     case 'role_q1': return a.q1?.text_en || a.q1?.text || p.q1?.text_en || null;
     case 'role_q2': return a.q2?.text_en || a.q2?.text || p.q2?.text_en || null;
+    case 'role_q3': return a.q3?.text_en || a.q3?.text || p.q3?.text_en || null;
     default: return null;
   }
 }
@@ -253,6 +256,7 @@ function checkSlot(slot, transcript, lang) {
     }
     case 'role_q1':
     case 'role_q2':
+    case 'role_q3':
       return value ? { value: { text, text_en: value.slice(0, 300) } } : { reason: 'empty' };
     default:
       return { reason: 'unknown slot' };
@@ -413,7 +417,7 @@ export function validateTurn(raw, { state, ctx, transcript }) {
 // Steps where the model's reply may be spoken (data collection). The greeting and consent, the
 // read-back (only an acknowledgement in front), the offer, the outcome and the slot booking always
 // use the engine's own lines.
-const SPEAK_STEPS = new Set(['area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'pay', 'join', 'questions']);
+const SPEAK_STEPS = new Set(['area', 'shift', 'aadhaar', 'age', 'q1', 'q2', 'q3', 'pay', 'join', 'questions']);
 // A question "moves toward" the pending slot when it is about it.
 const STEP_WORDS = {
   area: ['कहाँ', 'कहां', 'इलाक', 'एरिया', 'कुठे', 'कोणत्या भाग', 'रहते', 'राहता', 'राहतात', 'area', 'where', 'live', 'locality'],

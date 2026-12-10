@@ -150,7 +150,7 @@ export function createJob(input) {
   const base = `${input.role_key.replace(/_/g, '-')}-${input.area_key}`;
   let id = base;
   for (let i = 2; store.getJob(id); i++) id = `${base}-${i}`;
-  const questionIds = (input.question_ids || []).filter((q) => role.questions.some((x) => x.id === q)).slice(0, 2);
+  const questionIds = (input.question_ids || []).filter((q) => role.questions.some((x) => x.id === q)).slice(0, 3);
   const job = {
     id,
     role_key: input.role_key,
@@ -162,7 +162,7 @@ export function createJob(input) {
     pay: Math.max(0, Math.round(Number(input.pay) || role.defaults.pay)),
     pf: !!input.pf,
     slots: cleanSlots(input.slots),
-    // One role question keeps the call near 3 minutes; the agency can pick a second.
+    // One role question keeps the call near 3 minutes; the agency can pick up to three.
     question_ids: questionIds.length ? questionIds : role.questions.slice(0, 1).map((q) => q.id),
     languages,
     perks: (Array.isArray(input.perks) ? input.perks : []).filter((k) => PERKS[k]).slice(0, 12),
@@ -437,7 +437,7 @@ export async function submitTurn(id, input, { now = Date.now(), translate = null
     if (!result.candidate.text_en && translate && c.lang !== 'en') {
       result.candidate.text_en = await translate(result.candidate.text, c.lang).catch(() => null);
       // Keep the translated gloss on stored role answers too.
-      for (const k of ['q1', 'q2']) {
+      for (const k of ['q1', 'q2', 'q3']) {
         const ans = result.state.answers[k];
         if (ans && ans.text?.endsWith(result.candidate.text) && !ans.text_en) ans.text_en = result.candidate.text_en;
       }

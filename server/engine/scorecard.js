@@ -64,7 +64,7 @@ export function buildScorecard(state, job, jobs) {
   const counted = must.filter((m) => !m.preferred);
   const met = counted.filter((m) => m.pass === true).length;
 
-  const answers = ['q1', 'q2']
+  const answers = ['q1', 'q2', 'q3']
     .map((k, i) => (a[k] ? { label: a[k].label || job.questions?.[i]?.label || `Question ${i + 1}`, text: a[k].text, text_en: a[k].text_en, unclear: !!a[k].unclear } : null))
     .filter(Boolean);
 

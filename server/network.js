@@ -226,22 +226,24 @@ const PHONE_CHANNELS = new Set(['inbound_call', 'missed_call', 'call_me', 'refer
 export function tradeLeads(agencyId, { trade = null, kind = 'skilled', now = Date.now() } = {}) {
   const trades = Object.entries(ROLES).filter(([, r]) => !!r.trade === (kind === 'skilled')).map(([k]) => k);
   const jobs = store.listJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId && j.status === 'open');
-  const requested = new Set(db.prepare('SELECT worker_id FROM lead_requests WHERE agency_id = ?').all(agencyId).map((r) => r.worker_id));
+  const asked = latestCalls(agencyId);
   const rows = [];
   for (const w of listWorkers()) {
     const mine = (w.roles || []).filter((r) => trades.includes(r));
     if (!mine.length || (trade && !mine.includes(trade))) continue;
-    if (w.status === 'placed' || hasOpenPlacement(w.id) || !eligibleForLeads(w, { now })) continue;
+    const call = asked.get(w.id) || null;
+    // Someone this agency already asked Kaamyab to call stays on the list, with how the call went.
+    if (w.status === 'placed' || hasOpenPlacement(w.id) || (!call && !eligibleForLeads(w, { now }))) continue;
     const job = jobs.find((j) => mine.includes(j.role_key));
     const info = w.trade_info || {};
     rows.push({
-      id: w.id, name: maskedName(w.name), trade: mine.map((r) => roleName(r, reqLang())).join(', '), tradeKeys: mine,
+      id: w.id, name: call?.status === 'accepted' ? w.name : maskedName(w.name), trade: mine.map((r) => roleName(r, reqLang())).join(', '), tradeKeys: mine,
       area: areaName(w.area_key, reqLang()), experience: w.experience_years, skills: w.skills || '', languages: [w.lang].filter(Boolean),
       level: info.level || null, tools: info.tools ?? null, lastPlace: info.lastPlace || null, workType: info.workType || null,
       payUnit: info.payUnit || 'month', travelKm: w.travel_km ?? null, age: w.age ?? null, aadhaar: w.aadhaar ?? null,
       expectedPay: w.expected_pay, joinKey: w.join_key, lastActive: w.last_active_at,
       phoneChecked: PHONE_CHANNELS.has(w.source), source: (w.first_agency_id || 'quickstaff') === agencyId ? 'own' : 'network',
-      jobId: job?.id || null, asked: requested.has(w.id),
+      jobId: job?.id || null, asked: !!call, call,
     });
   }
   rows.sort((a, b) => b.lastActive - a.lastActive);
@@ -260,20 +262,27 @@ export function leadSummary(agencyId, now = Date.now()) {
 export function softLeads(agencyId, jobId, now = Date.now()) {
   const job = store.getJob(jobId);
   if (!job || (job.agency_id || 'quickstaff') !== agencyId) throw httpError(404, 'Job not found');
-  const already = new Set(db.prepare('SELECT worker_id FROM candidates WHERE (job_id = ? OR rematch_job_id = ?) AND worker_id IS NOT NULL').all(jobId, jobId).map((r) => r.worker_id));
-  const requested = new Set(db.prepare('SELECT worker_id FROM lead_requests WHERE job_id = ?').all(jobId).map((r) => r.worker_id));
+  // Workers who applied to this job themselves are already in its applications.
+  const already = new Set(db.prepare('SELECT worker_id FROM candidates WHERE (job_id = ? OR rematch_job_id = ?) AND worker_id IS NOT NULL AND lead_request_id IS NULL').all(jobId, jobId).map((r) => r.worker_id));
+  // Workers this agency already asked Kaamyab to call about this job stay in the list, with the call's status.
+  const asked = latestCalls(agencyId, jobId);
   const all = listWorkers();
   let hiddenPlaced = 0;
   const rows = [];
   for (const w of all) {
     if (w.status === 'placed' || hasOpenPlacement(w.id)) { hiddenPlaced++; continue; }
-    if (!eligibleForLeads(w, { now })) continue;
-    if (already.has(w.id) || requested.has(w.id) || !roleMatches(w, job)) continue;
+    const call = asked.get(w.id) || null;
+    if (!call) {
+      if (!eligibleForLeads(w, { now })) continue;
+      if (already.has(w.id) || !roleMatches(w, job)) continue;
+    }
     const fit = profileFit(w, job);
-    if (fit.km !== null && fit.km > Math.max(30, (job.max_km || 10) * 2)) continue;
+    if (!call && fit.km !== null && fit.km > Math.max(30, (job.max_km || 10) * 2)) continue;
     rows.push({
       id: w.id,
-      name: maskedName(w.name),
+      call,
+      canCall: !call || (CALL_AGAIN.has(call.status) && eligibleForLeads(w, { now })),
+      name: call?.status === 'accepted' ? w.name : maskedName(w.name),
       area: areaName(w.area_key, reqLang()),
       km: fit.km,
       roles: (w.roles || []).map((r) => (r === 'warehouse' ? say('Warehouse') : roleName(r, reqLang()))),
@@ -288,7 +297,23 @@ export function softLeads(agencyId, jobId, now = Date.now()) {
     });
   }
   rows.sort((a, b) => b.fit - a.fit || b.intent - a.intent || b.lastActive - a.lastActive);
-  return { job: { id: job.id, number: job.number }, own: rows.filter((r) => r.source === 'own'), network: rows.filter((r) => r.source === 'network'), hiddenPlaced };
+  const fresh = rows.filter((r) => !r.call);
+  return { job: { id: job.id, number: job.number }, own: fresh.filter((r) => r.source === 'own'), network: fresh.filter((r) => r.source === 'network'), called: rows.filter((r) => r.call), hiddenPlaced };
+}
+
+// A worker who did not pick up can be called again. One who said yes or no keeps that answer.
+const CALL_AGAIN = new Set(['no_answer']);
+
+/** This agency's latest Kaamyab call per worker (about one job, or any job), with how many times it asked. */
+function latestCalls(agencyId, jobId = null) {
+  const rows = jobId
+    ? db.prepare('SELECT * FROM lead_requests WHERE agency_id = ? AND job_id = ? ORDER BY created_at').all(agencyId, jobId)
+    : db.prepare('SELECT * FROM lead_requests WHERE agency_id = ? ORDER BY created_at').all(agencyId);
+  const m = new Map();
+  for (const r of rows) {
+    m.set(r.worker_id, { leadRequestId: r.id, status: r.status, tries: r.tries, at: r.updated_at, jobId: r.job_id, candidateId: r.candidate_id, times: (m.get(r.worker_id)?.times || 0) + 1 });
+  }
+  return m;
 }
 
 // ------------------------------------------------------------------ lead requests
@@ -305,8 +330,8 @@ export function logBilling(agencyId, kind, ref = null, amount = 0, at = Date.now
  * per worker (status `calling`). Returns the new lead requests.
  */
 export function requestLeads(agencyId, jobId, workerIds, now = Date.now()) {
-  const { own, network } = softLeads(agencyId, jobId, now);
-  const allowed = new Map([...own, ...network].map((r) => [r.id, r]));
+  const { own, network, called } = softLeads(agencyId, jobId, now);
+  const allowed = new Map([...own, ...network, ...called.filter((r) => r.canCall)].map((r) => [r.id, r]));
   const job = store.getJob(jobId);
   const out = [];
   for (const wid of [...new Set(workerIds)].slice(0, 50)) {
@@ -368,7 +393,7 @@ export function leadRequestsForJob(agencyId, jobId) {
     const c = lr.candidate_id ? store.getCandidate(lr.candidate_id) : null;
     const km = job ? distanceKm(AREA_BY_KEY[w?.area_key], AREA_BY_KEY[job.area_key]) : null;
     return {
-      id: lr.id, status: lr.status, tries: lr.tries, network: lr.network, candidateId: lr.candidate_id,
+      id: lr.id, workerId: lr.worker_id, status: lr.status, tries: lr.tries, network: lr.network, candidateId: lr.candidate_id,
       name: lr.status === 'accepted' ? w?.name : maskedName(w?.name),
       area: areaName(w?.area_key, reqLang()), km,
       phone: lr.status === 'accepted' ? w?.phone : null,
@@ -376,6 +401,86 @@ export function leadRequestsForJob(agencyId, jobId) {
       charged: lr.status === 'accepted' && lr.network,
     };
   });
+}
+
+// ------------------------------------------------------------------ one worker's history
+
+/**
+ * Everything that happened between this agency and one worker, newest first: calls they made to the
+ * agency's jobs, calls Kaamyab made for the agency (each try), and jobs they joined. Calls to other
+ * agencies are not shown. The name and number unlock as in soft leads: once the worker said yes on a
+ * Kaamyab call for this agency, applied to one of its jobs, or joined one.
+ */
+export function workerHistory(agencyId, workerId, now = Date.now()) {
+  const w = getWorker(workerId);
+  if (!w) throw httpError(404, 'Worker not found');
+  const jobs = new Map(store.listJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId).map((j) => [j.id, j]));
+  const cands = db.prepare('SELECT id FROM candidates WHERE worker_id = ? OR phone = ?').all(w.id, w.phone)
+    .map((r) => store.getCandidate(r.id)).filter((c) => c && jobs.has(c.rematch_job_id || c.job_id));
+  const leads = db.prepare('SELECT * FROM lead_requests WHERE agency_id = ? AND worker_id = ? ORDER BY created_at').all(agencyId, w.id).map(rowToLead);
+  const places = db.prepare('SELECT * FROM placements WHERE agency_id = ? AND worker_id = ? ORDER BY joined_at').all(agencyId, w.id);
+  const mine = (w.first_agency_id || 'quickstaff') === agencyId;
+  // A network worker this agency never dealt with is visible only while they are a soft lead.
+  if (!mine && !cands.length && !leads.length && !places.length && !eligibleForLeads(w, { now })) throw httpError(404, 'Worker not found');
+  const unlocked = leads.some((l) => l.status === 'accepted') || cands.some((c) => !c.lead_request_id) || places.length > 0;
+  const jobOf = (id) => {
+    const j = jobs.get(id);
+    return j ? { id: j.id, number: j.number, role: roleName(j.role_key, reqLang()), area: areaName(j.area_key, reqLang()), status: j.status } : null;
+  };
+  const events = [];
+  const byLead = new Map(leads.map((l) => [l.id, l]));
+  const seenLeads = new Set();
+  for (const c of cands) {
+    const lr = c.lead_request_id ? byLead.get(c.lead_request_id) : null;
+    if (lr) seenLeads.add(lr.id);
+    events.push({
+      id: c.id,
+      kind: lr ? 'we_called' : 'they_called',
+      at: lr ? lr.created_at : (c.called_at || c.applied_at),
+      updatedAt: lr ? lr.updated_at : (c.ended_at || null),
+      job: jobOf(c.rematch_job_id || c.job_id),
+      status: lr ? lr.status : c.status,
+      decision: c.decision || null,
+      tries: lr ? lr.tries : null,
+      channel: c.channel || null,
+      fit: c.fit_pct ?? null,
+      intent: c.intent_pct ?? null,
+      // The scorecard opens once the call is in the job's applications.
+      candidateId: !lr || lr.status === 'accepted' ? c.id : null,
+    });
+  }
+  for (const l of leads) {
+    if (seenLeads.has(l.id)) continue;
+    events.push({ id: l.id, kind: 'we_called', at: l.created_at, updatedAt: l.updated_at, job: jobOf(l.job_id), status: l.status, decision: null, tries: l.tries, channel: null, fit: null, intent: null, candidateId: null });
+  }
+  for (const p of places) {
+    events.push({ id: p.id, kind: 'joined', at: p.joined_at, updatedAt: p.left_at || null, job: jobOf(p.job_id), status: p.status, decision: null, tries: null, channel: p.source || null, fit: null, intent: null, candidateId: p.candidate_id || null });
+  }
+  events.sort((a, b) => b.at - a.at);
+  return {
+    worker: {
+      id: w.id,
+      name: unlocked ? w.name : maskedName(w.name),
+      phone: unlocked ? w.phone : null,
+      area: w.area_key ? areaName(w.area_key, reqLang()) : null,
+      roles: (w.roles || []).map((r) => (r === 'warehouse' ? say('Warehouse') : roleName(r, reqLang()))),
+      experience: w.experience_years,
+      languages: [w.lang].filter(Boolean),
+      status: w.status,
+      consent: w.consent,
+      expectedPay: w.expected_pay ?? null,
+      lastActive: w.last_active_at,
+      firstSeen: w.created_at,
+      source: mine ? 'own' : 'network',
+    },
+    events,
+    counts: {
+      weCalled: leads.length,
+      saidYes: leads.filter((l) => l.status === 'accepted').length,
+      theyCalled: cands.filter((c) => !c.lead_request_id).length,
+      joined: places.length,
+    },
+  };
 }
 
 // ------------------------------------------------------------------ placements

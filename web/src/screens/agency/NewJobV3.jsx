@@ -4,23 +4,33 @@ import { api } from '../../api.js';
 import Shell, { ErrorBox, useAgency } from './Shell.jsx';
 import { useT } from './lang.jsx';
 import { TranslitField, TypingLang } from './TranslitField.jsx';
+import RolePicker from './RolePicker.jsx';
+import ConfirmDialog from './ConfirmDialog.jsx';
 
 const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
 const LANGS = [['mr', 'मराठी'], ['hi', 'हिंदी'], ['en', 'English']];
 
 // Labels here are English keys; they are passed through t() when shown.
 // What the guard agency owner told us: the kind of site decides the usual hours, PF and days off.
-const SITES = [
-  { key: 'society', label: 'Society or construction', hint: '12 hours, no PF, no weekly off', set: { days_month: 30, weekly_off: false, pf: false, esic: false, insurance: false, hours: 12 } },
-  { key: 'company', label: 'Company, IT park or factory', hint: '8 hours, PF and ESIC, weekly off', set: { days_month: 26, weekly_off: true, pf: true, esic: true, insurance: true, hours: 8 } },
-  { key: 'shop', label: 'Shop, hotel or cafe', hint: 'Day shift, weekly off', set: { days_month: 26, weekly_off: true, pf: false, esic: false, insurance: false, hours: 11 } },
-];
+// The role now picks the kind of site (no separate question); everything stays editable under
+// "Hours and benefits". A role not listed here (one an agency added) gets the company terms.
+const SITES = {
+  society: { days_month: 30, weekly_off: false, pf: false, esic: false, insurance: false },
+  company: { days_month: 26, weekly_off: true, pf: true, esic: true, insurance: true },
+  shop: { days_month: 26, weekly_off: true, pf: false, esic: false, insurance: false },
+};
+const SITE_OF = {
+  security_guard: 'society', security_supervisor: 'society', housekeeping: 'society', gardener: 'society',
+  picker: 'company', packer: 'company', loader: 'company', delivery_rider: 'company', bouncer: 'company',
+  waiter: 'shop', kitchen_helper: 'shop', cook: 'shop', shop_helper: 'shop', barber: 'shop', plumber: 'shop', electrician: 'shop', carpenter: 'shop',
+};
 const DURATIONS = [['permanent', 'Permanent'], ['temporary', 'Short-term'], ['event', 'One event']];
 const BENEFITS = [['pf', 'PF'], ['esic', 'ESIC'], ['insurance', 'Insurance'], ['room', 'Room to stay'], ['food', 'Food'], ['overtime_paid', 'Overtime paid']];
 const LEVELS = [[true, 'Must'], ['preferred', 'Preferred'], [false, 'Off']];
+const MAX_Q = 3; // role questions on one call; each adds about 20 seconds
 
 const BLANK = {
-  site_type: 'society', role_key: 'security_guard', client: '', area_key: 'wakad', openings: 5,
+  role_key: 'security_guard', client: '', area_key: 'wakad', openings: 5,
   duration: 'permanent', start_date: '', end_date: '',
   pay: 16000, pay_unit: 'month', shift_type: 'night', shift_start: '20:00', shift_end: '08:00', days_month: 30, weekly_off: false,
   pf: false, esic: false, insurance: false, room: false, food: false, overtime_paid: false,
@@ -38,6 +48,21 @@ const addHours = (hhmm, h) => {
   const [a, b] = hhmm.split(':').map(Number);
   return `${String((a + h) % 24).padStart(2, '0')}:${String(b).padStart(2, '0')}`;
 };
+const hoursBetween = (from, to) => {
+  const m = (x) => { const [a, b] = x.split(':').map(Number); return a * 60 + b; };
+  return Math.round((((m(to) - m(from)) % 1440) + 1440) % 1440 / 60) || 12;
+};
+
+/** One line of "More details": what is set now, opens to change it. */
+function More({ title, summary, children }) {
+  const t = useT();
+  return (
+    <details className="more-row">
+      <summary><span className="k">{title}</span><span className="v">{summary}</span><span className="chg">{t('Change')}</span></summary>
+      <div className="more-body">{children}</div>
+    </details>
+  );
+}
 
 function Seg({ value, options, onChange, label, fit = true }) {
   // options: [value, label already in the admin's language]
@@ -64,9 +89,12 @@ function Inner() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [nextNo, setNextNo] = useState('');
+  const [newQ, setNewQ] = useState('');
+  const [addingQ, setAddingQ] = useState(false);
+  const [delQ, setDelQ] = useState(null);
 
   useEffect(() => {
-    api.get('/roles').then(setRoles).catch(() => {});
+    api.get('/admin/roles').then(setRoles).catch(() => {});
     api.get('/areas').then(setAreas).catch(() => {});
     api.get('/admin/jobs').then((all) => {
       const mine = all.filter((j) => j.agencyId === (agency?.id || 'quickstaff')).map((j) => Number(j.number)).filter(Boolean);
@@ -84,20 +112,28 @@ function Inner() {
   const areaShown = useMemo(() => { const a = areas.find((x) => x.key === f.area_key); return a ? (a[L] || a.en) : ''; }, [areas, f.area_key, L]);
   const nameOf = (r) => r.name?.[L] || r.name?.en;
   const qText = (q) => q?.[L] || q?.en;
-  const general = roles.filter((r) => r.name?.en && !r.trade);
-  const trades = roles.filter((r) => r.name?.en && r.trade);
-
-  const pickSite = (key) => {
-    const s = SITES.find((x) => x.key === key).set;
-    setF((x) => ({ ...x, site_type: key, days_month: s.days_month, weekly_off: s.weekly_off, pf: s.pf, esic: s.esic, insurance: s.insurance, shift_end: addHours(x.shift_start, s.hours) }));
+  const siteOf = (key) => SITE_OF[key] || 'company';
+  // A role brings its usual pay and shift, and the usual days off and benefits for where it works.
+  const pickRole = (key, list = roles) => {
+    const d = list.find((r) => r.key === key)?.defaults || {};
+    const site = SITES[siteOf(key)];
+    put({
+      role_key: key, question_ids: [], pay: d.pay ?? f.pay, pay_unit: d.pay_unit || 'month', shift_type: d.shift_type || f.shift_type, shift_start: d.shift_start || f.shift_start, shift_end: d.shift_end || f.shift_end,
+      days_month: site.days_month, weekly_off: site.weekly_off, pf: d.pf ?? site.pf, esic: site.esic, insurance: site.insurance,
+    });
   };
-  const pickRole = (key) => {
-    const d = roles.find((r) => r.key === key)?.defaults || {};
-    put({ role_key: key, question_ids: [], pay: d.pay ?? f.pay, pay_unit: d.pay_unit || 'month', shift_type: d.shift_type || f.shift_type, shift_start: d.shift_start || f.shift_start, shift_end: d.shift_end || f.shift_end });
+  const addRole = async (name) => {
+    try {
+      const r = await api.post('/admin/roles', { name });
+      const list = roles.some((x) => x.key === r.key) ? roles : [...roles, r];
+      setRoles(list);
+      pickRole(r.key, list);
+      return r;
+    } catch (e) { setError(e.message); return null; }
   };
   const pickShift = (type) => {
-    const hours = SITES.find((x) => x.key === f.site_type)?.set.hours || 12;
-    const start = type === 'night' ? '20:00' : (f.site_type === 'shop' ? '10:00' : '08:00');
+    const hours = hoursBetween(f.shift_start, f.shift_end);
+    const start = type === 'night' ? '20:00' : (siteOf(f.role_key) === 'shop' ? '10:00' : '09:00');
     put({ shift_type: type, shift_start: start, shift_end: addHours(start, hours) });
   };
   const setMust = (k, v) => setF((x) => ({ ...x, must: { ...x.must, [k]: v } }));
@@ -105,9 +141,40 @@ function Inner() {
   const chosenQ = f.question_ids.length ? f.question_ids : questions.slice(0, 1).map((q) => q.id);
   const toggleQ = (id) => setF((x) => {
     const cur = x.question_ids.length ? x.question_ids : questions.slice(0, 1).map((q) => q.id);
-    const next = cur.includes(id) ? cur.filter((q) => q !== id) : [...cur, id].slice(-2);
+    if (!cur.includes(id) && cur.length >= MAX_Q) return x; // untick one first
+    const next = cur.includes(id) ? cur.filter((q) => q !== id) : [...cur, id];
     return { ...x, question_ids: next };
   });
+
+  // The agency's own question for this role: saved with the role, ticked when there is room.
+  const addQuestion = async () => {
+    const text = newQ.trim();
+    if (text.length < 5 || addingQ) return;
+    setAddingQ(true); setError('');
+    try {
+      const q = await api.post(`/admin/roles/${f.role_key}/questions`, { text });
+      setRoles((list) => list.map((r) => (r.key === f.role_key && !r.questions.some((x) => x.id === q.id) ? { ...r, questions: [...r.questions, q] } : r)));
+      setF((x) => {
+        const cur = x.question_ids.length ? x.question_ids : questions.slice(0, 1).map((y) => y.id);
+        return cur.includes(q.id) || cur.length >= MAX_Q ? x : { ...x, question_ids: [...cur, q.id] };
+      });
+      setNewQ('');
+    } catch (e) { setError(e.message); }
+    setAddingQ(false);
+  };
+
+  // Deletes a question this agency added. Jobs already posted with it keep asking it.
+  const deleteQuestion = async () => {
+    const q = delQ;
+    setDelQ(null);
+    if (!q) return;
+    setError('');
+    try {
+      await api.del(`/admin/roles/${f.role_key}/questions/${q.id}`);
+      setRoles((list) => list.map((r) => (r.key === f.role_key ? { ...r, questions: r.questions.filter((x) => x.id !== q.id) } : r)));
+      setF((x) => ({ ...x, question_ids: x.question_ids.filter((id) => id !== q.id) }));
+    } catch (e) { setError(e.message); }
+  };
 
   const fill = async () => {
     setError('');
@@ -129,7 +196,7 @@ function Inner() {
     setBusy(true); setError('');
     try {
       const body = {
-        site_type: f.site_type, role_key: f.role_key, area_key: f.area_key, client: f.client, address: f.client ? `${f.client}, ${areaName}` : '', interview_at: f.interview_at,
+        site_type: siteOf(f.role_key), role_key: f.role_key, area_key: f.area_key, client: f.client, address: f.client ? `${f.client}, ${areaName}` : '', interview_at: f.interview_at,
         duration: f.duration, start_date: shortTerm ? f.start_date : null, end_date: shortTerm ? (f.duration === 'event' ? f.start_date : f.end_date) : null,
         shift_type: f.shift_type, shift_start: f.shift_start, shift_end: f.shift_end, pay: Number(f.pay), pay_unit: f.pay_unit,
         days_month: Number(f.days_month) || null, weekly_off: f.weekly_off,
@@ -201,104 +268,117 @@ function Inner() {
           )}
 
           <section className="card card-pad">
-            <h2 className="sec-h"><span className="sec-n">1</span>{t('Where is the work')}</h2>
-            <div className="fld"><label>{t('Kind of site')}</label>
-              <Seg label={t('Kind of site')} value={f.site_type} options={SITES.map((s) => [s.key, t(s.label)])} onChange={pickSite} />
-              <div className="card-sub" style={{ marginTop: 8 }}>{t('{hint}. You can change any of it below.', { hint: t(SITES.find((s) => s.key === f.site_type)?.hint || '') })}</div>
-            </div>
-            <div className="fgrid" style={{ marginTop: 16 }}>
+            <h2 className="sec-h">{t('The job')}</h2>
+            <div className="job-form">
               <div className="fld"><label htmlFor="role">{t('Role')}</label>
-                <select id="role" value={f.role_key} onChange={(e) => pickRole(e.target.value)}>
-                  <optgroup label={t('Staff')}>{general.map((r) => <option key={r.key} value={r.key}>{nameOf(r)}</option>)}</optgroup>
-                  <optgroup label={t('Skilled trades')}>{trades.map((r) => <option key={r.key} value={r.key}>{nameOf(r)}</option>)}</optgroup>
-                </select>
+                <RolePicker roles={roles} value={f.role_key} onPick={(k) => pickRole(k)} onAdd={addRole} />
+                {role?.custom && <div className="field-hint">{t('New role. Callers hear it as {hi} (Hindi) and {mr} (Marathi).', { hi: role.name.hi, mr: role.name.mr })}</div>}
               </div>
-              <div className="fld"><label htmlFor="client">{t('Client')}</label><TranslitField id="client" value={f.client} onChange={set('client')} placeholder="Green Acres Society" /></div>
               <div className="fld"><label htmlFor="area">{t('Area')}</label><select id="area" value={f.area_key} onChange={set('area_key')}>{areas.map((a) => <option key={a.key} value={a.key}>{a[L] || a.en}</option>)}</select></div>
-            </div>
-          </section>
-
-          <section className="card card-pad">
-            <h2 className="sec-h"><span className="sec-n">2</span>{t('How long and how many')}</h2>
-            <div className="fgrid">
-              <div className="fld" style={{ gridColumn: 'span 2' }}><label>{t('Duration')}</label><Seg label={t('Duration')} value={f.duration} options={opts(DURATIONS)} onChange={(v) => put({ duration: v })} /></div>
-              <div className="fld"><label htmlFor="open">{t('People needed')}</label><input id="open" inputMode="numeric" value={f.openings} onChange={set('openings')} /></div>
-              {shortTerm && <div className="fld"><label htmlFor="from">{f.duration === 'event' ? t('Date') : t('From')}</label><input id="from" type="date" value={f.start_date} onChange={set('start_date')} /></div>}
-              {f.duration === 'temporary' && <div className="fld"><label htmlFor="to">{t('To')}</label><input id="to" type="date" value={f.end_date} onChange={set('end_date')} /></div>}
-            </div>
-            {shortTerm && <p className="card-sub" style={{ margin: '10px 0 0' }}>{t('The call asks every caller if they are free on these dates. A no means not fit.')}</p>}
-          </section>
-
-          <section className="card card-pad">
-            <h2 className="sec-h"><span className="sec-n">3</span>{t('Pay and hours')}</h2>
-            <div className="fgrid">
               <div className="fld"><label htmlFor="pay">{t('Pay (₹, in hand)')}</label><input id="pay" inputMode="numeric" value={f.pay} onChange={set('pay')} /></div>
               <div className="fld"><label>{t('Paid')}</label><Seg label={t('Paid per')} value={f.pay_unit} options={[['month', t('Per month')], ['day', t('Per day')]]} onChange={(v) => put({ pay_unit: v })} /></div>
               <div className="fld"><label>{t('Shift')}</label><Seg label={t('Shift')} value={f.shift_type} options={[['day', t('Day')], ['night', t('Night')]]} onChange={pickShift} /></div>
-              <div className="fld"><label htmlFor="ss">{t('Starts')}</label><input id="ss" type="time" value={f.shift_start} onChange={set('shift_start')} /></div>
-              <div className="fld"><label htmlFor="se">{t('Ends')}</label><input id="se" type="time" value={f.shift_end} onChange={set('shift_end')} /></div>
-              <div className="fld"><label htmlFor="days">{t('Working days a month')}</label><input id="days" inputMode="numeric" value={f.days_month} onChange={set('days_month')} /></div>
-              <div className="fld"><label>{t('Weekly off')}</label><Seg label={t('Weekly off')} value={f.weekly_off} options={[[true, t('Yes')], [false, t('No')]]} onChange={(v) => put({ weekly_off: v })} /></div>
-              <div className="fld" style={{ gridColumn: 'span 2' }}><label>{t('Comes with')}</label>
+              <div className="fld"><label htmlFor="ss">{t('Timing')}</label>
+                <div className="shift-row">
+                  <input id="ss" aria-label={t('Starts')} type="time" value={f.shift_start} onChange={set('shift_start')} />
+                  <span className="to">{t('to')}</span>
+                  <input aria-label={t('Ends')} type="time" value={f.shift_end} onChange={set('shift_end')} />
+                </div>
+              </div>
+              <div className="fld"><label htmlFor="open">{t('People needed')}</label><input id="open" inputMode="numeric" value={f.openings} onChange={set('openings')} /></div>
+              <div className="fld"><label>{t('Duration')}</label><Seg label={t('Duration')} value={f.duration} options={opts(DURATIONS)} onChange={(v) => put({ duration: v })} /></div>
+              {shortTerm && <div className="fld"><label htmlFor="from">{f.duration === 'event' ? t('Date') : t('From')}</label><input id="from" type="date" value={f.start_date} onChange={set('start_date')} /></div>}
+              {f.duration === 'temporary' && <div className="fld"><label htmlFor="to">{t('To')}</label><input id="to" type="date" value={f.end_date} onChange={set('end_date')} /></div>}
+            </div>
+            {shortTerm && <p className="card-sub" style={{ margin: '12px 0 0' }}>{t('The call asks every caller if they are free on these dates. A no means not fit.')}</p>}
+          </section>
+
+          <section className="card more-card">
+            <div className="card-head"><h2 className="sec-h" style={{ marginBottom: 0 }}>{t('More details')}</h2><span className="meta">{t('Filled in for this role. Open any line to change it.')}</span></div>
+            <More title={t('Hours and benefits')} summary={[t('{n} days a month', { n: f.days_month || '–' }), f.weekly_off ? t('weekly off') : t('no weekly off'), BENEFITS.filter(([k]) => f[k]).map(([, l]) => t(l)).join(', ') || t('no benefits')].join(' · ')}>
+              <div className="fgrid">
+                <div className="fld"><label htmlFor="days">{t('Working days a month')}</label><input id="days" inputMode="numeric" value={f.days_month} onChange={set('days_month')} /></div>
+                <div className="fld"><label>{t('Weekly off')}</label><Seg label={t('Weekly off')} value={f.weekly_off} options={[[true, t('Yes')], [false, t('No')]]} onChange={(v) => put({ weekly_off: v })} /></div>
+              </div>
+              <div className="fld" style={{ marginTop: 14 }}><label>{t('Comes with')}</label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {BENEFITS.map(([k, l]) => <button key={k} type="button" className="chip-toggle" aria-pressed={!!f[k]} onClick={() => put({ [k]: !f[k] })}>{t(l)}</button>)}
                 </div>
               </div>
-            </div>
-            <p className="card-sub" style={{ margin: '12px 0 0' }}>{t('Callers often ask about days off, PF, food and a room. The call answers from what you set here.')}</p>
-          </section>
-
-          <section className="card">
-            <div className="card-head"><h2 className="sec-h" style={{ marginBottom: 0 }}><span className="sec-n">4</span>{t('What the caller needs')}</h2><span className="meta">{t('Must: a no means not fit. Preferred: asked, and shown on the scorecard, but they still go through.')}</span></div>
-            <ul className="must-list">
-              {REQS.map(([k, label]) => (
-                <li key={k} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    {k === 'distance' ? withInputs(t('Lives within {km} km of {area}', { ...MARK('km'), area: areaShown }), { km: <input aria-label={t('Kilometres')} className="mono num-in" value={f.max_km} onChange={set('max_km')} /> })
-                      : k === 'age' ? withInputs(t('Age {min} to {max}', MARK('min', 'max')), {
-                        min: <input aria-label={t('Minimum age')} className="mono num-in" value={f.age_min} onChange={set('age_min')} />,
-                        max: <input aria-label={t('Maximum age')} className="mono num-in" value={f.age_max} onChange={set('age_max')} placeholder={t('any')} />,
-                      })
-                        : label}
-                  </span>
-                  <Seg fit={false} label={t('{label}: must, preferred or off', { label })} value={f.must[k]} options={opts(LEVELS)} onChange={(v) => setMust(k, v)} />
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="card card-pad">
-            <h2 className="sec-h"><span className="sec-n">5</span>{t('Role question and interview')}</h2>
-            <div className="fld"><label>{t('Role question (one keeps the call short; pick up to two)')}</label>
-              <div style={{ display: 'grid', gap: 8 }}>
-                {questions.map((q) => (
-                  <label key={q.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', color: 'var(--ink)', fontSize: 15, marginBottom: 0 }}>
-                    <input type="checkbox" className="chk" checked={chosenQ.includes(q.id)} onChange={() => toggleQ(q.id)} />{qText(q)}
-                  </label>
+              <p className="card-sub" style={{ margin: '12px 0 0' }}>{t('Callers often ask about days off, PF, food and a room. The call answers from what you set here.')}</p>
+            </More>
+            <More title={t('What the caller needs')} summary={asked.map(([k, label]) => (f.must[k] === 'preferred' ? t('{label} (preferred)', { label }) : label)).join(' · ') || t('Nothing checked')}>
+              <p className="card-sub" style={{ margin: '0 0 6px' }}>{t('Must: a no means not fit. Preferred: asked, and shown on the scorecard, but they still go through.')}</p>
+              <ul className="must-list">
+                {REQS.map(([k, label]) => (
+                  <li key={k} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      {k === 'distance' ? withInputs(t('Lives within {km} km of {area}', { ...MARK('km'), area: areaShown }), { km: <input aria-label={t('Kilometres')} className="mono num-in" value={f.max_km} onChange={set('max_km')} /> })
+                        : k === 'age' ? withInputs(t('Age {min} to {max}', MARK('min', 'max')), {
+                          min: <input aria-label={t('Minimum age')} className="mono num-in" value={f.age_min} onChange={set('age_min')} />,
+                          max: <input aria-label={t('Maximum age')} className="mono num-in" value={f.age_max} onChange={set('age_max')} placeholder={t('any')} />,
+                        })
+                          : label}
+                    </span>
+                    <Seg fit={false} label={t('{label}: must, preferred or off', { label })} value={f.must[k]} options={opts(LEVELS)} onChange={(v) => setMust(k, v)} />
+                  </li>
+                ))}
+              </ul>
+            </More>
+            <More title={t('Role questions')} summary={chosenQ.map((id) => qText(questions.find((q) => q.id === id))).filter(Boolean).join(' · ') || '–'}>
+              <div className="fld"><label>{t('Role questions (one keeps the call short; pick up to three)')}</label>
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {questions.map((q) => {
+                    const on = chosenQ.includes(q.id);
+                    const full = !on && chosenQ.length >= MAX_Q;
+                    return (
+                      <div key={q.id} className="q-row">
+                        <label className={`q-pick ${full ? 'full' : ''}`} title={full ? t('Untick one to pick this; a call asks at most 3') : undefined}>
+                          <input type="checkbox" className="chk" checked={on} disabled={full} onChange={() => toggleQ(q.id)} />
+                          <span>{qText(q)}{q.agency && <span className="q-tag">{t('Added by you')}</span>}</span>
+                        </label>
+                        {q.agency && <button type="button" className="q-del" onClick={() => setDelQ(q)}>{t('Delete')}</button>}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="q-count">{t('{n} of 3 picked. Each question adds about 20 seconds to the call.', { n: chosenQ.length })}</div>
+              </div>
+              <div className="fld q-add">
+                <label htmlFor="newq">{t('Add your own question')}</label>
+                <div className="q-add-row">
+                  <TranslitField id="newq" value={newQ} onChange={(e) => setNewQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addQuestion(); } }} placeholder={t('For example: Can you drive a two-wheeler?')} maxLength={200} />
+                  <button type="button" className="btn btn-white" disabled={addingQ || newQ.trim().length < 5} onClick={addQuestion}>{addingQ ? t('Adding…') : t('Add question')}</button>
+                </div>
+                <div className="field-hint">{t("Type it in English, Hindi or Marathi. Kaamyab asks it in the caller's language and saves it for your next {role} job.", { role: role ? nameOf(role) : '' })}</div>
+              </div>
+            </More>
+            <More title={t('Interview')} summary={[f.interview_at || (agency?.name ? t('{name} office', { name: agency.name }) : t('Agency office')), f.slots.map((x) => { const [d, tm] = x.split(' '); return `${t(DAYS.find(([k]) => k === d)?.[1] || d)} ${tm}`; }).join(', ')].join(' · ')}>
+              <div className="fgrid">
+                <div className="fld"><label htmlFor="iat">{t('Interview at')}</label><TranslitField id="iat" value={f.interview_at} onChange={set('interview_at')} placeholder={agency?.name ? t('{name} office', { name: agency.name }) : t('Agency office')} /></div>
+                <div className="fld" style={{ gridColumn: 'span 2' }}><label>{t('Interview times offered on the call')}</label>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 1fr auto 1fr 1fr', gap: 8, alignItems: 'center' }}>
+                    {[0, 1].map((i) => (
+                      <span key={i} style={{ display: 'contents' }}>
+                        <span className="card-sub" style={{ margin: 0 }}>{i ? t('Or') : t('First')}</span>
+                        <select aria-label={t('Slot {n} day', { n: i + 1 })} value={slot(i).split(' ')[0] || 'mon'} onChange={(e) => setSlot(i, 'd', e.target.value)}>{DAYS.map(([d, l]) => <option key={d} value={d}>{t(l)}</option>)}</select>
+                        <input aria-label={t('Slot {n} time', { n: i + 1 })} type="time" value={slot(i).split(' ')[1] || '11:00'} onChange={(e) => setSlot(i, 't', e.target.value)} />
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </More>
+            <More title={t('Languages callers can use')} summary={LANGS.filter(([k]) => f.languages.includes(k)).map(([, l]) => l).join(', ') || '–'}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {LANGS.map(([k, l]) => (
+                  <button key={k} type="button" className="chip-toggle" aria-pressed={f.languages.includes(k)} onClick={() => setF((x) => ({ ...x, languages: x.languages.includes(k) ? x.languages.filter((y) => y !== k) : [...x.languages, k] }))}>{l}</button>
                 ))}
               </div>
-            </div>
-            <div className="fgrid" style={{ marginTop: 16 }}>
-              <div className="fld"><label htmlFor="iat">{t('Interview at')}</label><TranslitField id="iat" value={f.interview_at} onChange={set('interview_at')} placeholder={agency?.name ? t('{name} office', { name: agency.name }) : t('Agency office')} /></div>
-              <div className="fld" style={{ gridColumn: 'span 2' }}><label>{t('Interview times offered on the call')}</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 1fr auto 1fr 1fr', gap: 8, alignItems: 'center' }}>
-                  {[0, 1].map((i) => (
-                    <span key={i} style={{ display: 'contents' }}>
-                      <span className="card-sub" style={{ margin: 0 }}>{i ? t('Or') : t('First')}</span>
-                      <select aria-label={t('Slot {n} day', { n: i + 1 })} value={slot(i).split(' ')[0] || 'mon'} onChange={(e) => setSlot(i, 'd', e.target.value)}>{DAYS.map(([d, l]) => <option key={d} value={d}>{t(l)}</option>)}</select>
-                      <input aria-label={t('Slot {n} time', { n: i + 1 })} type="time" value={slot(i).split(' ')[1] || '11:00'} onChange={(e) => setSlot(i, 't', e.target.value)} />
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div className="fld" style={{ gridColumn: 'span 3' }}><label>{t('Languages callers can use')}</label>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {LANGS.map(([k, l]) => (
-                    <button key={k} type="button" className="chip-toggle" aria-pressed={f.languages.includes(k)} onClick={() => setF((x) => ({ ...x, languages: x.languages.includes(k) ? x.languages.filter((y) => y !== k) : [...x.languages, k] }))}>{l}</button>
-                  ))}
-                </div>
-              </div>
-            </div>
+            </More>
+            <More title={t('Client (optional)')} summary={f.client || t('Not added')}>
+              <div className="fld"><label htmlFor="client">{t('Client')}</label><TranslitField id="client" value={f.client} onChange={set('client')} placeholder="Green Acres Society" /></div>
+            </More>
           </section>
         </div>
 
@@ -318,6 +398,14 @@ function Inner() {
         </div>
       </div>
       </TypingLang>
+      <ConfirmDialog
+        open={!!delQ}
+        title={t('Delete this question?')}
+        body={delQ ? `"${qText(delQ)}" ${t('will no longer be offered for new jobs. Jobs already posted with it keep asking it.')}` : ''}
+        confirmLabel={t('Delete')}
+        onConfirm={deleteQuestion}
+        onCancel={() => setDelQ(null)}
+      />
     </>
   );
 }

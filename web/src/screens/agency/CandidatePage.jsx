@@ -111,6 +111,7 @@ function Inner() {
             <div><div className="k">{t('Mobile')}</div><div className="v">{c.locked ? <span className="hint-line"><Lock size={14} /> {t('After they say yes')}</span> : fmtPhone(c.phone)}</div></div>
             <div><div className="k">{t('Called')}</div><div className="v">{c.calledAt || c.appliedAt ? new Date(c.calledAt || c.appliedAt).toLocaleString(adminLocale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '–'}</div></div>
             <div><div className="k">{t('Came from')}</div><div className="v">{c.referrer ? t('Referred by {name}', { name: c.referrer }) : c.channel}</div></div>
+            {c.workerId && <div><div className="k">{t('History')}</div><div className="v"><Link className="link-accent" to={`/admin/workers/${c.workerId}`}>{t('See call history')}</Link></div></div>}
             {!c.locked && c.phone && (
               <div className="contact-actions">
                 <a className="btn btn-primary btn-sm" href={`tel:+91${c.phone}`}><Phone size={14} /> {t('Call')}</a>

@@ -14,6 +14,7 @@ import GetCandidates from './screens/agency/GetCandidates.jsx';
 import Candidates from './screens/agency/Candidates.jsx';
 import SoftLeads from './screens/agency/SoftLeads.jsx';
 import LeadRequests from './screens/agency/LeadRequests.jsx';
+import WorkerHistory from './screens/agency/WorkerHistory.jsx';
 import Plan from './screens/agency/Plan.jsx';
 import AllCallers from './screens/agency/AllCallers.jsx';
 import CandidatePage from './screens/agency/CandidatePage.jsx';
@@ -84,6 +85,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="/admin/jobs/:id/candidates" element={admin(<Candidates />)} />
           <Route path="/admin/jobs/:id/candidates/:cid" element={admin(<CandidatePage />)} />
           <Route path="/admin/jobs/:id/lead-requests" element={admin(<LeadRequests />)} />
+          <Route path="/admin/workers/:id" element={admin(<WorkerHistory />)} />
           <Route path="/admin/jobs/:id/dashboard" element={<JobRedirect />} />
           <Route path="/admin/callers" element={admin(<AllCallers />)} />
           <Route path="/admin/candidates" element={<Navigate to="/admin/callers" replace />} />
