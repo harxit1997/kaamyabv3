@@ -28,6 +28,7 @@ import {
   extractTopics, extractYesNo, wantsHuman, wantsRepeat, normalize, DAY_WORDS,
   extractLanguage, extractRoles, extractJobNumber, extractPick, extractKm, extractName, wantsOptOut, WAREHOUSE_ROLES,
   extractJobChange,
+  aboutQuestions,
 } from './extract.js';
 import { ROLES, jobVars, joinText, roleName, shiftText, slotText, t, workDaysOf } from './i18n.js';
 
@@ -715,7 +716,8 @@ function jobChangeOf(s, ctx, text, ai) {
   const strongOther = x?.other === 'strong' || (x?.other === 'weak' && s.step !== 'pick');
   let change = strongOther || exclude.some((f) => current.includes(f));
   if (!change && x?.wants && want.length && !want.some((f) => current.includes(f))) change = true;
-  if (!change && ai?.intent === 'change') change = true;
+  // The model's reading alone never leaves a job over words about questions ("और कोई सवाल नहीं").
+  if (!change && ai?.intent === 'change' && !aboutQuestions(text)) change = true;
   if (!change) return null;
   const leave = exclude.length ? exclude : want.length ? [] : current;
   return { exclude: leave, want: want.filter((f) => !leave.includes(f)) };

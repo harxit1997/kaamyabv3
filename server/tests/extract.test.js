@@ -114,3 +114,11 @@ test('a question about the job is not a "yes" (soft words like "है" inside a
   assert.equal(extractYesNo('हो, आहे').value, true);
   assert.equal(extractYesNo('ठीक है').value, true);
 });
+
+test('"no other question" / "nothing else" is not a request for another job', async () => {
+  const { extractJobChange, aboutQuestions } = await import('../engine/extract.js');
+  for (const t of ['नहीं और कोई सवाल नहीं है', 'कुछ और नहीं', 'no other questions', 'koi aur sawal nahi', 'और कोई प्रश्न नाही']) assert.equal(extractJobChange(t), null, t);
+  for (const t of ['कोई और काम', 'और कोई नौकरी है', 'any other job', 'कुछ और काम चाहिए', 'something else']) assert.equal(extractJobChange(t)?.other, 'strong', t);
+  assert.equal(aboutQuestions('नहीं और कोई सवाल नहीं है'), true);
+  assert.equal(aboutQuestions('कोई और काम'), false);
+});

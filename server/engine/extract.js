@@ -474,6 +474,28 @@ const OTHER_JOB_WEAK = ['दूसरी जॉब', 'दूसरी नौक�
 const WANT_WORK = ['चाहिए', 'चाहता', 'चाहती', 'करना है', 'करनी है', 'नौकरी है', 'जॉब है', 'काम है', 'हवं', 'हवी', 'हवे', 'हवा', 'पाहिजे', 'करायचं', 'नोकरी आहे', 'जॉब आहे', 'काम आहे',
   'want', 'need', 'looking for', 'is there', 'do you have', 'chahiye', 'karna hai', 'job hai', 'naukri hai', 'hava', 'havi', 'pahije'];
 
+// "और कोई सवाल नहीं" (no other question), "कुछ और नहीं" (nothing else), "any other doubt": the
+// "other" is about something that is not a job. An "other" phrase counts only when the next two
+// words are not one of these (or a job word comes first).
+const NOT_JOB_AFTER_OTHER = new Set(['सवाल', 'सवाल?', 'प्रश्न', 'शंका', 'बात', 'दिक्कत', 'परेशानी', 'समस्या', 'चीज़', 'चीज', 'जानकारी', 'नहीं', 'नही', 'नाही', 'नको',
+  'question', 'questions', 'doubt', 'doubts', 'problem', 'issue', 'thing', 'no', 'not', 'nothing', 'sawal', 'savaal', 'prashn', 'baat', 'nahi', 'nahin', 'nahi.']);
+const JOB_WORDS = new Set(['काम', 'नौकरी', 'जॉब', 'नोकरी', 'job', 'jobs', 'work', 'kaam', 'naukri', 'kam']);
+const QUESTION_NOUNS = ['सवाल', 'प्रश्न', 'शंका', 'question', 'questions', 'doubt', 'doubts', 'sawal', 'savaal', 'prashn'];
+/** "कोई सवाल नहीं", "no more questions": the words are about questions, not about a job. */
+export function aboutQuestions(text) {
+  return !!hasPhrase(normalize(text), QUESTION_NOUNS);
+}
+function otherJobIn(padded, phrases) {
+  return spansOf(padded, phrases).some(([, e]) => {
+    const next = padded.slice(e).trim().split(' ').filter(Boolean).slice(0, 2);
+    for (const w of next) {
+      if (JOB_WORDS.has(w)) return true;
+      if (NOT_JOB_AFTER_OTHER.has(w)) return false;
+    }
+    return true;
+  });
+}
+
 /** Every [start, end) span where one of `phrases` occurs in the padded text (word-bounded). */
 function spansOf(padded, phrases) {
   const out = [];
@@ -510,7 +532,7 @@ export function extractJobChange(text) {
   }
   const exclude = [...new Set([...excluded].map((r) => r.key))];
   const want = [...new Set(roleSpans.filter((r) => !excluded.has(r)).map((r) => r.key))].filter((k) => !exclude.includes(k));
-  const other = hasPhrase(norm, OTHER_JOB_STRONG) ? 'strong' : hasPhrase(norm, OTHER_JOB_WEAK) ? 'weak' : null;
+  const other = otherJobIn(padded, OTHER_JOB_STRONG) ? 'strong' : otherJobIn(padded, OTHER_JOB_WEAK) ? 'weak' : null;
   const wants = !!hasPhrase(norm, WANT_WORK);
   if (!other && !exclude.length && !(want.length && wants)) return null;
   return { other, exclude, want, wants };

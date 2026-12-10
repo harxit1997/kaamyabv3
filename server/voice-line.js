@@ -115,8 +115,30 @@ export function startPhone(body, now = Date.now()) {
   return { call_id: c.id, first_message: first, language: LANG_NAME[view.lang] || 'Hindi', caller_known: !!net.workerByPhone(caller)?.name };
 }
 
+// The same words for the same call again, while the first request is still running or within a
+// second of its reply, is a repeat of one turn (a tool retry), not a new answer. It gets
+// the same reply, so one "हाँ" never answers two questions.
+const lastTurn = new Map();
+const REPEAT_MS = 1000;
+
 /** run tool: the caller said something. Returns exactly what the agent must say next. */
 export async function phoneTurn(body, now = Date.now(), opts = {}) {
+  const key = String(body.call_id || body.interaction_id || body.caller || '');
+  const said = String(body.said ?? body.text ?? '').trim().slice(0, 500);
+  const prev = key && lastTurn.get(key);
+  if (prev && said && prev.said === said && (!prev.doneAt || now - prev.doneAt < REPEAT_MS)) return prev.promise;
+  const started = Date.now();
+  const promise = phoneTurnOnce(body, now, opts);
+  if (key) {
+    const entry = { said, promise, doneAt: 0 };
+    lastTurn.set(key, entry);
+    promise.then(() => { entry.doneAt = now + (Date.now() - started); }, () => lastTurn.delete(key));
+    if (lastTurn.size > 500) lastTurn.delete(lastTurn.keys().next().value);
+  }
+  return promise;
+}
+
+async function phoneTurnOnce(body, now, opts) {
   const c = findCall(body);
   if (!c) throw httpError(404, 'Call not found');
   if (c.status !== 'on_call') {
