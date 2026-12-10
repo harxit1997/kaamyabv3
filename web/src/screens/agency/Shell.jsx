@@ -96,7 +96,7 @@ export function JobSelect({ jobs, value, onChange, label }) {
     <div className="fld" style={{ minWidth: 300 }}>
       <label htmlFor="job-pick">{label || t('Matching for')}</label>
       <select id="job-pick" value={value || ''} onChange={(e) => onChange(e.target.value)}>
-        {jobs.map((j) => <option key={j.id} value={j.id}>{j.number} · {j.roleEn} · {j.areaEn}</option>)}
+        {jobs.map((j) => <option key={j.id} value={j.id}>{j.number} · {j.role} · {j.area}</option>)}
       </select>
     </div>
   );

@@ -65,6 +65,8 @@ Logins:
 
 ## Web (`web/src/`)
 
+Agency screens and the admin login are in English, Hindi or Marathi, picked with the switch at the top of each screen (`screens/agency/lang.jsx`, translations in `screens/agency/i18n/*.js`). Admin API calls send `X-Admin-Lang`; the server reads it with `reqLang()` (`server/admin-lang.js`) for role, area, shift, slot names and other text it builds.
+
 | Screen | Route | File |
 |---|---|---|
 | Today | `/admin` | `screens/agency/Today.jsx` |

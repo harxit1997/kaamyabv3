@@ -7,6 +7,8 @@ import * as billing from './billing.js';
 import { allJobs, candidateDetail, findJob, jobSummary, startLineCall, httpError } from './service.js';
 import { AREAS, AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
 import { ROLES, roleName, shiftText, daysText, slotText } from './engine/i18n.js';
+import { reqLang } from './admin-lang.js';
+import { tx, txStored, langName } from './admin-text.js';
 
 const DAY = 86400000;
 const CHANNEL = {
@@ -15,7 +17,8 @@ const CHANNEL = {
 };
 const SHORT = { referral: 'Referrals', whatsapp_link: 'WhatsApp', missed_call: 'Missed calls', portal: 'Job portals', network: 'Kaamyab leads', inbound_call: 'Direct calls', pool_invite: 'Own pool', app: 'Job link', call_me: 'Call me' };
 const SHORTLISTED = new Set(['fit', 'rematched']);
-const label = (j) => (j ? `${roleName(j.role_key, 'en')} · ${areaName(j.area_key, 'en')}` : '');
+const label = (j) => (j ? `${roleName(j.role_key, reqLang())} · ${areaName(j.area_key, reqLang())}` : '');
+const chan = (key, fallback = 'Direct call') => (SHORT[key] ? tx(SHORT[key]) : fallback ? tx(fallback) : '');
 
 export const agencyJobs = (agencyId) => allJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId);
 const agencyCands = (agencyId) => {
@@ -39,7 +42,7 @@ function sourcesFor(agencyId, jobId, now) {
   const out = {};
   const add = (ch, calls, sl, joined) => {
     const k = ch || 'inbound_call';
-    out[k] ||= { key: k, label: CHANNEL[k] || k, calls: 0, shortlisted: 0, joined: 0 };
+    out[k] ||= { key: k, label: CHANNEL[k] ? tx(CHANNEL[k]) : k, calls: 0, shortlisted: 0, joined: 0 };
     out[k].calls += calls; out[k].shortlisted += sl; out[k].joined += joined;
   };
   const placed = new Set(store.db.prepare('SELECT candidate_id FROM placements WHERE job_id = ?').all(jobId).map((r) => r.candidate_id));
@@ -75,6 +78,8 @@ export function interviewAt(slot, bookedAt) {
 }
 
 const MUST_WHY = { distance: 'live too far', shift: 'cannot do the shift', aadhaar: 'have no Aadhaar', age: 'are outside the age range', dates: 'are not free on the dates', read: 'cannot read', police: 'refuse police verification' };
+/** "5 of 8 callers live too far", in the admin's language. */
+const warnText = (w) => (MUST_WHY[w.must] ? tx(`{failed} of {of} callers ${MUST_WHY[w.must]}`, w) : tx('{failed} of {of} callers failed {must}', w));
 
 /** The agency's home screen. Real calls only: every number comes from this database. */
 export function today(agencyId, now = Date.now()) {
@@ -128,7 +133,7 @@ export function today(agencyId, now = Date.now()) {
       shortlisted: mine.filter(shortlisted).length,
       interviews: interviews.filter((i) => i.jobId === j.id).length,
       lastCall: last || null,
-      warning: w ? `${w.failed} of ${w.of} callers ${MUST_WHY[w.must] || `failed ${w.must}`}` : null,
+      warning: w ? warnText(w) : null,
     };
   }).sort((a, b) => (b.openings - b.filled) - (a.openings - a.filled));
 
@@ -137,18 +142,18 @@ export function today(agencyId, now = Date.now()) {
   const live = (c) => { const j = jobOf(c); return !j || j.status === 'open'; };
   for (const c of cands.filter((x) => x.human_callback && !x.decision && live(x)).sort((a, b) => (b.ended_at || b.applied_at) - (a.ended_at || a.applied_at)).slice(0, 5)) {
     const j = jobOf(c);
-    needs.push({ kind: 'human', title: `Call back ${c.name}`, sub: `Asked to talk to a person${j ? ` about job ${j.number}` : ''}`, at: c.ended_at || c.applied_at, candidateId: c.id, jobId: j?.id || null, phone: c.phone || null, action: 'Open' });
+    needs.push({ kind: 'human', title: tx('Call back {name}', { name: c.name }), sub: j ? tx('Asked to talk to a person about job {n}', { n: j.number }) : tx('Asked to talk to a person'), at: c.ended_at || c.applied_at, candidateId: c.id, jobId: j?.id || null, phone: c.phone || null, action: tx('Open') });
   }
   for (const c of cands.filter((x) => x.status === 'review' && !x.human_callback && !x.decision && live(x)).sort((a, b) => (b.ended_at || b.applied_at) - (a.ended_at || a.applied_at)).slice(0, 5)) {
     const j = jobOf(c);
-    const why = c.state?.review?.[0] || 'Needs a look';
-    needs.push({ kind: 'review', title: `Check ${c.name}'s answers`, sub: `${why}${j ? ` · job ${j.number}` : ''}`, at: c.ended_at || c.applied_at, candidateId: c.id, jobId: j?.id || null, action: 'Review' });
+    const why = c.state?.review?.[0] ? txStored(c.state.review[0]) : tx('Needs a look');
+    needs.push({ kind: 'review', title: tx("Check {name}'s answers", { name: c.name }), sub: j ? tx('{why} · job {n}', { why, n: j.number }) : why, at: c.ended_at || c.applied_at, candidateId: c.id, jobId: j?.id || null, action: tx('Review') });
   }
   for (const j of openJobs) {
     const yes = net.leadRequestsForJob(agencyId, j.id).filter((l) => l.status === 'accepted');
-    if (yes.length) needs.push({ kind: 'leads', title: `${yes.length} worker${yes.length > 1 ? 's' : ''} said yes to job ${j.number} when Kaamyab called`, sub: 'Kaamyab called them for you and they want the job', jobId: j.id, action: 'Open' });
+    if (yes.length) needs.push({ kind: 'leads', title: yes.length > 1 ? tx('{count} workers said yes to job {n} when Kaamyab called', { count: yes.length, n: j.number }) : tx('1 worker said yes to job {n} when Kaamyab called', { n: j.number }), sub: tx('Kaamyab called them for you and they want the job'), jobId: j.id, action: tx('Open') });
   }
-  for (const r of jobRows.filter((x) => x.warning)) needs.push({ kind: 'warning', title: `Job ${r.number}: ${r.warning}`, sub: 'Loosen that requirement with your client to get more candidates', jobId: r.id, action: 'Open' });
+  for (const r of jobRows.filter((x) => x.warning)) needs.push({ kind: 'warning', title: tx('Job {n}: {warning}', { n: r.number, warning: r.warning }), sub: tx('Loosen that requirement with your client to get more candidates'), jobId: r.id, action: tx('Open') });
 
   // Callers who wanted work you have no job for: demand you could fill.
   const wanted = {};
@@ -157,7 +162,7 @@ export function today(agencyId, now = Date.now()) {
   }
 
   const plan = billing.planView(agencyId, now);
-  if (plan.low) needs.push({ kind: 'plan', title: plan.bill.left ? `Only ${plan.bill.left} candidates left in your pack` : plan.pack.key === 'trial' ? 'Your free trial is used up' : 'Your pack is used up', sub: plan.pack.key === 'trial' ? 'Pick a pack to keep getting candidates' : `Renews on ${new Date(plan.period.renewsOn + IST).toISOString().slice(0, 10)}`, action: 'See plan' });
+  if (plan.low) needs.push({ kind: 'plan', title: plan.bill.left ? tx('Only {n} candidates left in your pack', { n: plan.bill.left }) : plan.pack.key === 'trial' ? tx('Your free trial is used up') : tx('Your pack is used up'), sub: plan.pack.key === 'trial' ? tx('Pick a pack to keep getting candidates') : tx('Renews on {date}', { date: new Date(plan.period.renewsOn + IST).toISOString().slice(0, 10) }), action: tx('See plan') });
 
   return {
     agency, date: now,
@@ -171,7 +176,7 @@ export function today(agencyId, now = Date.now()) {
     needs,
     jobs: jobRows,
     wanted: Object.entries(wanted).map(([role, n]) => ({ role, n })).sort((a, b) => b.n - a.n),
-    plan: { name: plan.pack.name, key: plan.pack.key, left: plan.bill.left, allowance: plan.bill.allowance, callsLeft: plan.bill.callsLeft, renewsOn: plan.period.renewsOn, low: plan.low },
+    plan: { name: tx(plan.pack.name), key: plan.pack.key, left: plan.bill.left, allowance: plan.bill.allowance, callsLeft: plan.bill.callsLeft, renewsOn: plan.period.renewsOn, low: plan.low },
   };
 }
 
@@ -190,8 +195,8 @@ export function allCallers(agencyId, { q = '' } = {}) {
       const area = c.state?.answers?.area?.key;
       const wanted = c.state?.answers?.wantedWork?.roles || [];
       return {
-        id: c.id, name: c.name, language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[c.lang] || '',
-        area: area ? areaName(area, 'en') : null, at: c.called_at, channel: SHORT[c.channel] || 'Direct call',
+        id: c.id, name: c.name, language: langName(c.lang),
+        area: area ? areaName(area, reqLang()) : null, at: c.called_at, channel: chan(c.channel),
         job: j ? { id: j.id, number: j.number, label: label(j) } : null,
         status: placed.has(c.id) ? 'Joined' : STATUS[c.status] || c.status,
         wanted: wanted.length ? wanted.join(', ') : null,
@@ -288,7 +293,7 @@ export function shareKit(agencyId, jobId, now = Date.now(), baseUrl = '') {
     job: { id: j.id, number: j.number, label: label(j), client: j.client, status: j.status },
     hiringNumber: a.hiringNumber, link,
     whatsapp: texts,
-    portals: [{ name: 'Apna listing', added: true }, { name: 'Job Hai listing', added: false }],
+    portals: [{ name: tx('Apna listing'), added: true }, { name: tx('Job Hai listing'), added: false }],
     softLeads: { own: leads.own.length, network: leads.network.length },
     sources: src,
     totalCalls: src.reduce((n, s) => n + s.calls, 0),
@@ -309,7 +314,7 @@ const TABS = {
 
 /** Short-term (dates) or long-term, for the Jobs screen. */
 const isShort = (j) => j.duration === 'temporary' || j.duration === 'event';
-const payLabel = (j) => `₹${Number(j.pay).toLocaleString('en-IN')} ${j.pay_unit === 'day' ? 'a day' : 'a month'}`;
+const payLabel = (j) => tx(j.pay_unit === 'day' ? '{pay} a day' : '{pay} a month', { pay: `₹${Number(j.pay).toLocaleString('en-IN')}` });
 const istDate = (iso) => (iso ? Date.parse(`${iso}T00:00:00+05:30`) : null);
 
 /**
@@ -330,7 +335,7 @@ export function jobsBoard(agencyId, now = Date.now()) {
     const end = istDate(j.end_date) || start;
     const w = billing.fitWarning(mine);
     return {
-      id: j.id, number: j.number, label: label(j), role: roleName(j.role_key, 'en'), area: areaName(j.area_key, 'en'), client: j.client || '',
+      id: j.id, number: j.number, label: label(j), role: roleName(j.role_key, reqLang()), area: areaName(j.area_key, reqLang()), client: j.client || '',
       status: j.status, term: isShort(j) ? 'short' : 'long', duration: j.duration || 'permanent', trade: !!ROLES[j.role_key]?.trade,
       startDate: j.start_date || null, endDate: j.end_date || null,
       startsIn: start ? Math.round((start - day0) / DAY) : null, over: end ? end + DAY <= now : false,
@@ -341,7 +346,7 @@ export function jobsBoard(agencyId, now = Date.now()) {
       shortlisted, review: mine.filter((c) => c.status === 'review' && !c.decision).length,
       interviews: mine.filter((c) => SHORTLISTED.has(c.status) && c.slot && !placedIds.has(c.id) && c.decision !== 'not_fit').length,
       lastCall: mine.reduce((m, c) => Math.max(m, c.called_at || 0), 0) || null,
-      warning: w ? `${w.failed} of ${w.of} callers ${MUST_WHY[w.must] || `failed ${w.must}`}` : null,
+      warning: w ? warnText(w) : null,
     };
   });
   const open = rows.filter((r) => r.status === 'open');
@@ -368,14 +373,14 @@ export function candidatesForJob(agencyId, jobId) {
     const area = c.state?.answers?.area?.key;
     return {
       id: c.id, name: c.name, initials: c.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase(),
-      language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[c.lang], area: area ? areaName(area, 'en') : null,
-      channel: SHORT[c.channel] || 'Direct call', channelKey: c.channel, referrer: ref ? ref.name : null,
+      language: langName(c.lang) || undefined, area: area ? areaName(area, reqLang()) : null,
+      channel: chan(c.channel), channelKey: c.channel, referrer: ref ? ref.name : null,
       at: c.called_at || c.applied_at, status: c.status, decision: c.decision,
       fit: c.fit_pct ?? c.scorecard?.fit?.pct ?? null, intent: c.intent_pct ?? c.scorecard?.intent?.pct ?? null,
       summary: c.summary || '',
       // A Kaamyab-network lead's number stays hidden until they said yes on the call.
       phone: c.lead_request_id && net.getLeadRequest(c.lead_request_id)?.status !== 'accepted' ? null : c.phone,
-      note: c.note || '', slotLabel: c.slot ? slotText(c.slot, 'en') : null, retryAt: c.retry_at || null,
+      note: txStored(c.note || ''), slotLabel: c.slot ? slotText(c.slot, reqLang()) : null, retryAt: c.retry_at || null,
       met: c.scorecard?.total ? c.scorecard.met : null, total: c.scorecard?.total || null,
       isNew: (c.called_at || c.applied_at) > seenAt,
     };
@@ -396,7 +401,7 @@ export function candidatesForJob(agencyId, jobId) {
     }
     const w = net.getWorker(p.worker_id);
     const area = w?.area_key;
-    byTab.joined.push({ id: p.id, placement: true, name: w?.name || 'Worker', initials: (w?.name || 'W').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase(), language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[w?.lang] || '', area: area ? areaName(area, 'en') : null, channel: SHORT[p.source] || '', at: p.joined_at, joinedAt: p.joined_at, fit: null, intent: null, summary: '' });
+    byTab.joined.push({ id: p.id, placement: true, name: w?.name || tx('Worker'), initials: (w?.name || 'W').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase(), language: langName(w?.lang), area: area ? areaName(area, reqLang()) : null, channel: chan(p.source, ''), at: p.joined_at, joinedAt: p.joined_at, fit: null, intent: null, summary: '' });
   }
   for (const k of Object.keys(byTab)) counts[k] = byTab[k].length;
   counts.new = rows.filter((r) => r.isNew).length;
@@ -405,7 +410,7 @@ export function candidatesForJob(agencyId, jobId) {
     job: {
       id: j.id, number: j.number, label: label(j), client: j.client, term: isShort(j) ? 'short' : 'long', duration: j.duration || 'permanent',
       startDate: j.start_date || null, endDate: j.end_date || null, startsIn: start ? Math.round((start - istDayStart(Date.now())) / DAY) : null,
-      status: j.status, shift: shiftText(j, 'en'),
+      status: j.status, shift: shiftText(j, reqLang()),
       called: cands.filter((c) => c.called_at).length,
       booked: byTab.shortlisted.filter((r) => r.slotLabel && r.decision !== 'not_fit').length,
       pay: payLabel(j), openings: Number(j.openings) || 0, filled: byTab.joined.length, confirmed: byTab.joined.length + byTab.shortlisted.length,
@@ -415,11 +420,24 @@ export function candidatesForJob(agencyId, jobId) {
 }
 
 const MUST_LABEL = (j) => ({
-  age: `Age ${j.age_min || 18}${j.age_max ? ` to ${j.age_max}` : '+'}`,
-  shift: j.shift_type === 'night' ? 'Night duty' : 'Shift timing',
-  distance: `Within ${j.max_km || 10} km of ${areaName(j.area_key, 'en')}`,
-  aadhaar: 'Aadhaar',
+  age: j.age_max ? tx('Age {min} to {max}', { min: j.age_min || 18, max: j.age_max }) : tx('Age {min}+', { min: j.age_min || 18 }),
+  shift: tx(j.shift_type === 'night' ? 'Night duty' : 'Shift timing'),
+  distance: tx('Within {km} km of {area}', { km: j.max_km || 10, area: areaName(j.area_key, reqLang()) }),
+  aadhaar: tx('Aadhaar'),
 });
+
+/** The stored scorecard with its fixed English phrases in the admin's language (worker answers stay as said). */
+function localScorecard(sc) {
+  if (!sc || reqLang() === 'en') return sc;
+  const rj = sc.rematch?.jobId ? findJob(sc.rematch.jobId) : null;
+  return {
+    ...sc,
+    review: (sc.review || []).map((r) => txStored(r)),
+    join: sc.join ? txStored(sc.join) : sc.join,
+    asked: (sc.asked || []).map((a) => tx(a)),
+    rematch: sc.rematch ? { ...sc.rematch, label: rj ? label(rj) : sc.rematch.label, area: rj ? areaName(rj.area_key, reqLang()) : sc.rematch.area } : sc.rematch,
+  };
+}
 
 export function scorecard(agencyId, id, { recordings = false } = {}) {
   const d = candidateDetail(id);
@@ -430,20 +448,21 @@ export function scorecard(agencyId, id, { recordings = false } = {}) {
   const ref = c.referred_by ? net.getWorker(c.referred_by) : null;
   const area = c.state?.answers?.area?.key;
   const labels = j ? MUST_LABEL(j) : {};
-  const must = (sc.must || []).map((m) => ({ key: m.key, label: labels[m.key] || m.label || m.key, pass: m.pass ?? null, evidence: [m.value, m.detail].filter((x) => x && x !== 'Unclear').join(', ') || 'Not answered' }));
+  const must = (sc.must || []).map((m) => ({ key: m.key, label: labels[m.key] || m.label || m.key, pass: m.pass ?? null, evidence: [m.value, m.detail].filter((x) => x && x !== 'Unclear').join(', ') || tx('Not answered') }));
   const lr = c.lead_request_id ? net.getLeadRequest(c.lead_request_id) : null;
   const locked = !!lr && lr.status !== 'accepted';
   return {
     ...d,
     phone: locked ? null : d.phone,
     locked,
-    area: area ? areaName(area, 'en') : null,
+    area: area ? areaName(area, reqLang()) : null,
     km: area && j ? distanceKm(AREA_BY_KEY[area], AREA_BY_KEY[j.area_key]) : null,
-    channel: SHORT[c.channel] || 'Direct call',
+    channel: chan(c.channel),
     referrer: ref?.name || null,
-    job: j ? { id: j.id, number: j.number, label: label(j), slots: (j.slots || []).map((s) => ({ value: s, label: slotText(s, 'en') })) } : null,
-    fit: sc.fit || null,
-    intent: sc.intent || null,
+    job: j ? { id: j.id, number: j.number, label: label(j), slots: (j.slots || []).map((s) => ({ value: s, label: slotText(s, reqLang()) })) } : null,
+    fit: sc.fit && reqLang() !== 'en' ? { ...sc.fit, items: (sc.fit.items || []).map((i) => ({ ...i, label: tx(i.label) })) } : sc.fit || null,
+    intent: sc.intent && reqLang() !== 'en' ? { ...sc.intent, signals: (sc.intent.signals || []).map((x) => ({ ...x, label: tx(x.label), why: txStored(x.why) })) } : sc.intent || null,
+    scorecard: localScorecard(d.scorecard),
     must,
     terms: sc.terms || null,
     pool: sc.pool || null,

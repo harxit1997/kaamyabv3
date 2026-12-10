@@ -10,6 +10,8 @@
 //    worker says yes to the new job on a Kaamyab call (revealContact).
 //  - Billing is recorded, never charged: lead requests, unlocks, joins, interview minutes.
 
+import { reqLang } from './admin-lang.js';
+import { tx as say } from './admin-text.js';
 import { randomUUID } from 'node:crypto';
 import { db } from './db.js';
 import * as store from './db.js';
@@ -228,8 +230,8 @@ export function tradeLeads(agencyId, { trade = null, now = Date.now() } = {}) {
     const job = jobs.find((j) => mine.includes(j.role_key));
     const info = w.trade_info || {};
     rows.push({
-      id: w.id, name: maskedName(w.name), trade: mine.map((r) => roleName(r, 'en')).join(', '), tradeKeys: mine,
-      area: areaName(w.area_key, 'en'), experience: w.experience_years, skills: w.skills || '', languages: [w.lang].filter(Boolean),
+      id: w.id, name: maskedName(w.name), trade: mine.map((r) => roleName(r, reqLang())).join(', '), tradeKeys: mine,
+      area: areaName(w.area_key, reqLang()), experience: w.experience_years, skills: w.skills || '', languages: [w.lang].filter(Boolean),
       level: info.level || null, tools: info.tools ?? null, lastPlace: info.lastPlace || null, workType: info.workType || null,
       payUnit: info.payUnit || 'month', travelKm: w.travel_km ?? null, age: w.age ?? null, aadhaar: w.aadhaar ?? null,
       expectedPay: w.expected_pay, joinKey: w.join_key, lastActive: w.last_active_at,
@@ -238,7 +240,7 @@ export function tradeLeads(agencyId, { trade = null, now = Date.now() } = {}) {
     });
   }
   rows.sort((a, b) => b.lastActive - a.lastActive);
-  return { trades: trades.map((k) => ({ key: k, name: roleName(k, 'en'), count: rows.filter((r) => r.tradeKeys.includes(k)).length })), workers: rows };
+  return { trades: trades.map((k) => ({ key: k, name: roleName(k, reqLang()), count: rows.filter((r) => r.tradeKeys.includes(k)).length })), workers: rows };
 }
 
 /** For the job picker on Kaamyab leads: how many workers each open job could call, most first. */
@@ -267,13 +269,13 @@ export function softLeads(agencyId, jobId, now = Date.now()) {
     rows.push({
       id: w.id,
       name: maskedName(w.name),
-      area: areaName(w.area_key, 'en'),
+      area: areaName(w.area_key, reqLang()),
       km: fit.km,
-      roles: (w.roles || []).map((r) => (r === 'warehouse' ? 'Warehouse' : roleName(r, 'en'))),
+      roles: (w.roles || []).map((r) => (r === 'warehouse' ? say('Warehouse') : roleName(r, reqLang()))),
       experience: w.experience_years,
       languages: [w.lang].filter(Boolean),
       fit: fit.pct,
-      fitDetail: `${fit.met} of ${fit.total} must-haves from the last call`,
+      fitDetail: say('{met} of {total} must-haves from the last call', { met: fit.met, total: fit.total }),
       intent: w.intent_pct ?? 0,
       intentDetail: w.intent || '',
       lastActive: w.last_active_at,
@@ -363,7 +365,7 @@ export function leadRequestsForJob(agencyId, jobId) {
     return {
       id: lr.id, status: lr.status, tries: lr.tries, network: lr.network, candidateId: lr.candidate_id,
       name: lr.status === 'accepted' ? w?.name : maskedName(w?.name),
-      area: areaName(w?.area_key, 'en'), km,
+      area: areaName(w?.area_key, reqLang()), km,
       phone: lr.status === 'accepted' ? w?.phone : null,
       fit: c?.fit_pct ?? null, intent: c?.intent_pct ?? null, at: lr.updated_at,
       charged: lr.status === 'accepted' && lr.network,
@@ -430,7 +432,7 @@ export function placementsView(agencyId, now = Date.now()) {
     const ref = p.referred_by ? getWorker(p.referred_by) : null;
     const state = day7State(p, now);
     return {
-      id: p.id, worker: w?.name || 'Worker', job: job ? { id: job.id, number: job.number, label: `${roleName(job.role_key, 'en')} · ${areaName(job.area_key, 'en')}`, client: job.client } : null,
+      id: p.id, worker: w?.name || 'Worker', job: job ? { id: job.id, number: job.number, label: `${roleName(job.role_key, reqLang())} · ${areaName(job.area_key, reqLang())}`, client: job.client } : null,
       joinedAt: p.joined_at, source: p.source, referrer: ref ? maskedName(ref.name) : null, lead: !!p.lead_request_id || p.source === 'network',
       day7: state, day7At: p.day7_at, leftAt: p.left_at, note: p.note,
       bonus: p.referred_by && state === 'working' ? 500 : 0,

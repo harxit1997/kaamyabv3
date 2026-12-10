@@ -8,6 +8,7 @@ import { useStatus } from '../../status.jsx';
 import { LANG_EN } from '../../i18n.js';
 import Shell, { ErrorBox, Loading, clock, inr } from './Shell.jsx';
 import { fmtPhone } from './Candidates.jsx';
+import { adminLocale, useT } from './lang.jsx';
 
 // One caller's scorecard as its own page, in the layout of the original app:
 // a navy header, contact details, must-have tiles, answers and actions, and the call on the right.
@@ -18,6 +19,7 @@ export default function CandidatePage() {
 }
 
 function Inner() {
+  const t = useT();
   const { id: jobId, cid, id: plainId } = useParams();
   const id = cid || plainId;
   const backTo = cid ? `/admin/jobs/${jobId}/candidates` : '/admin/today'; // All callers is hidden from the menu for now
@@ -49,21 +51,21 @@ function Inner() {
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
 
-  if (error && !c) return <><Link to={backTo} className="back-pill"><ChevronLeft size={18} /> Back</Link><ErrorBox error={error} /></>;
+  if (error && !c) return <><Link to={backTo} className="back-pill"><ChevronLeft size={18} /> {t('Back')}</Link><ErrorBox error={error} /></>;
   if (!c) return <Loading />;
 
   const sc = c.scorecard || {};
   const firstName = c.name.split(' ')[0];
   // A real phone call has its own transcript; otherwise the turns of the browser call.
   const turns = c.phoneCall?.transcript?.length
-    ? c.phoneCall.transcript.map((t, i) => ({ id: i, speaker: t.role === 'worker' ? 'me' : 'bot', text: t.local || t.en, text_en: t.local ? t.en : '' }))
+    ? c.phoneCall.transcript.map((x, i) => ({ id: i, speaker: x.role === 'worker' ? 'me' : 'bot', text: x.local || x.en, text_en: x.local ? x.en : '' }))
     : c.turns || [];
   const showGloss = c.lang !== 'en';
   const duration = c.duration || c.phoneCall?.duration || 0;
-  const label = c.placed ? 'Joined' : STATUS[c.status] || c.status;
-  const headPill = c.fit?.total ? `${label} · ${c.fit.met} of ${c.fit.total} must-haves` : label;
+  const label = c.placed ? t('Joined') : STATUS[c.status] ? t(STATUS[c.status]) : c.status;
+  const headPill = c.fit?.total ? t('{status} · {met} of {total} must-haves', { status: label, met: c.fit.met, total: c.fit.total }) : label;
   const canBook = ['fit', 'rematched', 'review'].includes(c.status) && c.slot;
-  const intentWhy = c.intent ? `${c.intent.met} of ${c.intent.total} signals: ${c.intent.signals.filter((s) => s.met).map((s) => s.why.charAt(0).toLowerCase() + s.why.slice(1)).join(', ')}.` : '';
+  const intentWhy = c.intent ? t('{met} of {total} signals: {list}.', { met: c.intent.met, total: c.intent.total, list: c.intent.signals.filter((x) => x.met).map((x) => (t.lang === 'en' ? x.why.charAt(0).toLowerCase() + x.why.slice(1) : x.why)).join(', ') }) : '';
 
   // "Play the call": the recording when the phone line kept one, otherwise a replay with a synthesised voice.
   const toggleReplay = async () => {
@@ -78,10 +80,10 @@ function Inner() {
     const from = replay.index >= 0 && replay.index < turns.length - 1 ? replay.index : 0;
     for (let i = from; i < turns.length; i++) {
       if (stopRef.current) return;
-      const t = turns[i];
-      setReplay({ playing: true, index: i, elapsed: t.offset || 0 });
-      bubbleRefs.current[t.id]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      await v.speak(t.text);
+      const turn = turns[i];
+      setReplay({ playing: true, index: i, elapsed: turn.offset || 0 });
+      bubbleRefs.current[turn.id]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      await v.speak(turn.text);
       await new Promise((r) => setTimeout(r, 250));
     }
     setReplay({ playing: false, index: -1, elapsed: 0 });
@@ -89,32 +91,32 @@ function Inner() {
 
   return (
     <>
-      <Link to={backTo} className="back-pill" style={{ marginBottom: 16 }}><ChevronLeft size={18} /> {cid ? 'Back to job' : 'Today'}</Link>
+      <Link to={backTo} className="back-pill" style={{ marginBottom: 16 }}><ChevronLeft size={18} /> {cid ? t('Back to job') : t('Today')}</Link>
       <div className="sc-wrap">
         <div>
           <header className="sc-head">
             <Avatar initials={c.initials} seed={seedOf(c.name)} />
             <div>
               <h1>{c.name}</h1>
-              <div className="meta">{[c.job ? `${c.job.number} ${c.job.label}` : 'No job picked', c.language, c.area ? `lives in ${c.area}${c.km !== null && c.km !== undefined ? `, ${c.km} km` : ''}` : null, duration ? fmtDuration(duration) : null].filter(Boolean).join(' · ')}</div>
+              <div className="meta">{[c.job ? `${c.job.number} ${c.job.label}` : t('No job picked'), c.language, c.area ? (c.km !== null && c.km !== undefined ? t('lives in {area}, {km} km', { area: c.area, km: c.km }) : t('lives in {area}', { area: c.area })) : null, duration ? fmtDuration(duration) : null].filter(Boolean).join(' · ')}</div>
             </div>
             <div className="right">
               <span className="pill">{headPill}</span>
-              {c.slot && !c.placed && c.status !== 'not_fit' && <span className="when">Interview {c.slotLabel}</span>}
-              {c.status === 'callback' && c.retryAt && <span className="when">Kaamyab retries at {c.retryAt}</span>}
+              {c.slot && !c.placed && c.status !== 'not_fit' && <span className="when">{t('Interview {when}', { when: c.slotLabel })}</span>}
+              {c.status === 'callback' && c.retryAt && <span className="when">{t('Kaamyab retries at {time}', { time: c.retryAt })}</span>}
             </div>
           </header>
 
-          <section className="contact-card" aria-label="Contact details">
-            <div><div className="k">Mobile</div><div className="v">{c.locked ? <span className="hint-line"><Lock size={14} /> After they say yes</span> : fmtPhone(c.phone)}</div></div>
-            <div><div className="k">Called</div><div className="v">{c.calledAt || c.appliedAt ? new Date(c.calledAt || c.appliedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '–'}</div></div>
-            <div><div className="k">Came from</div><div className="v">{c.referrer ? `Referred by ${c.referrer}` : c.channel}</div></div>
+          <section className="contact-card" aria-label={t('Contact details')}>
+            <div><div className="k">{t('Mobile')}</div><div className="v">{c.locked ? <span className="hint-line"><Lock size={14} /> {t('After they say yes')}</span> : fmtPhone(c.phone)}</div></div>
+            <div><div className="k">{t('Called')}</div><div className="v">{c.calledAt || c.appliedAt ? new Date(c.calledAt || c.appliedAt).toLocaleString(adminLocale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '–'}</div></div>
+            <div><div className="k">{t('Came from')}</div><div className="v">{c.referrer ? t('Referred by {name}', { name: c.referrer }) : c.channel}</div></div>
             {!c.locked && c.phone && (
               <div className="contact-actions">
-                <a className="btn btn-primary btn-sm" href={`tel:+91${c.phone}`}><Phone size={14} /> Call</a>
+                <a className="btn btn-primary btn-sm" href={`tel:+91${c.phone}`}><Phone size={14} /> {t('Call')}</a>
                 <a className="btn btn-outline btn-sm" href={`https://wa.me/91${c.phone}`} target="_blank" rel="noreferrer"><MessageCircle size={14} /> WhatsApp</a>
                 <button className="btn btn-outline btn-sm" onClick={() => { navigator.clipboard?.writeText(c.phone); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
-                  <Copy size={14} /> {copied ? 'Copied' : 'Copy'}
+                  <Copy size={14} /> {copied ? t('Copied') : t('Copy')}
                 </button>
               </div>
             )}
@@ -123,23 +125,23 @@ function Inner() {
 
           {c.slot && !c.placed && c.status !== 'not_fit' && (
             <div className="iv-line" style={{ marginTop: 0 }}>
-              <b>Interview: {c.slotLabel}</b>
-              <span>{c.decision === 'confirmed' ? 'Confirmed. After they join, mark them as joined.' : `${firstName} picked this time on the call. Confirm it, or call them to change it.`}</span>
+              <b>{t('Interview: {when}', { when: c.slotLabel })}</b>
+              <span>{c.decision === 'confirmed' ? t('Confirmed. After they join, mark them as joined.') : t('{name} picked this time on the call. Confirm it, or call them to change it.', { name: firstName })}</span>
             </div>
           )}
           {c.status === 'review' && sc.review?.length > 0 && (
-            <div className="banner" role="note"><AlertTriangle size={18} style={{ flex: 'none', marginTop: 1 }} /><span>Needs a person: {sc.review.join(' · ')}.</span></div>
+            <div className="banner" role="note"><AlertTriangle size={18} style={{ flex: 'none', marginTop: 1 }} /><span>{t('Needs a person: {reasons}.', { reasons: sc.review.join(' · ') })}</span></div>
           )}
           {c.status === 'callback' && (
-            <div className="banner blue" role="note"><PhoneCall size={18} style={{ flex: 'none', marginTop: 1 }} /><span>{c.note || 'Call dropped'}. Kaamyab will call again{c.retryAt ? ` at ${c.retryAt}` : ''}.</span></div>
+            <div className="banner blue" role="note"><PhoneCall size={18} style={{ flex: 'none', marginTop: 1 }} /><span>{c.note || t('Call dropped')}. {c.retryAt ? t('Kaamyab will call again at {time}.', { time: c.retryAt }) : t('Kaamyab will call again.')}</span></div>
           )}
           {c.status === 'rematched' && sc.rematch && (
-            <div className="banner blue" role="note"><HelpCircle size={18} style={{ flex: 'none', marginTop: 1 }} /><span>Missed a must-have for this job, so Kaamyab offered the {sc.rematch.label} job on the same call, and {firstName} said yes.</span></div>
+            <div className="banner blue" role="note"><HelpCircle size={18} style={{ flex: 'none', marginTop: 1 }} /><span>{t('Missed a must-have for this job, so Kaamyab offered the {job} job on the same call, and {name} said yes.', { job: sc.rematch.label, name: firstName })}</span></div>
           )}
 
           <div className="score-pair" style={{ marginTop: 0 }}>
-            <div className="score"><div className="k">Fit<span className="est">estimate</span></div><div className="v">{c.fit?.pct ?? '–'}{c.fit?.pct !== null && c.fit?.pct !== undefined ? '%' : ''}</div><div className="s">{c.fit ? `${c.fit.met} of ${c.fit.total} must-haves met` : c.job ? 'Not reached on the call' : 'No job picked'}</div></div>
-            <div className="score"><div className="k">Intent<span className="est">estimate</span></div><div className="v">{c.intent?.pct ?? '–'}{c.intent ? '%' : ''}</div><div className="s">{intentWhy || 'Not reached on the call'}</div></div>
+            <div className="score"><div className="k">{t('Fit')}<span className="est">{t('estimate')}</span></div><div className="v">{c.fit?.pct ?? '–'}{c.fit?.pct !== null && c.fit?.pct !== undefined ? '%' : ''}</div><div className="s">{c.fit ? t('{met} of {total} must-haves met', { met: c.fit.met, total: c.fit.total }) : c.job ? t('Not reached on the call') : t('No job picked')}</div></div>
+            <div className="score"><div className="k">{t('Intent')}<span className="est">{t('estimate')}</span></div><div className="v">{c.intent?.pct ?? '–'}{c.intent ? '%' : ''}</div><div className="s">{intentWhy || t('Not reached on the call')}</div></div>
           </div>
 
           {c.must?.length > 0 && (
@@ -159,58 +161,58 @@ function Inner() {
           <div className="card">
             {(sc.answers || []).map((a) => (
               <div className="card-sec" key={a.label}>
-                <h4>{a.label}{a.unclear && <span className="pill review" style={{ fontSize: 11, padding: '2px 8px', marginLeft: 8 }}>Unclear</span>}</h4>
+                <h4>{a.label}{a.unclear && <span className="pill review" style={{ fontSize: 11, padding: '2px 8px', marginLeft: 8 }}>{t('Unclear')}</span>}</h4>
                 <p>{a.text_en || a.text}</p>
                 {showGloss && a.text_en && <p className="orig" lang={c.lang}>{a.text}</p>}
               </div>
             ))}
             <div className="card-sec facts">
-              <div><div className="k">Expected pay</div><div className="v">{sc.pay ? `${inr(sc.pay)} a month` : 'Not said'}</div></div>
-              <div><div className="k">Can join</div><div className="v">{sc.join || 'Not said'}</div></div>
-              <div><div className="k">Asked about</div><div className="v">{[...(sc.asked || []).filter((a) => a !== 'Other'), ...(sc.otherQuestions || []).map((q) => q.text_en || q.text || q)].join(', ') || 'Nothing'}</div></div>
+              <div><div className="k">{t('Expected pay')}</div><div className="v">{sc.pay ? t('{pay} a month', { pay: inr(sc.pay) }) : t('Not said')}</div></div>
+              <div><div className="k">{t('Can join')}</div><div className="v">{sc.join || t('Not said')}</div></div>
+              <div><div className="k">{t('Asked about')}</div><div className="v">{[...(sc.asked || []).filter((a) => a !== 'Other'), ...(sc.otherQuestions || []).map((q) => q.text_en || q.text || q)].join(', ') || t('Nothing')}</div></div>
             </div>
             <div className="card-sec facts">
-              <div><div className="k">Read-back</div><div className="v">{c.terms ? (c.terms.ok ? `Confirmed at ${clock(c.terms.at)}` : 'Did not accept') : 'Not reached'}</div></div>
-              <div><div className="k">Other jobs</div><div className="v">{c.pool ? (c.pool.consent ? 'Can be called' : 'Does not want calls') : 'Not asked'}</div></div>
-              <div><div className="k">Summary</div><div className="v" style={{ fontWeight: 500 }}>{c.summary || '–'}</div></div>
+              <div><div className="k">{t('Read-back')}</div><div className="v">{c.terms ? (c.terms.ok ? t('Confirmed at {time}', { time: clock(c.terms.at) }) : t('Did not accept')) : t('Not reached')}</div></div>
+              <div><div className="k">{t('Other jobs')}</div><div className="v">{c.pool ? (c.pool.consent ? t('Can be called') : t('Does not want calls')) : t('Not asked')}</div></div>
+              <div><div className="k">{t('Summary')}</div><div className="v" style={{ fontWeight: 500 }}>{c.summary || '–'}</div></div>
             </div>
           </div>
 
           <ErrorBox error={error} />
           <div className="actions">
-            {c.placed ? <span className="hint-line"><span className="dot ok" />Joined. Hidden from every other agency's candidate lists.</span> : (
+            {c.placed ? <span className="hint-line"><span className="dot ok" />{t("Joined. Hidden from every other agency's candidate lists.")}</span> : (
               <>
-                {canBook && c.decision !== 'confirmed' && <button className="btn btn-black btn-lg" disabled={busy} onClick={() => act('confirm')}>Confirm interview</button>}
-                {c.decision === 'confirmed' && <button className="btn btn-black btn-lg" disabled={busy} onClick={() => act('joined')}><Check size={18} /> Mark as joined</button>}
-                {c.decision !== 'calling_myself' && !c.locked && <button className="btn btn-outline btn-lg" disabled={busy} onClick={() => act('call')}>Call myself</button>}
-                {c.decision !== 'not_fit' && c.status !== 'not_fit' && <button className="btn btn-outline btn-lg" disabled={busy} onClick={() => setAskReason((v) => !v)}>Mark not fit (reason needed)</button>}
+                {canBook && c.decision !== 'confirmed' && <button className="btn btn-black btn-lg" disabled={busy} onClick={() => act('confirm')}>{t('Confirm interview')}</button>}
+                {c.decision === 'confirmed' && <button className="btn btn-black btn-lg" disabled={busy} onClick={() => act('joined')}><Check size={18} /> {t('Mark as joined')}</button>}
+                {c.decision !== 'calling_myself' && !c.locked && <button className="btn btn-outline btn-lg" disabled={busy} onClick={() => act('call')}>{t('Call myself')}</button>}
+                {c.decision !== 'not_fit' && c.status !== 'not_fit' && <button className="btn btn-outline btn-lg" disabled={busy} onClick={() => setAskReason((v) => !v)}>{t('Mark not fit (reason needed)')}</button>}
               </>
             )}
           </div>
           {askReason && (
             <form className="reason-box" onSubmit={(e) => { e.preventDefault(); act('not_fit', { reason }); }}>
-              <label htmlFor="reason" className="sr-only">Reason</label>
-              <input id="reason" autoFocus placeholder="Reason, for example: wants day shift only" value={reason} onChange={(e) => setReason(e.target.value)} />
-              <button className="btn btn-black" disabled={reason.trim().length < 3 || busy}>Save</button>
+              <label htmlFor="reason" className="sr-only">{t('Reason')}</label>
+              <input id="reason" autoFocus placeholder={t('Reason, for example: wants day shift only')} value={reason} onChange={(e) => setReason(e.target.value)} />
+              <button className="btn btn-black" disabled={reason.trim().length < 3 || busy}>{t('Save')}</button>
             </form>
           )}
           {c.decision === 'not_fit' && (
-            <div className="decision bad"><X size={16} /> Marked not fit: {c.decisionReason}
-              <button className="btn btn-ghost btn-sm" onClick={() => act('undo')}>Undo</button>
+            <div className="decision bad"><X size={16} /> {t('Marked not fit: {reason}', { reason: c.decisionReason })}
+              <button className="btn btn-ghost btn-sm" onClick={() => act('undo')}>{t('Undo')}</button>
             </div>
           )}
           {c.decision === 'calling_myself' && (
-            <div className="decision"><PhoneCall size={16} /> You are calling {fmtPhone(c.phone)}
-              <button className="btn btn-ghost btn-sm" onClick={() => act('undo')}>Undo</button>
+            <div className="decision"><PhoneCall size={16} /> {t('You are calling {phone}', { phone: fmtPhone(c.phone) })}
+              <button className="btn btn-ghost btn-sm" onClick={() => act('undo')}>{t('Undo')}</button>
             </div>
           )}
         </div>
 
-        <aside className="rec" aria-label="Call recording and transcript">
+        <aside className="rec" aria-label={t('Call recording and transcript')}>
           <div className="rec-head">
-            <h3>{c.phoneCall?.hasRecording ? 'Call recording' : 'The call'}</h3>
+            <h3>{c.phoneCall?.hasRecording ? t('Call recording') : t('The call')}</h3>
             {!c.phoneCall?.hasRecording && (
-              <button className="play-btn" onClick={toggleReplay} disabled={!turns.length} aria-label={replay.playing ? 'Pause replay' : 'Play replay'}>
+              <button className="play-btn" onClick={toggleReplay} disabled={!turns.length} aria-label={replay.playing ? t('Pause replay') : t('Play replay')}>
                 {replay.playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" style={{ marginLeft: 3 }} />}
               </button>
             )}
@@ -223,23 +225,23 @@ function Inner() {
                 <span>{fmtClock(replay.elapsed)} / {fmtClock(duration)}</span>
               </div>
             )}
-          <div className="rec-label">TRANSCRIPT · {LANG_EN[c.lang]?.toUpperCase()}{showGloss ? ' WITH ENGLISH' : ''}</div>
+          <div className="rec-label">{(showGloss ? t('Transcript · {lang} with English', { lang: t(LANG_EN[c.lang] || '') }) : t('Transcript · {lang}', { lang: t(LANG_EN[c.lang] || '') })).toUpperCase()}</div>
           <div className="rec-scroll">
-            {turns.length === 0 && <p style={{ color: 'var(--call-muted)', fontSize: 14 }}>No conversation yet.</p>}
+            {turns.length === 0 && <p style={{ color: 'var(--call-muted)', fontSize: 14 }}>{t('No conversation yet.')}</p>}
             <div className="bubbles">
-              {turns.map((t, i) => (
-                <div key={t.id} ref={(el) => { bubbleRefs.current[t.id] = el; }}
-                  className={`bubble ${t.speaker === 'bot' ? 'bot' : 'me'} ${replay.index === i ? 'speaking-now' : ''}`}
-                  style={t.kind === 'readback' ? { border: '1.5px solid var(--accent)' } : undefined}>
-                  <div lang={c.lang}>{t.text}</div>
-                  {showGloss && t.text_en && <div className="gloss">{t.text_en}</div>}
-                  {t.agent?.type === 'understood' && <div className="agent-note" title="The rules could not parse this reply; the AI read it, then the same rules decided."><Sparkles size={11} /> AI understood: {t.agent.value}</div>}
-                  {t.agent?.type === 'answer' && <div className="agent-note"><Sparkles size={11} /> Answered from the job record</div>}
+              {turns.map((turn, i) => (
+                <div key={turn.id} ref={(el) => { bubbleRefs.current[turn.id] = el; }}
+                  className={`bubble ${turn.speaker === 'bot' ? 'bot' : 'me'} ${replay.index === i ? 'speaking-now' : ''}`}
+                  style={turn.kind === 'readback' ? { border: '1.5px solid var(--accent)' } : undefined}>
+                  <div lang={c.lang}>{turn.text}</div>
+                  {showGloss && turn.text_en && <div className="gloss">{turn.text_en}</div>}
+                  {turn.agent?.type === 'understood' && <div className="agent-note" title={t('The rules could not parse this reply; the AI read it, then the same rules decided.')}><Sparkles size={11} /> {t('AI understood: {value}', { value: turn.agent.value })}</div>}
+                  {turn.agent?.type === 'answer' && <div className="agent-note"><Sparkles size={11} /> {t('Answered from the job record')}</div>}
                 </div>
               ))}
             </div>
           </div>
-          <div className="rec-foot">{turns.length ? `Consent to record stated at the start of the call.${c.phoneCall?.hasRecording ? '' : ' Replay uses a synthesised voice.'}` : ''}</div>
+          <div className="rec-foot">{turns.length ? (c.phoneCall?.hasRecording ? t('Consent to record stated at the start of the call.') : t('Consent to record stated at the start of the call. Replay uses a synthesised voice.')) : ''}</div>
         </aside>
       </div>
     </>

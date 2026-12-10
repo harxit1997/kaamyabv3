@@ -5,6 +5,7 @@ import { api } from '../../api.js';
 import { Avatar, seedOf } from '../../components.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Shell, { ErrorBox, Loading, ago, useAgency } from './Shell.jsx';
+import { adminLocale, useT } from './lang.jsx';
 
 // The job's Applications page, in the layout of the original job dashboard:
 // job header, four numbers, status tabs with search, then one row per caller.
@@ -19,9 +20,9 @@ const TAB_HELP = {
 };
 const PILL = { fit: ['fit', 'Shortlisted'], rematched: ['fit', 'Shortlisted (other job)'], review: ['review', 'Needs review'], callback: ['callback', 'Call back'], calling: ['calling', 'Calling'], on_call: ['on_call', 'On the call'], not_fit: ['not_fit', 'Not fit'] };
 export const fmtPhone = (p = '') => (/^\d{10}$/.test(p) ? `+91 ${p.slice(0, 5)} ${p.slice(5)}` : p || '');
-const dates = (j) => {
-  const f = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-  return j.endDate && j.endDate !== j.startDate ? `${f(j.startDate)} to ${f(j.endDate)}` : f(j.startDate);
+const dates = (j, t) => {
+  const f = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(adminLocale(), { day: 'numeric', month: 'short' });
+  return j.endDate && j.endDate !== j.startDate ? t('{from} to {to}', { from: f(j.startDate), to: f(j.endDate) }) : f(j.startDate);
 };
 
 export default function Candidates() {
@@ -29,6 +30,7 @@ export default function Candidates() {
 }
 
 function Inner() {
+  const t = useT();
   const { id } = useParams();
   const navigate = useNavigate();
   const agency = useAgency();
@@ -43,15 +45,15 @@ function Inner() {
     setD(x);
     // Open on what is new since the last visit, else on the shortlist.
     if (first) {
-      setTab((t) => t || (x.counts.new ? 'new' : 'shortlisted'));
+      setTab((cur0) => cur0 || (x.counts.new ? 'new' : 'shortlisted'));
       api.post(`/admin/jobs/${id}/seen`, {}).catch(() => {});
     }
   }).catch((e) => setError(e.message));
   useEffect(() => {
     setD(null); setTab(null); load(true);
     // Calls finishing on the hiring line show up without a refresh.
-    const t = setInterval(() => load(false), 6000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => load(false), 6000);
+    return () => clearInterval(timer);
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cur = tab || 'shortlisted';
@@ -78,67 +80,68 @@ function Inner() {
 
   return (
     <>
-      <Link to="/admin/jobs" className="back-pill" style={{ marginBottom: 14 }}><ChevronLeft size={18} /> Jobs</Link>
+      <Link to="/admin/jobs" className="back-pill" style={{ marginBottom: 14 }}><ChevronLeft size={18} /> {t('Jobs')}</Link>
       <ErrorBox error={error} />
       {!d && !error && <Loading />}
       {job && (
         <>
           <div className="page-head">
             <div>
-              <div className="kicker"><span className="num-tag" style={{ marginRight: 8 }}>{job.number}</span>{job.status === 'open' ? 'Open job' : 'Closed job'}{job.term === 'short' ? ` · ${dates(job)}` : ''}</div>
+              <div className="kicker"><span className="num-tag" style={{ marginRight: 8 }}>{job.number}</span>{job.status === 'open' ? t('Open job') : t('Closed job')}{job.term === 'short' ? ` · ${dates(job, t)}` : ''}</div>
               <h1 className="title">{job.label}</h1>
               <p className="subtitle">{[job.shift, job.pay, job.client].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="head-actions">
-              <Link className="btn btn-black" to={`/admin/leads?job=${id}`}><Users size={16} /> Find more on Kaamyab</Link>
-              <button className="btn btn-outline" onClick={copyLink}><Copy size={15} /> {copied ? 'Copied' : 'Apply link'}</button>
-              <Link className="btn btn-outline" to={`/admin/jobs/${id}/share`}><Share2 size={15} /> Share</Link>
+              <Link className="btn btn-black" to={`/admin/leads?job=${id}`}><Users size={16} /> {t('Find more on Kaamyab')}</Link>
+              <button className="btn btn-outline" onClick={copyLink}><Copy size={15} /> {copied ? t('Copied') : t('Apply link')}</button>
+              <Link className="btn btn-outline" to={`/admin/jobs/${id}/share`}><Share2 size={15} /> {t('Share')}</Link>
               <button className="btn btn-outline" onClick={() => toggleJob()} disabled={busy}>
-                {job.status === 'open' ? <><Power size={15} /> Close job</> : <><RotateCcw size={15} /> Reopen job</>}
+                {job.status === 'open' ? <><Power size={15} /> {t('Close job')}</> : <><RotateCcw size={15} /> {t('Reopen job')}</>}
               </button>
             </div>
           </div>
 
-          <section className="stats" aria-label="This job's numbers">
-            <div className="stat"><div className="stat-label">Calls answered</div><div className="stat-value">{job.called}</div><div className="stat-note">{d.counts.new ? `${d.counts.new} new since your last visit` : 'Nothing new since your last visit'}</div></div>
-            <div className="stat"><div className="stat-label">Shortlisted</div><div className="stat-value">{d.counts.shortlisted}</div><div className="stat-note">Met every must-have</div></div>
-            <div className="stat solid"><div className="stat-label">Interviews booked</div><div className="stat-value">{job.booked}</div><div className="stat-note">{job.term === 'short' ? `${job.confirmed} of ${job.openings} said yes` : `${job.filled} of ${job.openings} filled`}</div></div>
-            <div className="stat warn"><div className="stat-label">Needs your review</div><div className="stat-value">{d.counts.review}</div><div className="stat-note">{d.counts.callback ? `${d.counts.callback} to call back` : ' '}</div></div>
+          <section className="stats" aria-label={t("This job's numbers")}>
+            <div className="stat"><div className="stat-label">{t('Calls answered')}</div><div className="stat-value">{job.called}</div><div className="stat-note">{d.counts.new ? t('{n} new since your last visit', { n: d.counts.new }) : t('Nothing new since your last visit')}</div></div>
+            <div className="stat"><div className="stat-label">{t('Shortlisted')}</div><div className="stat-value">{d.counts.shortlisted}</div><div className="stat-note">{t('Met every must-have')}</div></div>
+            <div className="stat solid"><div className="stat-label">{t('Interviews booked')}</div><div className="stat-value">{job.booked}</div><div className="stat-note">{job.term === 'short' ? t('{n} of {total} said yes', { n: job.confirmed, total: job.openings }) : t('{n} of {total} filled', { n: job.filled, total: job.openings })}</div></div>
+            <div className="stat warn"><div className="stat-label">{t('Needs your review')}</div><div className="stat-value">{d.counts.review}</div><div className="stat-note">{d.counts.callback ? t('{n} to call back', { n: d.counts.callback }) : ' '}</div></div>
           </section>
 
           <div className="filter-bar">
-            <div className="segmented" role="group" aria-label="Filter candidates" style={{ marginBottom: 0 }}>
-              {TABS.map(([k, l]) => <button key={k} aria-pressed={cur === k} onClick={() => setTab(k)}>{l}<b>{d.counts[k] ?? 0}</b></button>)}
+            <div className="segmented" role="group" aria-label={t('Filter candidates')} style={{ marginBottom: 0 }}>
+              {TABS.map(([k, l]) => <button key={k} aria-pressed={cur === k} onClick={() => setTab(k)}>{t(l)}<b>{d.counts[k] ?? 0}</b></button>)}
             </div>
             <label className="search-box">
               <Search size={17} aria-hidden="true" />
-              <span className="sr-only">Search candidates</span>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or mobile" />
-              {q && <button type="button" onClick={() => setQ('')} aria-label="Clear search"><X size={15} /></button>}
+              <span className="sr-only">{t('Search candidates')}</span>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search name or mobile')} />
+              {q && <button type="button" onClick={() => setQ('')} aria-label={t('Clear search')}><X size={15} /></button>}
             </label>
           </div>
-          <p className="tab-help">{TAB_HELP[cur]}</p>
+          <p className="tab-help">{t(TAB_HELP[cur])}</p>
 
           <div className="table" role="list">
             <div className="crow chead" aria-hidden="true">
-              <span>Candidate</span><span>Contact</span><span className="col-lang">Language</span><span>Status</span><span className="col-sum">Summary</span><span className="col-score">Fit</span>
+              <span>{t('Candidate')}</span><span>{t('Contact')}</span><span className="col-lang">{t('Language')}</span><span>{t('Status')}</span><span className="col-sum">{t('Summary')}</span><span className="col-score">{t('Fit')}</span>
             </div>
-            {rows.length === 0 && <div className="empty">{q ? 'No candidates match.' : cur === 'new' ? 'Nobody new since your last visit.' : 'Nobody here yet. Share the job to get more calls.'}</div>}
+            {rows.length === 0 && <div className="empty">{q ? t('No candidates match.') : cur === 'new' ? t('Nobody new since your last visit.') : t('Nobody here yet. Share the job to get more calls.')}</div>}
             {rows.map((r) => {
-              const [cls, label] = r.placement || cur === 'joined' ? ['fit', 'Joined'] : PILL[r.status] || ['rematched', r.status];
-              const sub = r.placement || cur === 'joined' ? `Joined ${new Date(r.joinedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
-                : r.status === 'callback' && r.retryAt ? `${r.note || 'Call dropped'} · retry at ${r.retryAt}`
-                  : r.slotLabel && ['fit', 'rematched'].includes(r.status) ? `Interview ${r.slotLabel}`
-                    : [r.area, r.referrer ? `Referred by ${r.referrer}` : r.channel, ago(r.at)].filter(Boolean).join(' · ');
+              const [cls, labelEn] = r.placement || cur === 'joined' ? ['fit', 'Joined'] : PILL[r.status] || ['rematched', r.status];
+              const label = PILL[r.status] || labelEn === 'Joined' ? t(labelEn) : labelEn;
+              const sub = r.placement || cur === 'joined' ? t('Joined {date}', { date: new Date(r.joinedAt).toLocaleDateString(adminLocale(), { day: 'numeric', month: 'short' }) })
+                : r.status === 'callback' && r.retryAt ? `${r.note || t('Call dropped')} · ${t('retry at {time}', { time: r.retryAt })}`
+                  : r.slotLabel && ['fit', 'rematched'].includes(r.status) ? t('Interview {when}', { when: r.slotLabel })
+                    : [r.area, r.referrer ? t('Referred by {name}', { name: r.referrer }) : r.channel, ago(r.at)].filter(Boolean).join(' · ');
               const clickable = !r.placement;
               return (
                 <div key={r.id} role="listitem" tabIndex={clickable ? 0 : -1} className={`crow ${clickable ? 'clickable' : ''}`}
                   onClick={() => clickable && open(r)} onKeyDown={(e) => clickable && e.key === 'Enter' && open(r)}
-                  aria-label={`${r.name}, ${label}${clickable ? '. Open scorecard' : ''}`}>
+                  aria-label={clickable ? t('{name}, {status}. Open scorecard', { name: r.name, status: label }) : `${r.name}, ${label}`}>
                   <div className="row-person">
                     <Avatar initials={r.initials} seed={seedOf(r.name)} />
                     <div style={{ minWidth: 0 }}>
-                      <div className="row-name">{r.name}{r.isNew && cur !== 'new' && <span className="new-dot" title="New since your last visit" />}</div>
+                      <div className="row-name">{r.name}{r.isNew && cur !== 'new' && <span className="new-dot" title={t('New since your last visit')} />}</div>
                       <div className="row-note">{sub}</div>
                     </div>
                   </div>
@@ -147,11 +150,11 @@ function Inner() {
                       <>
                         <span className="phone-text">{fmtPhone(r.phone)}</span>
                         <span className="contact-btns">
-                          <a href={`tel:+91${r.phone}`} aria-label={`Call ${r.name}`} title="Call"><Phone size={14} /></a>
-                          <a href={`https://wa.me/91${r.phone}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${r.name}`} title="WhatsApp"><MessageCircle size={14} /></a>
+                          <a href={`tel:+91${r.phone}`} aria-label={t('Call {name}', { name: r.name })} title={t('Call')}><Phone size={14} /></a>
+                          <a href={`https://wa.me/91${r.phone}`} target="_blank" rel="noreferrer" aria-label={t('WhatsApp {name}', { name: r.name })} title="WhatsApp"><MessageCircle size={14} /></a>
                         </span>
                       </>
-                    ) : <span className="row-note" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Lock size={13} /> {r.placement ? 'In your workers' : 'After they say yes'}</span>}
+                    ) : <span className="row-note" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Lock size={13} /> {r.placement ? t('In your workers') : t('After they say yes')}</span>}
                   </div>
                   <div className="row-cell col-lang">{r.language}</div>
                   <div><span className={`pill ${cls}`}>{label}</span></div>
@@ -163,15 +166,15 @@ function Inner() {
               );
             })}
           </div>
-          <p className="footnote">Fit = must-haves met on the call, an estimate. Click a row for the full scorecard, answers and the call. Joined workers no longer show to any agency.</p>
+          <p className="footnote">{t('Fit = must-haves met on the call, an estimate. Click a row for the full scorecard, answers and the call. Joined workers no longer show to any agency.')}</p>
         </>
       )}
       {job && (
         <ConfirmDialog
           open={asking}
-          title={`Are you sure you want to ${job.status === 'open' ? 'close' : 'reopen'} job ${job.number}, ${job.label}?`}
-          body={job.status === 'open' ? "It moves to Closed, and callers to your hiring line are no longer offered it. You can reopen it at any time." : "It moves back to your open jobs, and callers to your hiring line can be offered it again."}
-          confirmLabel={job.status === 'open' ? 'Close job' : 'Reopen job'}
+          title={t(job.status === 'open' ? 'Are you sure you want to close job {num}, {label}?' : 'Are you sure you want to reopen job {num}, {label}?', { num: job.number, label: job.label })}
+          body={job.status === 'open' ? t('It moves to Closed, and callers to your hiring line are no longer offered it. You can reopen it at any time.') : t('It moves back to your open jobs, and callers to your hiring line can be offered it again.')}
+          confirmLabel={job.status === 'open' ? t('Close job') : t('Reopen job')}
           onConfirm={() => toggleJob(true)}
           onCancel={() => setAsking(false)}
         />

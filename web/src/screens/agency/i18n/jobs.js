@@ -1,3 +1,172 @@
-// Translations for the jobs screens. See index.js for the shared words.
+// Translations for the Jobs page (AgJobs.jsx) and a job's Applications page (Candidates.jsx).
+// See index.js for the shared words.
 export default {
+  // ---- dates and short-term jobs
+  '{from} to {to}': { hi: '{from} से {to}', mr: '{from} ते {to}' },
+  'Started': { hi: 'शुरू हो चुकी', mr: 'सुरू झाली' },
+  'Starts today': { hi: 'आज से शुरू', mr: 'आजपासून सुरू' },
+  'Starts tomorrow': { hi: 'कल से शुरू', mr: 'उद्यापासून सुरू' },
+  'Starts in {n} days': { hi: '{n} दिन में शुरू', mr: '{n} दिवसांत सुरू' },
+
+  // ---- job card
+  'Job {num}, {label}: open applications': { hi: 'नौकरी {num}, {label}: आवेदन खोलें', mr: 'नोकरी {num}, {label}: अर्ज उघडा' },
+  'Job ID:': { hi: 'नौकरी ID:', mr: 'नोकरी ID:' },
+  '1 opening': { hi: '1 जगह', mr: '1 जागा' },
+  '{n} openings': { hi: '{n} जगहें', mr: '{n} जागा' },
+  'Hindi': { hi: 'हिंदी', mr: 'हिंदी' },
+  'Marathi': { hi: 'मराठी', mr: 'मराठी' },
+  'English': { hi: 'अंग्रेज़ी', mr: 'इंग्रजी' },
+  '{n} new': { hi: '{n} नए', mr: '{n} नवीन' },
+  'called': { hi: 'कॉल आए', mr: 'कॉल आले' },
+  'said yes': { hi: 'ने हाँ कहा', mr: 'जणांनी होकार दिला' },
+  'shortlisted': { hi: 'शॉर्टलिस्ट', mr: 'शॉर्टलिस्ट' },
+  'to review': { hi: 'जाँच बाकी', mr: 'तपासणी बाकी' },
+  'interviews': { hi: 'इंटरव्यू', mr: 'मुलाखती' },
+  'Filled': { hi: 'भरी गईं', mr: 'भरलेल्या' },
+  '{n} of {total}': { hi: '{total} में से {n}', mr: '{total} पैकी {n}' },
+  'Last call {ago}': { hi: 'आखिरी कॉल {ago}', mr: 'शेवटचा कॉल {ago}' },
+  'No calls yet': { hi: 'अभी कोई कॉल नहीं', mr: 'अजून एकही कॉल नाही' },
+  'Review': { hi: 'देखें', mr: 'पहा' },
+  'Reopen': { hi: 'फिर खोलें', mr: 'पुन्हा उघडा' },
+  'Close': { hi: 'बंद करें', mr: 'बंद करा' },
+
+  // ---- Jobs page
+  'Open a job to see everyone who called, their call results and contact details.': {
+    hi: 'किसी नौकरी को खोलें और देखें किस-किस ने कॉल किया, उनके कॉल का नतीजा और संपर्क जानकारी।',
+    mr: 'नोकरी उघडा आणि पहा कोणी कॉल केला, त्यांच्या कॉलचा निकाल आणि संपर्काची माहिती.',
+  },
+  'Long-term': { hi: 'लंबे समय की', mr: 'दीर्घ मुदतीच्या' },
+  'Short-term': { hi: 'कम समय की', mr: 'अल्प मुदतीच्या' },
+  'Closed': { hi: 'बंद', mr: 'बंद' },
+  'Search jobs': { hi: 'नौकरियाँ खोजें', mr: 'नोकऱ्या शोधा' },
+  'Search job number, role, area, address…': { hi: 'नौकरी नंबर, काम, इलाका, पता खोजें…', mr: 'नोकरी नंबर, काम, भाग, पत्ता शोधा…' },
+  'Clear search': { hi: 'खोज हटाएँ', mr: 'शोध काढा' },
+  'Filter by role': { hi: 'काम के हिसाब से छाँटें', mr: 'कामानुसार निवडा' },
+  'All roles': { hi: 'सभी काम', mr: 'सर्व कामं' },
+  'Filter by area': { hi: 'इलाके के हिसाब से छाँटें', mr: 'भागानुसार निवडा' },
+  'All areas': { hi: 'सभी इलाके', mr: 'सर्व भाग' },
+  'Filter by language': { hi: 'भाषा के हिसाब से छाँटें', mr: 'भाषेनुसार निवडा' },
+  'All languages': { hi: 'सभी भाषाएँ', mr: 'सर्व भाषा' },
+  'Sort': { hi: 'क्रम', mr: 'क्रम' },
+  'Newest first': { hi: 'नई पहले', mr: 'नवीन आधी' },
+  'Most new calls': { hi: 'सबसे ज़्यादा नए कॉल', mr: 'सर्वात जास्त नवीन कॉल' },
+  'Most to review': { hi: 'सबसे ज़्यादा जाँच बाकी', mr: 'सर्वात जास्त तपासणी बाकी' },
+  'Most places left': { hi: 'सबसे ज़्यादा जगहें खाली', mr: 'सर्वात जास्त जागा रिकाम्या' },
+  'Clear filters': { hi: 'फ़िल्टर हटाएँ', mr: 'फिल्टर काढा' },
+  'No jobs match these filters.': { hi: 'इन फ़िल्टर से कोई नौकरी नहीं मिली।', mr: 'या फिल्टरने एकही नोकरी सापडली नाही.' },
+  'No long-term jobs open. Add one with Post a job.': {
+    hi: 'कोई लंबे समय की नौकरी खुली नहीं है। "नौकरी डालें" से एक जोड़ें।',
+    mr: 'दीर्घ मुदतीची एकही नोकरी उघडी नाही. "नोकरी टाका" मधून एक जोडा.',
+  },
+  'No short-term jobs. For an event or cover during festivals, choose Short-term or One event in Post a job.': {
+    hi: 'कोई कम समय की नौकरी नहीं है। किसी इवेंट या त्योहार में कमी पूरी करने के लिए "नौकरी डालें" में कम समय या एक इवेंट चुनें।',
+    mr: 'अल्प मुदतीची एकही नोकरी नाही. एखाद्या कार्यक्रमासाठी किंवा सणासुदीच्या काळात कमी भरून काढण्यासाठी "नोकरी टाका" मध्ये अल्प मुदत किंवा एक कार्यक्रम निवडा.',
+  },
+  'No closed jobs.': { hi: 'कोई बंद नौकरी नहीं।', mr: 'एकही बंद नोकरी नाही.' },
+
+  // ---- close / reopen
+  'Close job': { hi: 'नौकरी बंद करें', mr: 'नोकरी बंद करा' },
+  'Reopen job': { hi: 'नौकरी फिर खोलें', mr: 'नोकरी पुन्हा उघडा' },
+  'Are you sure you want to close job {num}, {label}?': {
+    hi: 'क्या आप सच में नौकरी {num}, {label} बंद करना चाहते हैं?',
+    mr: 'तुम्हाला नक्की नोकरी {num}, {label} बंद करायची आहे का?',
+  },
+  'Are you sure you want to reopen job {num}, {label}?': {
+    hi: 'क्या आप सच में नौकरी {num}, {label} फिर से खोलना चाहते हैं?',
+    mr: 'तुम्हाला नक्की नोकरी {num}, {label} पुन्हा उघडायची आहे का?',
+  },
+  'It moves to Closed, and callers to your hiring line are no longer offered it. You can reopen it at any time.': {
+    hi: 'यह "बंद" में चली जाएगी, और आपकी भर्ती लाइन पर कॉल करने वालों को यह नौकरी अब नहीं बताई जाएगी। आप इसे कभी भी फिर खोल सकते हैं।',
+    mr: 'ती "बंद" मध्ये जाईल, आणि तुमच्या भरती लाइनवर कॉल करणाऱ्यांना ही नोकरी आता सांगितली जाणार नाही. तुम्ही ती कधीही पुन्हा उघडू शकता.',
+  },
+  'It moves back to your open jobs, and callers to your hiring line can be offered it again.': {
+    hi: 'यह फिर से आपकी खुली नौकरियों में आ जाएगी, और भर्ती लाइन पर कॉल करने वालों को यह फिर से बताई जा सकेगी।',
+    mr: 'ती पुन्हा तुमच्या उघड्या नोकऱ्यांमध्ये येईल, आणि भरती लाइनवर कॉल करणाऱ्यांना ती पुन्हा सांगता येईल.',
+  },
+
+  // ---- Applications page: header and numbers
+  'Open job': { hi: 'खुली नौकरी', mr: 'उघडी नोकरी' },
+  'Closed job': { hi: 'बंद नौकरी', mr: 'बंद नोकरी' },
+  'Find more on Kaamyab': { hi: 'Kaamyab पर और खोजें', mr: 'Kaamyab वर आणखी शोधा' },
+  'Copied': { hi: 'कॉपी हो गया', mr: 'कॉपी झाले' },
+  'Apply link': { hi: 'आवेदन लिंक', mr: 'अर्ज लिंक' },
+  'Share': { hi: 'शेयर करें', mr: 'शेअर करा' },
+  "This job's numbers": { hi: 'इस नौकरी के आँकड़े', mr: 'या नोकरीचे आकडे' },
+  'Calls answered': { hi: 'जवाब दिए गए कॉल', mr: 'उत्तर दिलेले कॉल' },
+  '{n} new since your last visit': { hi: 'पिछली बार के बाद {n} नए', mr: 'मागच्या वेळेनंतर {n} नवीन' },
+  'Nothing new since your last visit': { hi: 'पिछली बार के बाद कुछ नया नहीं', mr: 'मागच्या वेळेनंतर काही नवीन नाही' },
+  'Shortlisted': { hi: 'शॉर्टलिस्ट', mr: 'शॉर्टलिस्ट' },
+  'Met every must-have': { hi: 'सभी ज़रूरी शर्तें पूरी कीं', mr: 'सर्व आवश्यक अटी पूर्ण केल्या' },
+  'Interviews booked': { hi: 'बुक हुए इंटरव्यू', mr: 'बुक झालेल्या मुलाखती' },
+  '{n} of {total} said yes': { hi: '{total} में से {n} ने हाँ कहा', mr: '{total} पैकी {n} जणांनी होकार दिला' },
+  '{n} of {total} filled': { hi: '{total} में से {n} भरी गईं', mr: '{total} पैकी {n} भरल्या' },
+  'Needs your review': { hi: 'आपकी जाँच बाकी', mr: 'तुमची तपासणी बाकी' },
+  '{n} to call back': { hi: '{n} को फिर से कॉल करना है', mr: '{n} जणांना पुन्हा कॉल करायचा आहे' },
+
+  // ---- Applications page: tabs
+  'Filter candidates': { hi: 'उम्मीदवार छाँटें', mr: 'उमेदवार निवडा' },
+  'New': { hi: 'नए', mr: 'नवीन' },
+  'Needs review': { hi: 'जाँच बाकी', mr: 'तपासणी बाकी' },
+  'Call back': { hi: 'फिर से कॉल', mr: 'पुन्हा कॉल' },
+  'Not fit': { hi: 'फिट नहीं', mr: 'फिट नाही' },
+  'Joined': { hi: 'जॉइन किया', mr: 'जॉइन केले' },
+  'Everyone who called since you last opened this job.': {
+    hi: 'पिछली बार यह नौकरी खोलने के बाद जिन्होंने भी कॉल किया।',
+    mr: 'मागच्या वेळी ही नोकरी उघडल्यानंतर ज्यांनी कॉल केला ते सर्व.',
+  },
+  'Met every must-have and picked an interview time. Confirm the interview.': {
+    hi: 'सभी ज़रूरी शर्तें पूरी कीं और इंटरव्यू का समय चुना। इंटरव्यू पक्का करें।',
+    mr: 'सर्व आवश्यक अटी पूर्ण केल्या आणि मुलाखतीची वेळ निवडली. मुलाखत निश्चित करा.',
+  },
+  'Kaamyab was not sure about an answer. Read the call and decide.': {
+    hi: 'Kaamyab को किसी जवाब पर पक्का भरोसा नहीं था। कॉल पढ़ें और फ़ैसला करें।',
+    mr: 'Kaamyab ला एखाद्या उत्तराबद्दल खात्री नव्हती. कॉल वाचा आणि निर्णय घ्या.',
+  },
+  'Asked to talk to a person, or the call dropped. Call them back.': {
+    hi: 'किसी इंसान से बात करना चाहते थे, या कॉल कट गया। उन्हें फिर से कॉल करें।',
+    mr: 'एखाद्या व्यक्तीशी बोलायचं होतं, किंवा कॉल कट झाला. त्यांना पुन्हा कॉल करा.',
+  },
+  'Missed a must-have. Kaamyab offered them your other jobs.': {
+    hi: 'कोई ज़रूरी शर्त पूरी नहीं हुई। Kaamyab ने उन्हें आपकी दूसरी नौकरियाँ बताईं।',
+    mr: 'एखादी आवश्यक अट पूर्ण झाली नाही. Kaamyab ने त्यांना तुमच्या इतर नोकऱ्या सांगितल्या.',
+  },
+  'Started work. They no longer show to any agency.': {
+    hi: 'काम शुरू कर दिया। अब ये किसी भी एजेंसी को नहीं दिखेंगे।',
+    mr: 'काम सुरू केलं. आता ते कोणत्याही एजन्सीला दिसणार नाहीत.',
+  },
+  'Search candidates': { hi: 'उम्मीदवार खोजें', mr: 'उमेदवार शोधा' },
+  'Search name or mobile': { hi: 'नाम या मोबाइल नंबर खोजें', mr: 'नाव किंवा मोबाईल नंबर शोधा' },
+
+  // ---- Applications page: table
+  'Candidate': { hi: 'उम्मीदवार', mr: 'उमेदवार' },
+  'Contact': { hi: 'संपर्क', mr: 'संपर्क' },
+  'Language': { hi: 'भाषा', mr: 'भाषा' },
+  'Status': { hi: 'स्थिति', mr: 'स्थिती' },
+  'Summary': { hi: 'सारांश', mr: 'सारांश' },
+  'Fit': { hi: 'फिट', mr: 'फिट' },
+  'Shortlisted (other job)': { hi: 'शॉर्टलिस्ट (दूसरी नौकरी)', mr: 'शॉर्टलिस्ट (दुसरी नोकरी)' },
+  'Calling': { hi: 'कॉल हो रहा है', mr: 'कॉल सुरू आहे' },
+  'On the call': { hi: 'कॉल पर है', mr: 'कॉलवर आहे' },
+  'No candidates match.': { hi: 'कोई उम्मीदवार नहीं मिला।', mr: 'एकही उमेदवार सापडला नाही.' },
+  'Nobody new since your last visit.': { hi: 'पिछली बार के बाद कोई नया नहीं।', mr: 'मागच्या वेळेनंतर कोणीही नवीन नाही.' },
+  'Nobody here yet. Share the job to get more calls.': {
+    hi: 'अभी यहाँ कोई नहीं। ज़्यादा कॉल के लिए नौकरी शेयर करें।',
+    mr: 'अजून इथे कोणी नाही. जास्त कॉलसाठी नोकरी शेअर करा.',
+  },
+  'Joined {date}': { hi: '{date} को जॉइन किया', mr: '{date} ला जॉइन केले' },
+  'Call dropped': { hi: 'कॉल कट गया', mr: 'कॉल कट झाला' },
+  'retry at {time}': { hi: '{time} पर फिर कोशिश', mr: '{time} ला पुन्हा प्रयत्न' },
+  'Interview {when}': { hi: 'इंटरव्यू {when}', mr: 'मुलाखत {when}' },
+  'Referred by {name}': { hi: '{name} ने भेजा', mr: '{name} यांनी पाठवले' },
+  '{name}, {status}. Open scorecard': { hi: '{name}, {status}। स्कोरकार्ड खोलें', mr: '{name}, {status}. स्कोरकार्ड उघडा' },
+  'New since your last visit': { hi: 'पिछली बार के बाद नया', mr: 'मागच्या वेळेनंतर नवीन' },
+  'Call {name}': { hi: '{name} को कॉल करें', mr: '{name} यांना कॉल करा' },
+  'Call': { hi: 'कॉल करें', mr: 'कॉल करा' },
+  'WhatsApp {name}': { hi: '{name} को WhatsApp करें', mr: '{name} यांना WhatsApp करा' },
+  'In your workers': { hi: 'आपके कामगारों में', mr: 'तुमच्या कामगारांमध्ये' },
+  'After they say yes': { hi: 'हाँ कहने के बाद', mr: 'हो म्हटल्यानंतर' },
+  'Fit = must-haves met on the call, an estimate. Click a row for the full scorecard, answers and the call. Joined workers no longer show to any agency.': {
+    hi: 'फिट = कॉल पर पूरी हुई ज़रूरी शर्तें, एक अनुमान। पूरा स्कोरकार्ड, जवाब और कॉल देखने के लिए किसी पंक्ति पर क्लिक करें। जॉइन कर चुके कामगार अब किसी एजेंसी को नहीं दिखते।',
+    mr: 'फिट = कॉलवर पूर्ण झालेल्या आवश्यक अटी, एक अंदाज. पूर्ण स्कोरकार्ड, उत्तरं आणि कॉल पाहण्यासाठी एखाद्या ओळीवर क्लिक करा. जॉइन केलेले कामगार आता कोणत्याही एजन्सीला दिसत नाहीत.',
+  },
 };
