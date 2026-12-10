@@ -97,7 +97,7 @@ export async function placeCall({ id, phone, variables, webhookUrl = null }) {
   if (!res.ok || !json.attempt_id) {
     const detail = json?.detail || json?.error?.message || json?.message || '';
     // On a refused key, say what kind of key was sent (never the key): a Voice Agents key starts sk_samvaad_.
-    if (res.status === 401 || res.status === 403) console.error(`Sarvam refused SARVAM_VA_API_KEY: ${keyShape(c.apiKey)}`);
+    if (res.status === 401 || res.status === 403) console.error(`Sarvam refused SARVAM_VA_API_KEY: ${keyShape(c.apiKey)}; org ${c.orgId}, workspace ${c.workspaceId}, app ${c.appId} v${c.appVersion}`);
     throw Object.assign(new Error(`Sarvam outbound call failed (${res.status})${detail ? `: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''}`), { status: 502 });
   }
   return json.attempt_id;
