@@ -366,6 +366,24 @@ admin.post('/jobs', wrap(async (req, res) => {
   const job = svc.createJob({ ...body, agency_id: AG() });
   res.status(201).json({ id: job.id, number: job.number, workerPath: `/jobs/${job.id}` });
 }));
+// Typing Hindi or Marathi on an English keyboard (Post a job): one romanised word or phrase -> Devanagari.
+// Without the Sarvam key it answers 503 and the screen says so; typing in Devanagari directly still works.
+const translitCache = new Map();
+admin.post('/transliterate', wrap(async (req, res) => {
+  const lang = String(req.body?.lang || '');
+  const text = String(req.body?.text || '').trim().slice(0, 200);
+  if (!['hi', 'mr'].includes(lang)) return res.status(400).json({ error: 'lang must be hi or mr' });
+  if (!text) return res.json({ text: '' });
+  if (!providers.liveAvailable()) return res.status(503).json({ error: 'key not set' });
+  const key = lang + '|' + text.toLowerCase();
+  if (!translitCache.has(key)) {
+    const out = await providers.transliterate(text, lang);
+    if (!out) return res.status(502).json({ error: 'No answer from Sarvam' });
+    if (translitCache.size > 5000) translitCache.clear();
+    translitCache.set(key, out);
+  }
+  res.json({ text: translitCache.get(key) });
+}));
 // "Auto-translate" on the New job screen: English note -> Hindi and Marathi.
 admin.post('/translate', wrap(async (req, res) => {
   if (!providers.liveAvailable()) return res.status(503).json({ error: 'Sarvam voice not available' });

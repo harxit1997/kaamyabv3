@@ -41,6 +41,7 @@ export const speechToText = sarvam.speechToText;
 export const textToSpeech = sarvam.textToSpeech;
 export const translateToEnglish = sarvam.translateToEnglish;
 export const translateText = sarvam.translateText;
+export const transliterate = sarvam.transliterate;
 export const sarvamConfigured = sarvam.configured;
 export const streamSpeech = sarvam.streamSpeechCached;
 export const openRealtimeStt = sarvam.openRealtimeStt;

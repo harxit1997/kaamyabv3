@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../api.js';
 import Shell, { ErrorBox, useAgency } from './Shell.jsx';
 import { useT } from './lang.jsx';
+import { TranslitField, TypingLang } from './TranslitField.jsx';
 
 const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
 const LANGS = [['mr', 'मराठी'], ['hi', 'हिंदी'], ['en', 'English']];
@@ -185,12 +186,13 @@ function Inner() {
           <button className="btn btn-accent" onClick={publish} disabled={busy}>{busy ? t('Publishing') : t('Publish job {n}', { n: nextNo })}</button>
         </div>
       </div>
-      <ErrorBox error={error} />
+      <ErrorBox error={error} onClear={() => setError('')} />
+      <TypingLang>
       <div className="grid-2">
         <div style={{ display: 'grid', gap: 20, alignContent: 'start' }}>
           {showListing && (
             <section className="card card-pad">
-              <div className="fld"><label htmlFor="listing">{t('Paste a listing from Apna, Job Hai, WhatsApp or your notes')}</label><textarea id="listing" value={listing} onChange={(e) => setListing(e.target.value)} placeholder={t('Security Guard required for residential society in Wakad. Salary 16500 per month. 12 hrs night duty, 26 days. Age 21-45.')} /></div>
+              <div className="fld"><label htmlFor="listing">{t('Paste a listing from Apna, Job Hai, WhatsApp or your notes')}</label><TranslitField as="textarea" id="listing" value={listing} onChange={(e) => setListing(e.target.value)} placeholder={t('Security Guard required for residential society in Wakad. Salary 16500 per month. 12 hrs night duty, 26 days. Age 21-45.')} /></div>
               <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 14, flexWrap: 'wrap' }}>
                 <button className="btn btn-white" onClick={fill}>{t('Fill in the form')}</button>
                 <span className="hint-line">{found ? <span className="found">{t('Filled {n} fields. Check them below', { n: found.length })}</span> : t('Check the fields after it fills them')}</span>
@@ -211,7 +213,7 @@ function Inner() {
                   <optgroup label={t('Skilled trades')}>{trades.map((r) => <option key={r.key} value={r.key}>{nameOf(r)}</option>)}</optgroup>
                 </select>
               </div>
-              <div className="fld"><label htmlFor="client">{t('Client')}</label><input id="client" value={f.client} onChange={set('client')} placeholder="Green Acres Society" /></div>
+              <div className="fld"><label htmlFor="client">{t('Client')}</label><TranslitField id="client" value={f.client} onChange={set('client')} placeholder="Green Acres Society" /></div>
               <div className="fld"><label htmlFor="area">{t('Area')}</label><select id="area" value={f.area_key} onChange={set('area_key')}>{areas.map((a) => <option key={a.key} value={a.key}>{a[L] || a.en}</option>)}</select></div>
             </div>
           </section>
@@ -277,7 +279,7 @@ function Inner() {
               </div>
             </div>
             <div className="fgrid" style={{ marginTop: 16 }}>
-              <div className="fld"><label htmlFor="iat">{t('Interview at')}</label><input id="iat" value={f.interview_at} onChange={set('interview_at')} placeholder={agency?.name ? t('{name} office', { name: agency.name }) : t('Agency office')} /></div>
+              <div className="fld"><label htmlFor="iat">{t('Interview at')}</label><TranslitField id="iat" value={f.interview_at} onChange={set('interview_at')} placeholder={agency?.name ? t('{name} office', { name: agency.name }) : t('Agency office')} /></div>
               <div className="fld" style={{ gridColumn: 'span 2' }}><label>{t('Interview times offered on the call')}</label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 1fr auto 1fr 1fr', gap: 8, alignItems: 'center' }}>
                   {[0, 1].map((i) => (
@@ -315,6 +317,7 @@ function Inner() {
           </section>
         </div>
       </div>
+      </TypingLang>
     </>
   );
 }

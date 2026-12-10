@@ -332,3 +332,10 @@
 .lang-switch button { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer; min-height: 32px; }
 .lang-switch button[aria-pressed='true'] { background: var(--primary); color: #fff; }
 .lang-switch button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Typing Hindi or Marathi on Post a job */
+.typing-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 16px; padding: 10px 14px; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); color: var(--muted); }
+.typing-bar .k { font-weight: 600; color: var(--ink); font-size: 14px; }
+.typing-bar .seg { margin: 0; }
+.typing-bar .seg button { padding: 6px 14px; min-height: 34px; }
+.typing-bar .hint-line { font-size: 13.5px; }

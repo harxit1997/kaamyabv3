@@ -126,6 +126,17 @@ export async function translateText(text, from, to) {
   return json.translated_text || null;
 }
 
+/** Romanised words to Devanagari ("suraksha" -> "सुरक्षा") for typing Hindi or Marathi on an English keyboard. */
+export async function transliterate(text, to) {
+  if (!text || !['hi', 'mr'].includes(to)) return text;
+  const json = await call('/transliterate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: String(text).slice(0, 200), source_language_code: 'en-IN', target_language_code: LANG_CODE[to], numerals_format: 'international' }),
+  });
+  return json.transliterated_text || null;
+}
+
 /** Translates a typed (or browser-recognised) answer to English for the recruiter's transcript. */
 export function translateToEnglish(text, lang) {
   return translateText(text, lang, 'en');

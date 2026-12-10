@@ -152,4 +152,8 @@ export default {
   'Calls': { hi: 'कॉल', mr: 'कॉल' },
   'Shortlisted': { hi: 'शॉर्टलिस्ट', mr: 'शॉर्टलिस्ट' },
   'Joined': { hi: 'जॉइन किया', mr: 'जॉइन केले' },
+  'Type in': { hi: 'टाइप करें', mr: 'टाइप करा' },
+  'Sarvam key not set, so English letters are not converted. Type with a Hindi or Marathi keyboard instead.': { hi: 'Sarvam की key नहीं लगी है, इसलिए अंग्रेज़ी अक्षर नहीं बदलेंगे। हिंदी या मराठी कीबोर्ड से टाइप करें।', mr: 'Sarvam ची key लावलेली नाही, त्यामुळे इंग्रजी अक्षरं बदलणार नाहीत. हिंदी किंवा मराठी कीबोर्डने टाइप करा.' },
+  'Pick हिंदी or मराठी to type in English letters and get Devanagari.': { hi: 'अंग्रेज़ी अक्षरों में लिखकर देवनागरी पाने के लिए हिंदी या मराठी चुनें।', mr: 'इंग्रजी अक्षरांत लिहून देवनागरी मिळवण्यासाठी हिंदी किंवा मराठी निवडा.' },
+  'Type in English letters; each word changes when you press space. Example: {from} becomes {to}.': { hi: 'अंग्रेज़ी अक्षरों में लिखें; स्पेस दबाते ही हर शब्द बदल जाएगा। जैसे {from} से {to}।', mr: 'इंग्रजी अक्षरांत लिहा; स्पेस दाबताच प्रत्येक शब्द बदलेल. उदा. {from} चे {to}.' },
 };

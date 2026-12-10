@@ -85,8 +85,19 @@ export const dayMonth = (ms) => (ms ? new Date(ms).toLocaleDateString(adminLocal
 export function Loading() {
   return <div className="hint-line" style={{ padding: 40 }}><div className="spinner" /> {tr('Loading')}</div>;
 }
-export function ErrorBox({ error }) {
-  return error ? <div className="error-box" role="alert" style={{ marginBottom: 16 }}>{error}</div> : null;
+/**
+ * A red message that goes away after 5 seconds. Pass onClear (e.g. () => setError('')) so the
+ * same message can show again next time; without it the box just hides until the error changes.
+ */
+export function ErrorBox({ error, onClear }) {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    setHidden(false);
+    if (!error) return undefined;
+    const timer = setTimeout(() => (onClear ? onClear() : setHidden(true)), 5000);
+    return () => clearTimeout(timer);
+  }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
+  return error && !hidden ? <div className="error-box" role="alert" style={{ marginBottom: 16 }}>{error}</div> : null;
 }
 
 /** Job picker used on a job's candidates and its "more candidates" page. */
