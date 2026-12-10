@@ -11,7 +11,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const BASE = 'https://apps.sarvam.ai/api/outbounds/v1';
-const env = (k) => process.env[k]?.trim() || '';
+// A value pasted as the whole line ("SARVAM_VA_WORKSPACE_ID=0123...") still works: drop the "NAME=".
+const env = (k) => (process.env[k]?.trim() || '').replace(new RegExp(`^${k}\\s*=\\s*`), '').replace(/^(["'])(.*)\1$/, '$2').trim();
 
 export function config() {
   return {

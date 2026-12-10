@@ -243,3 +243,16 @@ test('Call now after the demo was opened: the half-done lead call starts over so
   assert.equal(store.getCandidate(c.id).status, 'calling');
   assert.equal(net.resetLeadCall(lr.id), false); // fresh already: nothing to reset
 });
+
+test('a phone setting pasted with its name ("SARVAM_VA_WORKSPACE_ID=...") or quotes still works', async () => {
+  const { config } = await import('../providers/sarvam-phone.js');
+  const keep = { ws: process.env.SARVAM_VA_WORKSPACE_ID, org: process.env.SARVAM_VA_ORG_ID };
+  process.env.SARVAM_VA_WORKSPACE_ID = 'SARVAM_VA_WORKSPACE_ID=01a2-ws';
+  process.env.SARVAM_VA_ORG_ID = ' "01a2-org" ';
+  try {
+    assert.equal(config().workspaceId, '01a2-ws');
+    assert.equal(config().orgId, '01a2-org');
+  } finally {
+    for (const [k, v] of [['SARVAM_VA_WORKSPACE_ID', keep.ws], ['SARVAM_VA_ORG_ID', keep.org]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+});
