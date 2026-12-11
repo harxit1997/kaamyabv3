@@ -84,3 +84,24 @@ test('an agency never sees a shop\'s private jobs among its own', () => {
   assert.ok(net.tradeLeads('quickstaff').workers.every((w) => !w.jobId || !net.getAgency(w.jobId)));
   assert.equal(net.agencyOpenPrivateJobs('quickstaff').length, 0);
 });
+
+test('call results: every worker called for the shop, with the offer; one call in full with the call itself', async () => {
+  const confirm = await import('../confirm-calls.js');
+  const { calls } = shops.callResults(shop.id);
+  assert.ok(calls.length >= 4);
+  assert.ok(calls.every((c) => c.offer?.role && c.offer.pay));
+  assert.ok(calls.every((c, i) => i === 0 || calls[i - 1].at >= c.at), 'newest first');
+  const waiting = calls.find((c) => c.status === 'calling');
+  assert.equal(waiting.phone, null, 'no number before a yes');
+  // Run the short availability call in the browser, as "Play the call (demo)" does: the worker says yes.
+  const cf = confirm.createLeadCall(shop.id, waiting.id);
+  confirm.startCall(cf.id);
+  for (const said of ['हाँ', 'हाँ', 'आज से', 'हाँ']) if (confirm.getCall(cf.id).status === 'on_call') confirm.turn(cf.id, { text: said });
+  const one = shops.callResult(shop.id, waiting.id);
+  assert.equal(one.status, 'accepted');
+  assert.match(one.phone, /^\d{10}$/);
+  assert.equal(one.call.status, 'confirmed');
+  assert.ok(one.call.transcript.some((l) => l.who === 'agent') && one.call.transcript.some((l) => l.who === 'worker'));
+  assert.ok(one.offer.pay && one.worker.roles.length);
+  assert.throws(() => shops.callResult('quickstaff', waiting.id), (e) => e.status === 404);
+});

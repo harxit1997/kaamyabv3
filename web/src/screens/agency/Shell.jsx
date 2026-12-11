@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Briefcase, Home, Network, SquarePlus, Users, Wallet } from 'lucide-react';
+import { Briefcase, Home, Network, PhoneCall, SquarePlus, Users, Wallet } from 'lucide-react';
 import { FEATURES } from '../../features.js';
 import { api } from '../../api.js';
 import { AdminLangProvider, LangSwitch, adminLang, adminLocale, translate, useT } from './lang.jsx';
@@ -22,14 +22,14 @@ function ShopShell({ children }) {
   const t = useT();
   const [me, setMe] = useState(null);
   useEffect(() => { api.get('/shop/me').then(setMe).catch(() => {}); }, []);
-  const nav = [['/shop/leads', Network, t('Kaamyab leads')], ['/shop/plan', Wallet, t('Plans')]];
+  const nav = [['/shop/leads', Network, t('Kaamyab leads')], ['/shop/calls', PhoneCall, t('Call results')], ['/shop/plan', Wallet, t('Plans')]];
   return (
     <AgencyCtx.Provider value={me ? { ...me, shop: true } : { shop: true }}>
       <div className="ag" lang={t.lang}>
         <aside className="ag-side">
           <div className="ag-logo">kaamyab</div>
           <nav className="ag-nav" aria-label={t('Main')}>
-            {nav.map(([to, Icon, label]) => <NavLink key={to} to={to} end><Icon size={19} strokeWidth={1.6} />{label}</NavLink>)}
+            {nav.map(([to, Icon, label]) => <NavLink key={to} to={to} end={to !== '/shop/calls'}><Icon size={19} strokeWidth={1.6} />{label}</NavLink>)}
           </nav>
           <div className="ag-foot">
             {me && <div>{me.name}<div className="sub">{me.mobile}</div></div>}

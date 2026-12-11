@@ -132,7 +132,7 @@ The agency pays for shortlisted candidates, not for calls. Rules live in `server
 
 Agency (laptop):
 
-The menu has five items: Today, Jobs, Kaamyab leads, All callers, Plan. (A shop login has only Kaamyab leads and Plans; see below.)
+The menu has five items: Today, Jobs, Kaamyab leads, All callers, Plan. (A shop login has Kaamyab leads, Call results and Plans; see below.)
 
 - **Today:** real numbers for the last 7 days (calls answered and how many after office hours, shortlisted, interviews coming up, joined against openings), a needs-you list, upcoming interviews, open jobs with progress, the pack balance, and work callers asked for that the agency has no job for.
 - **Jobs:** a "Need more people for a job? Hire from our network" card at the top, then Long-term, Short-term and Closed. Long-term rows show new calls since the last visit, shortlisted, needs review, interviews and filled against openings. Short-term cards show the dates, when it starts and how many said yes against the headcount.
@@ -148,7 +148,7 @@ The menu has five items: Today, Jobs, Kaamyab leads, All callers, Plan. (A shop 
 
 Shop or small business (`/shop/login`; a new cafe that needs people now, a salon, a kirana store):
 
-- Mobile number + 4-digit code; the first time also the shop name and area. Two screens only: **Kaamyab leads** (the same list, Role dropdown, tabs and step cards) and **Plans** (contacts only, no candidate packs).
+- Mobile number + 4-digit code; the first time also the shop name and area. Three screens: **Kaamyab leads** (the same list, Role dropdown and step cards; only workers not called yet, no tabs), **Call results** (`/shop/calls`: everyone Kaamyab called for the shop, newest first, with what was offered and how it went; a row opens `/shop/calls/:id` with the offer, the answers, the number after a yes, and the call line by line; `ShopCalls.jsx`, `shops.callResults` / `callResult`) and **Plans** (contacts only, no candidate packs).
 - No job to post: "Call N selected workers" opens a short form (pay, per month or day, timing for each kind of work picked, and needed from today, this week or next week). Kaamyab reads exactly that to the worker. It is saved as a private job of the shop (`private: true`), used only for its calls, never listed in the worker app, on a job link or on the hiring line.
 - Every worker is from the network for a shop: 1 contact per worker called, ₹499 per yes, 3 free contacts. After a yes the Called tab shows the full name, number and a summary of the call. Code: `server/shop.js`, `/api/auth/shop/*`, `/api/shop/*`, `tests/shop.test.js`.
 

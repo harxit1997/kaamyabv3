@@ -307,7 +307,7 @@ function Inner() {
               </div>
               <p className="card-sub" style={{ margin: '12px 0 0' }}>{t('Callers often ask about days off, PF, food and a room. The call answers from what you set here.')}</p>
             </More>
-            <More title={t('What the caller needs')} summary={asked.map(([k, label]) => (f.must[k] === 'preferred' ? t('{label} (preferred)', { label }) : label)).join(' · ') || t('Nothing checked')}>
+            <More title={t('Candidate requirements')} summary={asked.map(([k, label]) => (f.must[k] === 'preferred' ? t('{label} (preferred)', { label }) : label)).join(' · ') || t('Nothing checked')}>
               <p className="card-sub" style={{ margin: '0 0 6px' }}>{t('Must: a no means not fit. Preferred: asked, and shown on the scorecard, but they still go through.')}</p>
               <ul className="must-list">
                 {REQS.map(([k, label]) => (
