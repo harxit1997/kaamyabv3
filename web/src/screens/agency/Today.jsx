@@ -19,23 +19,23 @@ function trend(t, now, prev) {
   return now > prev ? t('up from {n} last week', { n: prev }) : t('down from {n} last week', { n: prev });
 }
 
-/** The four steps of using Kaamyab, each a link. Always shown; it cannot be closed. */
+/** The four steps of using Kaamyab. Always shown; it cannot be closed. */
 function HowItWorks() {
   const t = useT();
   const steps = [
-    [t('Add a job'), t('What work, where, the pay, and who can do it.'), '/admin/jobs/new', t('New job')],
-    [t('Share your hiring number'), t('Send it on WhatsApp or put it on a poster. Workers just call it.'), '/admin/jobs', t('Jobs')],
-    [t('Kaamyab interviews every caller'), t('Day or night, in Marathi, Hindi or English. Each call takes about 3 minutes.'), null, null],
-    [t('Meet the shortlisted ones'), t('They already picked an interview time. Confirm it, meet them, mark who joined.'), '/admin/jobs', t('Applications')],
+    [t('Add a job'), t('What work, where, the pay, and who can do it.')],
+    [t('Share your hiring number'), t('Send it on WhatsApp or put it on a poster. Workers just call it.')],
+    [t('Kaamyab interviews every caller'), t('Day or night, in Marathi, Hindi or English. Each call takes about 3 minutes.')],
+    [t('Meet the shortlisted ones'), t('They already picked an interview time. Confirm it, meet them, mark who joined.')],
   ];
   return (
     <section className="guide card card-pad" aria-label={t('How Kaamyab works')}>
       <div><h2>{t('How Kaamyab works')}</h2><p className="card-sub" style={{ margin: '4px 0 0' }}>{t('Four steps. Kaamyab does the third one for you.')}</p></div>
       <ol className="guide-steps">
-        {steps.map(([title, s, to, cta], i) => (
+        {steps.map(([title, s], i) => (
           <li key={i}>
             <span className="n">{i + 1}</span>
-            <div><b>{title}</b><p>{s}</p>{to && <Link className="link-accent" to={to}>{cta}</Link>}</div>
+            <div><b>{title}</b><p>{s}</p></div>
           </li>
         ))}
       </ol>
