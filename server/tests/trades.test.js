@@ -18,8 +18,8 @@ test('unskilled trades list only everyday roles (watchman, cleaner, warehouse ..
   for (const w of u.workers) assert.ok(w.tradeKeys.length && w.tradeKeys.every((k) => !isTrade(k)));
 });
 
-test('skilled trades stay the default and list only trades', () => {
-  const k = net.tradeLeads('quickstaff');
+test('kind skilled lists only trades (the screen shows every role; this is the filter)', () => {
+  const k = net.tradeLeads('quickstaff', { kind: 'skilled' });
   assert.ok(k.trades.every((x) => isTrade(x.key)));
   for (const w of k.workers) assert.ok(w.tradeKeys.every(isTrade));
 });

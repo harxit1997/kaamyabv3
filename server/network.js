@@ -222,12 +222,12 @@ const PHONE_CHANNELS = new Set(['inbound_call', 'missed_call', 'call_me', 'refer
  * The only check shown is that the worker called from this number.
  */
 /**
- * Kaamyab leads by kind of work, not tied to one job. kind 'skilled': the trades (barber, cook, ...);
- * kind 'unskilled': everyday work (security guard / watchman, housekeeping / cleaner / sweeper,
- * warehouse, delivery, hotel and shop helpers, gardener, ...).
+ * Kaamyab leads by kind of work, not tied to one job. kind 'all' (the Kaamyab leads screen): every
+ * role, one list; 'skilled': the trades (barber, cook, ...); 'unskilled': everyday work (security
+ * guard / watchman, housekeeping / cleaner / sweeper, warehouse, delivery, hotel and shop helpers, ...).
  */
-export function tradeLeads(agencyId, { trade = null, kind = 'skilled', now = Date.now(), shop = false } = {}) {
-  const trades = Object.entries(ROLES).filter(([, r]) => !!r.trade === (kind === 'skilled')).map(([k]) => k);
+export function tradeLeads(agencyId, { trade = null, kind = 'all', now = Date.now(), shop = false } = {}) {
+  const trades = Object.entries(ROLES).filter(([, r]) => kind === 'all' || !!r.trade === (kind === 'skilled')).map(([k]) => k);
   // A shop has no posted jobs: it can call anyone, and says the pay and timing when it asks (server/shop.js).
   const jobs = shop ? [] : store.listJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId && j.status === 'open' && !j.private);
   const asked = latestCalls(agencyId);
@@ -258,7 +258,7 @@ export function tradeLeads(agencyId, { trade = null, kind = 'skilled', now = Dat
     });
   }
   rows.sort((a, b) => b.lastActive - a.lastActive);
-  return { trades: trades.map((k) => ({ key: k, name: roleName(k, reqLang()), count: rows.filter((r) => r.tradeKeys.includes(k)).length })), workers: rows };
+  return { trades: trades.map((k) => ({ key: k, name: roleName(k, reqLang()), skilled: !!ROLES[k].trade, count: rows.filter((r) => r.tradeKeys.includes(k)).length })), workers: rows };
 }
 
 /** For the job picker on Kaamyab leads: how many workers each open job could call, most first. */

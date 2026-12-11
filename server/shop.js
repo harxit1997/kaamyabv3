@@ -124,7 +124,7 @@ export function lastTerms(shopId) {
 }
 
 /** Kaamyab leads for a shop: both kinds of work, with contacts and last terms. */
-export function shopLeads(shopId, kind = 'skilled') {
+export function shopLeads(shopId, kind = 'all') {
   return { ...net.tradeLeads(shopId, { kind, shop: true }), contacts: billing.contactsView(shopId), lastTerms: lastTerms(shopId) };
 }
 
