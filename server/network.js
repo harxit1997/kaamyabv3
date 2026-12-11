@@ -5,13 +5,13 @@
 //  - Joining a job sets the worker to `placed` in the same transaction. Placed workers never appear
 //    in soft leads, for any agency.
 //  - A worker is `available` again only when they call and ask for work, or a check-in finds they left.
-//  - Soft leads: consent to other jobs is yes, status is available, active in the last 30 days, and no
+//  - Soft leads: consent to other jobs is yes, status is available, active in the last 6 months (180 days), and no
 //    open placement anywhere. The agency sees a masked row. The phone number unlocks only after the
 //    worker says yes to the new job on a Kaamyab call (revealContact).
 //  - Billing is recorded, never charged: lead requests, unlocks, joins, interview minutes.
 
 import { reqLang } from './admin-lang.js';
-import { tx as say } from './admin-text.js';
+import { tx as say, langName } from './admin-text.js';
 import { randomUUID } from 'node:crypto';
 import { db } from './db.js';
 import * as store from './db.js';
@@ -22,7 +22,7 @@ import { fitScore, intentScore } from './engine/scores.js';
 import { ROLES, roleName } from './engine/i18n.js';
 
 export const DAY = 86400000;
-export const ACTIVE_DAYS = 30;
+export const ACTIVE_DAYS = 180;
 const parse = (s, fallback = null) => { try { return s ? JSON.parse(s) : fallback; } catch { return fallback; } };
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
@@ -215,7 +215,7 @@ const PHONE_CHANNELS = new Set(['inbound_call', 'missed_call', 'call_me', 'refer
 
 /**
  * Skilled trades on the Kaamyab network (barbers, cooks, carpenters, plumbers, electricians): masked
- * profiles any agency can browse. Same rules as soft leads: consent, available, active in 30 days.
+ * profiles any agency can browse. Same rules as soft leads: consent, available, active in 6 months.
  * The only check shown is that the worker called from this number.
  */
 /**
@@ -223,9 +223,10 @@ const PHONE_CHANNELS = new Set(['inbound_call', 'missed_call', 'call_me', 'refer
  * kind 'unskilled': everyday work (security guard / watchman, housekeeping / cleaner / sweeper,
  * warehouse, delivery, hotel and shop helpers, gardener, ...).
  */
-export function tradeLeads(agencyId, { trade = null, kind = 'skilled', now = Date.now() } = {}) {
+export function tradeLeads(agencyId, { trade = null, kind = 'skilled', now = Date.now(), shop = false } = {}) {
   const trades = Object.entries(ROLES).filter(([, r]) => !!r.trade === (kind === 'skilled')).map(([k]) => k);
-  const jobs = store.listJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId && j.status === 'open');
+  // A shop has no posted jobs: it can call anyone, and says the pay and timing when it asks (server/shop.js).
+  const jobs = shop ? [] : store.listJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId && j.status === 'open' && !j.private);
   const asked = latestCalls(agencyId);
   const rows = [];
   for (const w of listWorkers()) {
@@ -243,7 +244,12 @@ export function tradeLeads(agencyId, { trade = null, kind = 'skilled', now = Dat
       payUnit: info.payUnit || 'month', travelKm: w.travel_km ?? null, age: w.age ?? null, aadhaar: w.aadhaar ?? null,
       expectedPay: w.expected_pay, joinKey: w.join_key, lastActive: w.last_active_at,
       phoneChecked: PHONE_CHANNELS.has(w.source), source: (w.first_agency_id || 'quickstaff') === agencyId ? 'own' : 'network',
+      // The job Kaamyab calls them about: this agency's open job for their work. A call that did not
+      // get through can be tried again; a yes or a no stands.
       jobId: job?.id || null, asked: !!call, call,
+      canCall: (shop || !!job) && (!call || (CALL_AGAIN.has(call.status) && eligibleForLeads(w, { now }))),
+      // After a yes: their number and a short summary of the call (never before).
+      contact: call?.status === 'accepted' ? { phone: w.phone, summary: store.getCandidate(call.candidateId)?.summary || null } : null,
     });
   }
   rows.sort((a, b) => b.lastActive - a.lastActive);
@@ -257,6 +263,9 @@ export function leadSummary(agencyId, now = Date.now()) {
     .map((j) => { const { own, network } = softLeads(agencyId, j.id, now); return { jobId: j.id, number: j.number, own: own.length, network: network.length }; })
     .sort((a, b) => (b.own + b.network) - (a.own + a.network) || Number(b.number) - Number(a.number));
 }
+
+/** A shop's private jobs (its call requests) that are still open. */
+export const agencyOpenPrivateJobs = (agencyId) => store.listJobs().filter((j) => j.agency_id === agencyId && j.private && j.status === 'open');
 
 /** Masked soft leads for a job: the agency's own callers (free) and the Kaamyab network (lead pack). */
 export function softLeads(agencyId, jobId, now = Date.now()) {
@@ -311,7 +320,9 @@ function latestCalls(agencyId, jobId = null) {
     : db.prepare('SELECT * FROM lead_requests WHERE agency_id = ? ORDER BY created_at').all(agencyId);
   const m = new Map();
   for (const r of rows) {
-    m.set(r.worker_id, { leadRequestId: r.id, status: r.status, tries: r.tries, at: r.updated_at, jobId: r.job_id, candidateId: r.candidate_id, times: (m.get(r.worker_id)?.times || 0) + 1 });
+    // How the phone side is going (server/lead-calls.js): ringing, missed and when the next try is, or why it failed.
+    const phone = phoneInfo(store.getCandidate(r.candidate_id)?.phone_call);
+    m.set(r.worker_id, { leadRequestId: r.id, status: r.status, tries: r.tries, at: r.updated_at, jobId: r.job_id, candidateId: r.candidate_id, phone, times: (m.get(r.worker_id)?.times || 0) + 1 });
   }
   return m;
 }
@@ -325,13 +336,20 @@ export function logBilling(agencyId, kind, ref = null, amount = 0, at = Date.now
   db.prepare('INSERT INTO billing_events (agency_id, kind, ref, amount, at) VALUES (?, ?, ?, ?, ?)').run(agencyId, kind, ref, amount, at);
 }
 
+/** One agency's billing events of one kind, oldest first. */
+export function billingEvents(agencyId, kind) {
+  return db.prepare('SELECT * FROM billing_events WHERE agency_id = ? AND kind = ? ORDER BY at').all(agencyId, kind);
+}
+
 /**
  * The agency picked soft leads: Kaamyab will call each one about the job. Creates a pool-invite call
  * per worker (status `calling`). Returns the new lead requests.
  */
-export function requestLeads(agencyId, jobId, workerIds, now = Date.now()) {
-  const { own, network, called } = softLeads(agencyId, jobId, now);
-  const allowed = new Map([...own, ...network, ...called.filter((r) => r.canCall)].map((r) => [r.id, r]));
+export function requestLeads(agencyId, jobId, workerIds, now = Date.now(), { any = false } = {}) {
+  const allowed = any ? anyEligible(agencyId, jobId, workerIds, now) : (() => {
+    const { own, network, called } = softLeads(agencyId, jobId, now);
+    return new Map([...own, ...network, ...called.filter((r) => r.canCall)].map((r) => [r.id, r]));
+  })();
   const job = store.getJob(jobId);
   const out = [];
   for (const wid of [...new Set(workerIds)].slice(0, 50)) {
@@ -355,12 +373,40 @@ export function requestLeads(agencyId, jobId, workerIds, now = Date.now()) {
   return out;
 }
 
+/**
+ * For a shop's call request (no posted job to rank by fit): any worker who may be called at all.
+ * Not placed, consent given, active in the last 6 months, and not already asked about this job
+ * (unless the call did not get through).
+ */
+export function anyEligible(agencyId, jobId, workerIds, now = Date.now()) {
+  const asked = latestCalls(agencyId, jobId);
+  const out = new Map();
+  for (const wid of workerIds) {
+    const w = getWorker(wid);
+    const call = asked.get(wid);
+    if (!w || w.status === 'placed' || hasOpenPlacement(wid) || !eligibleForLeads(w, { now })) continue;
+    if (call && !CALL_AGAIN.has(call.status)) continue;
+    out.set(wid, { id: wid, source: (w.first_agency_id || 'quickstaff') === agencyId ? 'own' : 'network' });
+  }
+  return out;
+}
+
+/** A missed lead call (server/lead-calls.js): saves the try count and status. */
+export function setLeadTries(id, tries, status, now = Date.now()) {
+  db.prepare('UPDATE lead_requests SET status = ?, tries = ?, updated_at = ? WHERE id = ?').run(status, tries, now, id);
+}
+
 /** What a finished pool-invite call means for its lead request (pure; unit-tested). */
 export function leadOutcome(state) {
   if (!state?.done) return 'calling';
   if (state.optOut || state.endReason === 'declined') return 'declined';
   if (state.endReason === 'silence') return 'no_answer';
   return 'accepted';
+}
+
+/** How the phone side of a lead call is going, for the screens (server/lead-calls.js). */
+export function phoneInfo(pc) {
+  return pc ? { status: pc.status || null, nextTryAt: pc.next_try_at || null, error: pc.status === 'failed' || pc.status === 'not_allowed' ? pc.error || null : null } : null;
 }
 
 export function applyLeadResult(candidateId, now = Date.now()) {
@@ -370,7 +416,8 @@ export function applyLeadResult(candidateId, now = Date.now()) {
   if (!lr) return null;
   let status = c.status === 'callback' && !c.state?.done ? 'no_answer' : leadOutcome(c.state);
   const tries = lr.tries + 1;
-  if (status === 'no_answer' && tries < 3) status = 'calling';
+  // A call that was answered and then went quiet ends as 'no_answer': the agency can call again
+  // (free for the same job). Unanswered calls are retried by server/lead-calls.js instead.
   db.prepare('UPDATE lead_requests SET status = ?, tries = ?, updated_at = ? WHERE id = ?').run(status, tries, now, lr.id);
   if (status === 'accepted' && lr.network) logBilling(lr.agency_id, 'lead_unlocked', lr.id, 0, now);
   return getLeadRequest(lr.id);
@@ -392,12 +439,21 @@ export function leadRequestsForJob(agencyId, jobId) {
     const w = getWorker(lr.worker_id);
     const c = lr.candidate_id ? store.getCandidate(lr.candidate_id) : null;
     const km = job ? distanceKm(AREA_BY_KEY[w?.area_key], AREA_BY_KEY[job.area_key]) : null;
+    const name = lr.status === 'accepted' ? w?.name : maskedName(w?.name);
+    // Until this call has a fit of its own, the fit for this job comes from their profile (last call).
+    const pf = w && job ? profileFit(w, job) : null;
+    // A call that ended before any must-have was answered has no fit of its own.
+    const callFit = c?.scorecard?.fit?.pct !== null && c?.scorecard?.fit?.pct !== undefined ? c.scorecard.fit : null;
     return {
       id: lr.id, workerId: lr.worker_id, status: lr.status, tries: lr.tries, network: lr.network, candidateId: lr.candidate_id,
-      name: lr.status === 'accepted' ? w?.name : maskedName(w?.name),
+      name, initials: String(name || 'W').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase(),
+      language: langName(w?.lang),
       area: areaName(w?.area_key, reqLang()), km,
       phone: lr.status === 'accepted' ? w?.phone : null,
-      fit: c?.fit_pct ?? null, intent: c?.intent_pct ?? null, at: lr.updated_at,
+      call: phoneInfo(c?.phone_call),
+      fit: callFit ? callFit.pct : pf?.pct ?? null, met: callFit ? callFit.met : pf?.met ?? null, total: callFit ? callFit.total : pf?.total ?? null,
+      intent: callFit ? c.intent_pct : w?.intent_pct ?? null, at: lr.updated_at,
+      summary: (lr.status === 'accepted' && c?.summary) || [(w?.roles || []).map((r) => roleName(r, reqLang())).join(', '), w?.experience_years ? say('{n} years', { n: w.experience_years }) : '', w?.intent || ''].filter(Boolean).join(' · '),
       charged: lr.status === 'accepted' && lr.network,
     };
   });

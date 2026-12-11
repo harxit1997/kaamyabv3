@@ -22,6 +22,7 @@ import * as store from './db.js';
 import * as net from './network.js';
 import { answerCall, ctxFor, finalize, sessionView, startLineCall, submitTurn } from './service.js';
 import { respond } from './engine/interview.js';
+import * as leadCalls from './lead-calls.js';
 
 const env = (k) => process.env[k]?.trim() || '';
 const httpError = (status, message) => Object.assign(new Error(message), { status });
@@ -151,6 +152,11 @@ export function endPhone(payload, now = Date.now()) {
   const callerPhone = digits(payload?.user_phone_number);
   const learnedPhone = !c.phone && callerPhone ? callerPhone : null;
   store.updateCandidate(c.id, { ...(learnedPhone ? { phone: learnedPhone } : {}), phone_call: { ...(c.phone_call || {}), interaction_id: interaction || c.phone_call?.interaction_id || null, status: 'ended', duration, ended_at: now, transcript } });
+  // An outbound lead call that never started: the worker did not pick up. One try; retried later.
+  if (c.status === 'calling' && c.lead_request_id) {
+    leadCalls.missed(c.id, now);
+    return { ok: true, call_id: c.id, missed: true };
+  }
   // The interview already finished without a number: build the worker profile now.
   if (learnedPhone && c.status !== 'on_call') net.recordWorker(c.id, now);
   if (c.status === 'on_call') {

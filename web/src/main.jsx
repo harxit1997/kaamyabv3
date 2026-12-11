@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-
 import './styles.css';
 import './v3.css';
 import { StatusProvider } from './status.jsx';
-import { AuthProvider, GuestOnly, RequireAdmin, RequireAnyLogin, RequireUser } from './auth.jsx';
+import { AuthProvider, GuestOnly, RequireAdmin, RequireAnyLogin, RequireShop, RequireUser } from './auth.jsx';
 // Agency (admin, laptop)
 import AdminLogin from './screens/AdminLogin.jsx';
 import { AdminLogout, WorkerLogout } from './screens/Logout.jsx';
@@ -12,10 +12,12 @@ import AgJobs from './screens/agency/AgJobs.jsx';
 import NewJobV3 from './screens/agency/NewJobV3.jsx';
 import GetCandidates from './screens/agency/GetCandidates.jsx';
 import Candidates from './screens/agency/Candidates.jsx';
-import SoftLeads from './screens/agency/SoftLeads.jsx';
+import SoftLeads, { ShopLeads } from './screens/agency/SoftLeads.jsx';
+import ShopLogin, { ShopLogout } from './screens/ShopLogin.jsx';
 import LeadRequests from './screens/agency/LeadRequests.jsx';
+import HireNetwork from './screens/agency/HireNetwork.jsx';
 import WorkerHistory from './screens/agency/WorkerHistory.jsx';
-import Plan from './screens/agency/Plan.jsx';
+import Plan, { ShopPlan } from './screens/agency/Plan.jsx';
 import AllCallers from './screens/agency/AllCallers.jsx';
 import CandidatePage from './screens/agency/CandidatePage.jsx';
 // Worker
@@ -75,6 +77,12 @@ createRoot(document.getElementById('root')).render(
           {/* Agency (laptop) */}
           <Route path="/admin/login" element={<GuestOnly kind="admin" to="/admin/today"><AdminLogin /></GuestOnly>} />
           <Route path="/admin/logout" element={<AdminLogout />} />
+          {/* Shops and small businesses: two screens, Kaamyab leads and Plans. */}
+          <Route path="/shop/login" element={<GuestOnly kind="shop" to="/shop/leads"><ShopLogin /></GuestOnly>} />
+          <Route path="/shop/logout" element={<ShopLogout />} />
+          <Route path="/shop" element={<Navigate to="/shop/leads" replace />} />
+          <Route path="/shop/leads" element={<RequireShop><ShopLeads /></RequireShop>} />
+          <Route path="/shop/plan" element={<RequireShop><ShopPlan /></RequireShop>} />
           <Route path="/admin" element={<Navigate to="/admin/today" replace />} />
           <Route path="/admin/reviews" element={<Navigate to="/admin/today" replace />} />
           <Route path="/admin/today" element={admin(<Today />)} />
@@ -85,6 +93,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="/admin/jobs/:id/candidates" element={admin(<Candidates />)} />
           <Route path="/admin/jobs/:id/candidates/:cid" element={admin(<CandidatePage />)} />
           <Route path="/admin/jobs/:id/lead-requests" element={admin(<LeadRequests />)} />
+          <Route path="/admin/jobs/network" element={admin(<HireNetwork />)} />
           <Route path="/admin/workers/:id" element={admin(<WorkerHistory />)} />
           <Route path="/admin/jobs/:id/dashboard" element={<JobRedirect />} />
           <Route path="/admin/callers" element={admin(<AllCallers />)} />

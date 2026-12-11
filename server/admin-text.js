@@ -39,6 +39,11 @@ const S = {
   'Within {km} km of {area}': { hi: '{area} से {km} km के अंदर', mr: '{area} पासून {km} km च्या आत' },
   Aadhaar: { hi: 'आधार', mr: 'आधार' },
   'Not answered': { hi: 'जवाब नहीं दिया', mr: 'उत्तर दिलं नाही' },
+  'You picked {n} workers from the Kaamyab network and have {left} contacts left. Buy more contacts on the Plan page.': { hi: 'आपने Kaamyab नेटवर्क से {n} कामगार चुने हैं और आपके पास {left} कॉन्टैक्ट बचे हैं। प्लान पेज पर और कॉन्टैक्ट खरीदें।', mr: 'तुम्ही Kaamyab नेटवर्कमधून {n} कामगार निवडले आहेत आणि तुमच्याकडे {left} कॉन्टॅक्ट शिल्लक आहेत. प्लॅन पेजवर आणखी कॉन्टॅक्ट विकत घ्या.' },
+  'Calling workers from the Kaamyab network needs contacts. Buy a contacts plan on the Plan page.': { hi: 'Kaamyab नेटवर्क के कामगारों को कॉल करने के लिए कॉन्टैक्ट चाहिए। प्लान पेज पर कॉन्टैक्ट प्लान खरीदें।', mr: 'Kaamyab नेटवर्कमधील कामगारांना कॉल करण्यासाठी कॉन्टॅक्ट लागतात. प्लॅन पेजवर कॉन्टॅक्ट प्लॅन विकत घ्या.' },
+  '{n} years': { hi: '{n} साल', mr: '{n} वर्षं' },
+  'From their last call': { hi: 'उनकी पिछली कॉल से', mr: 'त्यांच्या मागच्या कॉलमधून' },
+  '{km} km away': { hi: '{km} किमी दूर', mr: '{km} किमी दूर' },
 
   // ---- warnings when callers keep failing a must-have
   '{failed} of {of} callers live too far': { hi: '{of} में से {failed} कॉल करने वाले बहुत दूर रहते हैं', mr: '{of} पैकी {failed} कॉल करणारे खूप लांब राहतात' },

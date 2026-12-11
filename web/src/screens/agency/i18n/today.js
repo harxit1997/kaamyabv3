@@ -9,7 +9,6 @@ export default {
   // ---- Today: how it works
   'How Kaamyab works': { hi: 'Kaamyab कैसे काम करता है', mr: 'Kaamyab कसं काम करतं' },
   'Four steps. Kaamyab does the third one for you.': { hi: 'चार कदम। तीसरा कदम Kaamyab आपके लिए करता है।', mr: 'चार पायऱ्या. तिसरी पायरी Kaamyab तुमच्यासाठी करतं.' },
-  'Close this guide': { hi: 'यह गाइड बंद करें', mr: 'हे मार्गदर्शन बंद करा' },
   'Close': { hi: 'बंद करें', mr: 'बंद करा' },
   'Add a job': { hi: 'नौकरी जोड़ें', mr: 'नोकरी जोडा' },
   'What work, where, the pay, and who can do it.': { hi: 'कौन सा काम, कहाँ, वेतन कितना, और कौन कर सकता है।', mr: 'कोणतं काम, कुठे, पगार किती, आणि कोण करू शकतं.' },
@@ -103,12 +102,10 @@ export default {
   'How it is counted': { hi: 'गिनती कैसे होती है', mr: 'मोजणी कशी होते' },
   'A candidate counts when Kaamyab shortlists them: every must-have met and an interview slot picked.': { hi: 'उम्मीदवार तब गिना जाता है जब Kaamyab उसे शॉर्टलिस्ट करता है: हर ज़रूरी शर्त पूरी और इंटरव्यू का समय चुना हुआ।', mr: 'Kaamyab उमेदवाराला शॉर्टलिस्ट करतं तेव्हा तो मोजला जातो: प्रत्येक आवश्यक अट पूर्ण आणि मुलाखतीची वेळ निवडलेली.' },
   'Callers who are not a fit, or who hang up, are free.': { hi: 'जो फिट नहीं हैं, या जो फ़ोन काट देते हैं, उनका कोई पैसा नहीं।', mr: 'जे फिट नाहीत, किंवा जे फोन ठेवून देतात, त्यांचे पैसे लागत नाहीत.' },
-  'A candidate from the Kaamyab network (someone who first called another agency) counts as {n}.': { hi: 'Kaamyab नेटवर्क का उम्मीदवार (जिसने पहले किसी दूसरी एजेंसी को कॉल किया था) {n} गिना जाता है।', mr: 'Kaamyab नेटवर्कमधला उमेदवार (ज्याने आधी दुसऱ्या एजन्सीला कॉल केला होता) {n} म्हणून मोजला जातो.' },
   'Each pack includes {n} calls per candidate. Past the pack: {cand} per extra candidate, {call} per extra call.': { hi: 'हर पैक में हर उम्मीदवार पर {n} कॉल शामिल हैं। पैक से ज़्यादा होने पर: हर ज़्यादा उम्मीदवार {cand}, हर ज़्यादा कॉल {call}।', mr: 'प्रत्येक पॅकमध्ये प्रत्येक उमेदवारामागे {n} कॉल असतात. पॅकपेक्षा जास्त झाल्यास: प्रत्येक जास्तीचा उमेदवार {cand}, प्रत्येक जास्तीचा कॉल {call}.' },
   'Kaamyab never asks a worker for money.': { hi: 'Kaamyab कभी किसी कामगार से पैसे नहीं माँगता।', mr: 'Kaamyab कधीही कामगाराकडे पैसे मागत नाही.' },
   'Compared with a recruiter': { hi: 'रिक्रूटर से तुलना', mr: 'रिक्रूटरशी तुलना' },
   'One recruiter costs about {amount} a month, works office hours and screens about 30 callers a day. Kaamyab answers every call, day and night, and you pay only for the candidates you can interview. Your recruiter keeps the interviews and your clients.': { hi: 'एक रिक्रूटर का खर्च महीने का करीब {amount} है, वह ऑफ़िस समय में काम करता है और दिन में करीब 30 कॉल करने वालों की जाँच करता है। Kaamyab दिन-रात हर कॉल का जवाब देता है, और आप सिर्फ़ उन उम्मीदवारों के पैसे देते हैं जिनका आप इंटरव्यू ले सकें। इंटरव्यू और क्लाइंट आपके रिक्रूटर के पास ही रहते हैं।', mr: 'एका रिक्रूटरचा खर्च महिन्याला सुमारे {amount} असतो, तो ऑफिसच्या वेळेत काम करतो आणि दिवसाला सुमारे 30 कॉल करणाऱ्यांची तपासणी करतो. Kaamyab दिवस-रात्र प्रत्येक कॉलला उत्तर देतं, आणि तुम्ही फक्त ज्यांची मुलाखत घेऊ शकता त्या उमेदवारांचे पैसे देता. मुलाखती आणि क्लायंट तुमच्या रिक्रूटरकडेच राहतात.' },
-  'No payment is taken in the app yet. Choosing a pack records it; we will send the invoice.': { hi: 'अभी ऐप में कोई पेमेंट नहीं लिया जाता। पैक चुनने पर वह दर्ज हो जाता है; हम बिल भेजेंगे।', mr: 'अजून ॲपमध्ये पेमेंट घेतलं जात नाही. पॅक निवडल्यावर त्याची नोंद होते; आम्ही बिल पाठवू.' },
 
   // ---- Admin login
   'Recruiter login': { hi: 'रिक्रूटर लॉग इन', mr: 'रिक्रूटर लॉग इन' },
@@ -122,4 +119,17 @@ export default {
   'Fill in': { hi: 'भर दें', mr: 'भरा' },
   'Set ADMIN_EMAIL and ADMIN_PASSWORD in .env to change it.': { hi: 'इसे बदलने के लिए .env में ADMIN_EMAIL और ADMIN_PASSWORD डालें।', mr: 'हे बदलण्यासाठी .env मध्ये ADMIN_EMAIL आणि ADMIN_PASSWORD टाका.' },
   'Looking for work? Call a hiring line': { hi: 'काम ढूँढ रहे हैं? किसी भर्ती लाइन पर कॉल करें', mr: 'काम शोधताय? एखाद्या भरती लाइनवर कॉल करा' },
+  'Contacts for the Kaamyab network': { hi: 'Kaamyab नेटवर्क के लिए कॉन्टैक्ट', mr: 'Kaamyab नेटवर्कसाठी कॉन्टॅक्ट' },
+  'Anyone can see Kaamyab leads. To have Kaamyab call a worker who first called another agency, you need a contact: each worker Kaamyab calls uses 1, whatever they answer. If they say yes, it is {fee} and you get their number and the full call. Your own past callers are free to call.': { hi: 'Kaamyab लीड्स सभी देख सकते हैं। जिस कामगार ने पहले किसी दूसरी एजेंसी को कॉल किया था, उसे Kaamyab से कॉल करवाने के लिए कॉन्टैक्ट चाहिए: Kaamyab जिस कामगार को कॉल करता है, उसका 1 कॉन्टैक्ट लगता है, जवाब कुछ भी हो। हाँ कहने पर {fee} लगते हैं और आपको उनका नंबर और पूरी कॉल मिलती है। आपके अपने पुराने कॉलर को कॉल करना मुफ़्त है।', mr: 'Kaamyab लीड्स सगळे पाहू शकतात. ज्या कामगाराने आधी दुसऱ्या एजन्सीला कॉल केला होता, त्याला Kaamyab कडून कॉल करवण्यासाठी कॉन्टॅक्ट लागतो: Kaamyab ज्या कामगाराला कॉल करते, त्याचा 1 कॉन्टॅक्ट लागतो, उत्तर काहीही असो. हो म्हटल्यास {fee} लागतात आणि तुम्हाला त्यांचा नंबर आणि पूर्ण कॉल मिळतो. तुमच्या स्वतःच्या जुन्या कॉलरना कॉल करणे मोफत आहे.' },
+  'contact left': { hi: 'कॉन्टैक्ट बचा है', mr: 'कॉन्टॅक्ट शिल्लक आहे' },
+  'contacts left': { hi: 'कॉन्टैक्ट बचे हैं', mr: 'कॉन्टॅक्ट शिल्लक आहेत' },
+  'the oldest run out on {date}': { hi: 'सबसे पुराने {date} को खत्म होंगे', mr: 'सर्वात जुने {date} रोजी संपतील' },
+  'This period: {n} said yes from the network, {amount}.': { hi: 'इस अवधि में: नेटवर्क से {n} ने हाँ कहा, {amount}।', mr: 'या कालावधीत: नेटवर्कमधून {n} जणांनी हो म्हटले, {amount}.' },
+  '{n} contacts': { hi: '{n} कॉन्टैक्ट', mr: '{n} कॉन्टॅक्ट' },
+  '{price} per contact': { hi: '{price} प्रति कॉन्टैक्ट', mr: '{price} प्रति कॉन्टॅक्ट' },
+  '{fee} for each worker who says yes': { hi: 'हाँ कहने वाले हर कामगार के लिए {fee}', mr: 'हो म्हणणाऱ्या प्रत्येक कामगारासाठी {fee}' },
+  'Buy {n} contacts': { hi: '{n} कॉन्टैक्ट खरीदें', mr: '{n} कॉन्टॅक्ट विकत घ्या' },
+  'A worker from the Kaamyab network (someone who first called another agency) uses 1 contact when Kaamyab calls them, and costs {fee} if they say yes. They do not use your pack.': { hi: 'Kaamyab नेटवर्क का कामगार (जिसने पहले किसी दूसरी एजेंसी को कॉल किया था): Kaamyab के कॉल करने पर 1 कॉन्टैक्ट लगता है, और हाँ कहने पर {fee}। इससे आपका पैक इस्तेमाल नहीं होता।', mr: 'Kaamyab नेटवर्कमधील कामगार (ज्याने आधी दुसऱ्या एजन्सीला कॉल केला होता): Kaamyab ने कॉल केल्यावर 1 कॉन्टॅक्ट लागतो, आणि हो म्हटल्यास {fee}. यातून तुमचा पॅक वापरला जात नाही.' },
+  'No payment is taken in the app yet. Choosing a pack or buying contacts records it; we will send the invoice.': { hi: 'ऐप में अभी कोई भुगतान नहीं लिया जाता। पैक चुनने या कॉन्टैक्ट खरीदने पर वह दर्ज होता है; हम इनवॉइस भेजेंगे।', mr: 'ॲपमध्ये अजून कोणतेही पेमेंट घेतले जात नाही. पॅक निवडल्यावर किंवा कॉन्टॅक्ट विकत घेतल्यावर ते नोंदवले जाते; आम्ही इनव्हॉइस पाठवू.' },
+  'Every agency gets {n} free contacts to try the network.': { hi: 'हर एजेंसी को नेटवर्क आज़माने के लिए {n} कॉन्टैक्ट मुफ़्त मिलते हैं।', mr: 'प्रत्येक एजन्सीला नेटवर्क वापरून पाहण्यासाठी {n} कॉन्टॅक्ट मोफत मिळतात.' },
 };

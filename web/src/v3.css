@@ -254,20 +254,9 @@
 .tbl td.nowrap { white-space: nowrap; }
 .trade-sum { margin: 0 0 14px; color: var(--muted); }
 .trade-sum b { color: var(--ink); }
-.trade-list { display: grid; gap: 14px; }
-.trade-card { display: grid; grid-template-columns: minmax(0, 1fr) 230px; padding: 0; overflow: hidden; }
-.tc-main { padding: 20px 22px; }
-.tc-who { display: flex; gap: 14px; align-items: center; }
-.tc-name { font-size: 18px; font-weight: 600; display: flex; align-items: center; flex-wrap: wrap; }
 .tc-skills { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; }
 .skill { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--fill); border: 1px solid var(--border); }
 .skill.tools { background: var(--accent-tint); border-color: var(--accent-line); }
-.tc-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; margin: 16px 0 0; }
-.tc-facts dt { font-size: 12px; color: var(--muted); }
-.tc-facts dd { margin: 2px 0 0; font-size: 14px; }
-.tc-side { border-left: 1px solid var(--border); padding: 20px; display: flex; flex-direction: column; background: var(--hover); }
-.tc-pay { font-size: 24px; color: var(--primary); font-weight: 600; }
-.tc-lock { grid-column: 1 / -1; border-top: 1px solid var(--border); padding: 10px 22px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 
 /* ---------------------------------------------------------------- agency Jobs: cards in the original layout */
 .job-card-head .job-num { flex: none; background: #fff; color: var(--ink); font-family: var(--mono); font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
@@ -284,10 +273,9 @@
 /* Post a job: numbered sections (orange = something to fill in), the call preview in call-screen navy */
 .card .sec-h { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .sec-n { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-on); font-family: var(--mono); font-size: 14px; font-weight: 600; display: grid; place-items: center; }
-.card.call-preview { background: var(--call-bg); border-color: var(--call-bg); color: var(--call-text); }
-.call-preview .dur { color: var(--call-muted); }
+/* The call outline on Post a job: a plain white card like its neighbours, step numbers in orange. */
+.call-preview .dur { color: var(--muted); }
 .call-preview .steps-list li::before { color: var(--accent); }
-.call-preview .card-sub { color: var(--call-muted); }
 
 /* Kaamyab leads: fit and intent bars, source tag, trade avatars */
 .meter { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 5px; }
@@ -396,6 +384,26 @@
 @media (max-width: 900px) { .job-form { grid-template-columns: 1fr; } .more-row > summary { grid-template-columns: 1fr auto; } .more-row > summary .v { grid-column: 1 / -1; grid-row: 2; } }
 /* Post a job: role questions, and the agency's own question */
 .q-pick { display: flex; gap: 10px; align-items: flex-start; color: var(--ink); font-size: 15px; margin-bottom: 0; cursor: pointer; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 10px; }
+.step-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 20px 22px; cursor: pointer; text-decoration: none; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+.step-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--border-strong); }
+.step-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.step-card:not(:last-child)::after { content: ''; position: absolute; right: -13px; top: 34px; width: 10px; height: 10px; border-top: 2px solid var(--border-strong); border-right: 2px solid var(--border-strong); transform: rotate(45deg); }
+.step-n { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--card); font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 16px; }
+.step-card h3 { margin: 6px 0 0; font-size: 18px; font-weight: 600; }
+.step-card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; flex: 1; }
+.step-stat { margin-top: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 600; }
+.step-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 14px; font-weight: 600; color: var(--accent-ink); }
+.steps-rules { margin: 0 0 20px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+@media (max-width: 900px) { .steps { grid-template-columns: 1fr; } .step-card:not(:last-child)::after { display: none; } }
+.list-tools { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.list-tools .seg { margin: 0; }
+.fld.inline { display: flex; align-items: center; gap: 10px; margin: 0; }
+.fld.inline label { margin: 0; white-space: nowrap; }
+.fld.inline select { width: auto; }
+.net-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 20px; }
+.net-card .card-sub { max-width: 620px; line-height: 1.5; }
+.net-card .btn { flex: none; }
 .q-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
 .q-del { flex: none; background: none; border: 0; padding: 2px 4px; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
 .q-del:hover { color: var(--ink); }
@@ -406,3 +414,25 @@
 .q-add-row { display: flex; gap: 10px; align-items: center; }
 .q-add-row input { flex: 1 1 auto; min-width: 0; }
 .q-add-row .btn { flex: none; min-height: 48px; }
+
+/* Contacts for calling workers from the Kaamyab network (Kaamyab leads, Hire from the network) */
+.contacts-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 12px 16px; margin: 0 0 16px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; font-size: 15px; }
+.contacts-bar.empty { border-color: var(--accent-line); background: var(--accent-tint); }
+.step-card.static { cursor: default; }
+.step-card.static:hover { transform: none; box-shadow: none; border-color: var(--border); }
+
+/* A shop's call request: pay, timing and start for each kind of work picked */
+.quick-req { margin-bottom: 20px; border-color: var(--accent-line); }
+.quick-req h2 { font-size: 20px; margin: 0; }
+.qr-row { display: grid; grid-template-columns: minmax(0, 1.2fr) 160px auto minmax(0, 1.3fr); gap: 16px; align-items: end; padding: 16px 0; border-top: 1px solid var(--border); margin-top: 14px; }
+.qr-who .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.qr-unit { margin-bottom: 2px; }
+.qr-time { display: flex; align-items: center; gap: 8px; }
+.qr-time input { flex: 1; min-width: 0; }
+.qr-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 16px; }
+.qr-foot .fld.inline { margin-right: auto; display: flex; align-items: center; gap: 12px; }
+.qr-foot .k { color: var(--muted); font-size: 14px; }
+@media (max-width: 900px) { .qr-row { grid-template-columns: 1fr 1fr; } }
+
+/* How a Kaamyab call to a worker is going (CallProgress.jsx) */
+.call-progress.warn { color: var(--bad-fg); }

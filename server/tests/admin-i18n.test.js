@@ -13,6 +13,7 @@ const web = join(dirname(fileURLToPath(import.meta.url)), '../../web/src/screens
 const screens = [
   ...readdirSync(join(web, 'agency')).filter((f) => f.endsWith('.jsx') && f !== 'lang.jsx').map((f) => join(web, 'agency', f)),
   join(web, 'AdminLogin.jsx'),
+  join(web, 'ShopLogin.jsx'),
 ];
 const holes = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
 

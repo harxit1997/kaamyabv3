@@ -65,6 +65,7 @@ function AdminLoginInner() {
             <div style={{ fontSize: 12, marginTop: 4 }}>{t('Set ADMIN_EMAIL and ADMIN_PASSWORD in .env to change it.')}</div>
           </div>
         )}
+        <Link to="/shop/login" className="w-recruiter">{t('Shop or small business? Log in here')}</Link>
         <Link to="/" className="w-recruiter">{t('Looking for work? Call a hiring line')}</Link>
       </form>
     </div>

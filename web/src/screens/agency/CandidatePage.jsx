@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, Check, ChevronLeft, Copy, HelpCircle, Lock, MessageCircle, Pause, Phone, PhoneCall, Play, Sparkles, X } from 'lucide-react';
 import { api } from '../../api.js';
 import { Avatar, Waveform, fmtClock, fmtDuration, seedOf } from '../../components.jsx';
@@ -12,6 +12,8 @@ import { adminLocale, useT } from './lang.jsx';
 
 // One caller's scorecard as its own page, in the layout of the original app:
 // a navy header, contact details, must-have tiles, answers and actions, and the call on the right.
+// A worker Kaamyab called for this job who has not said yes yet (name and number hidden).
+const LEAD = { calling: 'Calling now', declined: 'Not interested in this job', no_answer: 'No answer', placed: 'Already working' };
 const STATUS = { fit: 'Shortlisted', rematched: 'Shortlisted (other job)', review: 'Needs review', callback: 'Call back', calling: 'Calling', on_call: 'On the call', not_fit: 'Not fit' };
 
 export default function CandidatePage() {
@@ -23,6 +25,10 @@ function Inner() {
   const { id: jobId, cid, id: plainId } = useParams();
   const id = cid || plainId;
   const backTo = cid ? `/admin/jobs/${jobId}/candidates` : '/admin/today'; // All callers is hidden from the menu for now
+  const navigate = useNavigate();
+  // Back to the list it was opened from (the job's candidates or its calls); opened directly, to backTo.
+  const fromList = window.history.state?.idx > 0;
+  const goBack = (e) => { if (fromList) { e.preventDefault(); navigate(-1); } };
   const status = useStatus();
   const [c, setC] = useState(null);
   const [error, setError] = useState('');
@@ -62,8 +68,12 @@ function Inner() {
     : c.turns || [];
   const showGloss = c.lang !== 'en';
   const duration = c.duration || c.phoneCall?.duration || 0;
-  const label = c.placed ? t('Joined') : STATUS[c.status] ? t(STATUS[c.status]) : c.status;
-  const headPill = c.fit?.total ? t('{status} · {met} of {total} must-haves', { status: label, met: c.fit.met, total: c.fit.total }) : label;
+  const label = c.placed ? t('Joined') : c.locked && LEAD[c.lead?.status] ? t(LEAD[c.lead.status]) : STATUS[c.status] ? t(STATUS[c.status]) : c.status;
+  // Before this call gives a fit, the fit, intent and must-haves come from their last call.
+  const pf = c.profile;
+  const fit = pf ? pf.fit : c.fit;
+  const must = pf ? pf.must : c.must || [];
+  const headPill = !pf && c.fit?.total ? t('{status} · {met} of {total} must-haves', { status: label, met: c.fit.met, total: c.fit.total }) : label;
   const canBook = ['fit', 'rematched', 'review'].includes(c.status) && c.slot;
   const intentWhy = c.intent ? t('{met} of {total} signals: {list}.', { met: c.intent.met, total: c.intent.total, list: c.intent.signals.filter((x) => x.met).map((x) => (t.lang === 'en' ? x.why.charAt(0).toLowerCase() + x.why.slice(1) : x.why)).join(', ') }) : '';
 
@@ -91,7 +101,7 @@ function Inner() {
 
   return (
     <>
-      <Link to={backTo} className="back-pill" style={{ marginBottom: 16 }}><ChevronLeft size={18} /> {cid ? t('Back to job') : t('Today')}</Link>
+      <Link to={backTo} onClick={goBack} className="back-pill" style={{ marginBottom: 16 }}><ChevronLeft size={18} /> {fromList ? t('Back') : cid ? t('Back to job') : t('Today')}</Link>
       <div className="sc-wrap">
         <div>
           <header className="sc-head">
@@ -140,14 +150,15 @@ function Inner() {
             <div className="banner blue" role="note"><HelpCircle size={18} style={{ flex: 'none', marginTop: 1 }} /><span>{t('Missed a must-have for this job, so Kaamyab offered the {job} job on the same call, and {name} said yes.', { job: sc.rematch.label, name: firstName })}</span></div>
           )}
 
+          {pf && <p className="tab-help" style={{ marginTop: 0 }}>{t("This call did not reach the job's must-haves, so fit, intent and must-haves below are from their last call to Kaamyab.")}</p>}
           <div className="score-pair" style={{ marginTop: 0 }}>
-            <div className="score"><div className="k">{t('Fit')}<span className="est">{t('estimate')}</span></div><div className="v">{c.fit?.pct ?? '–'}{c.fit?.pct !== null && c.fit?.pct !== undefined ? '%' : ''}</div><div className="s">{c.fit ? t('{met} of {total} must-haves met', { met: c.fit.met, total: c.fit.total }) : c.job ? t('Not reached on the call') : t('No job picked')}</div></div>
-            <div className="score"><div className="k">{t('Intent')}<span className="est">{t('estimate')}</span></div><div className="v">{c.intent?.pct ?? '–'}{c.intent ? '%' : ''}</div><div className="s">{intentWhy || t('Not reached on the call')}</div></div>
+            <div className="score"><div className="k">{t('Fit')}<span className="est">{t('estimate')}</span></div><div className="v">{fit?.pct ?? '–'}{fit?.pct !== null && fit?.pct !== undefined ? '%' : ''}</div><div className="s">{fit ? t('{met} of {total} must-haves met', { met: fit.met, total: fit.total }) : c.job ? t('Not reached on the call') : t('No job picked')}</div></div>
+            <div className="score"><div className="k">{t('Intent')}<span className="est">{t('estimate')}</span></div><div className="v">{pf ? pf.intent ?? '–' : c.intent?.pct ?? '–'}{(pf ? pf.intent !== null : c.intent) ? '%' : ''}</div><div className="s">{(pf ? pf.intentWhy : intentWhy) || t('Not reached on the call')}</div></div>
           </div>
 
-          {c.must?.length > 0 && (
+          {must.length > 0 && (
             <div className="tiles" style={{ marginTop: 0 }}>
-              {c.must.map((m) => (
+              {must.map((m) => (
                 <div key={m.key} className={`tile ${m.pass === false ? 'fail' : m.pass === null ? 'unknown' : ''}`}>
                   <div className="tile-label">
                     {m.pass === true ? <Check size={15} strokeWidth={3} /> : m.pass === false ? <X size={15} strokeWidth={3} /> : <HelpCircle size={15} />}
@@ -180,7 +191,7 @@ function Inner() {
           </div>
 
           <ErrorBox error={error} />
-          <div className="actions">
+          {!c.locked && <div className="actions">
             {c.placed ? <span className="hint-line"><span className="dot ok" />{t("Joined. Hidden from every other agency's candidate lists.")}</span> : (
               <>
                 {canBook && c.decision !== 'confirmed' && <button className="btn btn-black btn-lg" disabled={busy} onClick={() => act('confirm')}>{t('Confirm interview')}</button>}
@@ -189,7 +200,7 @@ function Inner() {
                 {c.decision !== 'not_fit' && c.status !== 'not_fit' && <button className="btn btn-outline btn-lg" disabled={busy} onClick={() => setAskReason((v) => !v)}>{t('Mark not fit (reason needed)')}</button>}
               </>
             )}
-          </div>
+          </div>}
           {askReason && (
             <form className="reason-box" onSubmit={(e) => { e.preventDefault(); act('not_fit', { reason }); }}>
               <label htmlFor="reason" className="sr-only">{t('Reason')}</label>

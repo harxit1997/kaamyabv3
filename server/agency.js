@@ -451,10 +451,24 @@ export function scorecard(agencyId, id, { recordings = false } = {}) {
   const must = (sc.must || []).map((m) => ({ key: m.key, label: labels[m.key] || m.label || m.key, pass: m.pass ?? null, evidence: [m.value, m.detail].filter((x) => x && x !== 'Unclear').join(', ') || tx('Not answered') }));
   const lr = c.lead_request_id ? net.getLeadRequest(c.lead_request_id) : null;
   const locked = !!lr && lr.status !== 'accepted';
+  // A worker Kaamyab called for this agency who has not said yes: name and number stay hidden. Until
+  // the call gives a fit of its own, fit and must-haves come from their profile (their last call).
+  const w = locked ? net.getWorker(c.worker_id) : null;
+  const pf = locked && w && j && (sc.fit?.pct === null || sc.fit?.pct === undefined) ? net.profileFit(w, j) : null;
+  const masked = locked ? net.maskedName(w?.name || d.name) : null;
+  const profile = pf ? {
+    fit: { pct: pf.pct, met: pf.met, total: pf.total },
+    intent: w.intent_pct ?? null, intentWhy: w.intent || '',
+    must: pf.items.map((i) => ({ key: i.key, label: labels[i.key] || i.key, pass: i.pass ?? null, evidence: i.key === 'distance' && i.km !== null ? tx('{km} km away', { km: i.km }) : i.pass === null ? tx('Not answered') : tx('From their last call') })),
+    summary: [(w.roles || []).map((r) => roleName(r, reqLang())).join(', '), w.experience_years ? tx('{n} years', { n: w.experience_years }) : ''].filter(Boolean).join(' · '),
+  } : null;
   return {
     ...d,
+    ...(locked ? { name: masked, initials: masked.split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase(), summary: d.summary || profile?.summary || '' } : {}),
     phone: locked ? null : d.phone,
     locked,
+    lead: lr ? { status: lr.status, tries: lr.tries } : null,
+    profile,
     workerId: c.worker_id || net.workerByPhone(c.phone)?.id || null,
     area: area ? areaName(area, reqLang()) : null,
     km: area && j ? distanceKm(AREA_BY_KEY[area], AREA_BY_KEY[j.area_key]) : null,
@@ -478,7 +492,7 @@ export function jobLink(slug, number, lang = 'mr', ref = null) {
   const a = net.getAgencyBySlug(String(slug));
   if (!a) throw httpError(404, 'Job not found');
   const j = agencyJobs(a.id).find((x) => String(x.number) === String(number));
-  if (!j || j.status !== 'open') throw httpError(404, 'This job is closed');
+  if (!j || j.status !== 'open' || j.private) throw httpError(404, 'This job is closed');
   const s = jobSummary(j, lang);
   const referrer = ref ? net.workerByReferral(ref) : null;
   return {

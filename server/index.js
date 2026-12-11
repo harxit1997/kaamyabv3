@@ -38,6 +38,8 @@ const line = await import('./voice-line.js');
 const agency = await import('./agency.js');
 const net = await import('./network.js');
 const billing = await import('./billing.js');
+const shops = await import('./shop.js');
+const leadCalls = await import('./lead-calls.js');
 
 // Hosted Postgres (DATABASE_URL): load the saved copy before seeding, so a redeploy keeps its data.
 const { createPgStore, pgConfigured } = await import('./pg-store.js');
@@ -452,21 +454,21 @@ admin.get('/jobs/:id/share', wrap((req, res) => res.json(agency.shareKit(AG(), r
 admin.get('/jobs/:id/candidates', wrap((req, res) => res.json(agency.candidatesForJob(AG(), req.params.id))));
 admin.post('/jobs/:id/seen', wrap((req, res) => res.json(agency.markSeen(AG(), req.params.id))));
 admin.get('/board', wrap((req, res) => res.json(agency.jobsBoard(AG()))));
-admin.get('/trades', wrap((req, res) => res.json(net.tradeLeads(AG(), { trade: req.query.trade || null, kind: req.query.kind === 'unskilled' ? 'unskilled' : 'skilled' }))));
+admin.get('/trades', wrap((req, res) => res.json({ ...net.tradeLeads(AG(), { trade: req.query.trade || null, kind: req.query.kind === 'unskilled' ? 'unskilled' : 'skilled' }), contacts: billing.contactsView(AG()), line: { ready: line.inboundReady() && providers.phoneConfigured() } })));
 admin.get('/scorecards/:id', wrap((req, res) => res.json(agency.scorecard(AG(), req.params.id, { recordings: line.recordingsReady() }))));
 admin.get('/leads/summary', wrap((req, res) => res.json(net.leadSummary(AG()))));
-admin.get('/jobs/:id/soft-leads', wrap((req, res) => res.json({ ...net.softLeads(AG(), req.params.id), billing: net.billingSummary(AG()) })));
+admin.get('/jobs/:id/soft-leads', wrap((req, res) => res.json({ ...net.softLeads(AG(), req.params.id), billing: net.billingSummary(AG()), contacts: billing.contactsView(AG()), line: { ready: line.inboundReady() && providers.phoneConfigured() } })));
 admin.post('/jobs/:id/lead-requests', wrap(async (req, res) => {
   const ids = Array.isArray(req.body?.workerIds) ? req.body.workerIds.map(String) : [];
   if (!ids.length) return res.status(400).json({ error: 'Pick at least one worker' });
-  const made = net.requestLeads(AG(), req.params.id, ids);
-  // Real calls when the Sarvam line is set up; otherwise each waits for "Play the call" (demo).
-  if (line.inboundReady() && providers.phoneConfigured()) {
-    for (const lr of made) line.dialOut(lr.candidate_id, providers.placePhoneCall).catch((e) => console.error('Lead call failed:', e.message));
-  }
+  // Workers from the Kaamyab network need a contact each (server/billing.js); own callers are free.
+  const made = billing.callLeads(AG(), req.params.id, ids);
+  // Real calls when the Sarvam line is set up (server/lead-calls.js: call hours, retries, errors saved);
+  // otherwise each waits for "Play the call (demo)".
+  if (providers.phoneConfigured()) leadCalls.ringAll(made, providers.placePhoneCall);
   res.status(201).json({ requested: made.length, skipped: ids.length - made.length });
 }));
-admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()) })));
+admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()), line: { ready: line.inboundReady() && providers.phoneConfigured() } })));
 // One worker's history with this agency: their calls, Kaamyab's calls for you, jobs joined.
 admin.get('/workers/:id/history', wrap((req, res) => res.json(net.workerHistory(AG(), req.params.id))));
 admin.get('/lead-requests/:id/contact', wrap((req, res) => res.json(net.revealContact(AG(), req.params.id))));
@@ -483,6 +485,8 @@ admin.get('/billing', wrap((req, res) => res.json(net.billingSummary(AG()))));
 // Packs: the agency pays for shortlisted candidates (server/billing.js). Recorded only for now.
 admin.get('/plan', wrap((req, res) => res.json(billing.planView(AG()))));
 admin.post('/plan', wrap((req, res) => res.json(billing.choosePack(AG(), String(req.body?.pack || '')))));
+// Contacts for calling workers from the Kaamyab network. Recorded only for now.
+admin.post('/contacts', wrap((req, res) => res.json(billing.buyContacts(AG(), String(req.body?.plan || '')))));
 admin.get('/callers', wrap((req, res) => res.json(agency.allCallers(AG(), { q: req.query.q }))));
 // The call recording, fetched from Sarvam's Analytics API (never stored here).
 admin.get('/candidates/:id/recording', wrap(async (req, res) => {
@@ -494,6 +498,63 @@ admin.get('/candidates/:id/recording', wrap(async (req, res) => {
 // What to paste into the Sarvam agent (prompt, tools, webhook, hours). Contains no secrets.
 admin.get('/phone-line', (req, res) => res.json({ ready: line.inboundReady(), missing: line.inboundMissing(), recordings: line.recordingsReady(), number: process.env.SARVAM_VA_AGENT_NUMBER || null, setup: line.agentSetup() }));
 app.use('/api/admin', admin);
+
+// ------------------------------------------------------------------ shops (small businesses)
+// Mobile number + code, like the worker app; the first time also the shop name and area.
+// Two screens only: Kaamyab leads and Plans (server/shop.js).
+
+const shopOf = (req) => { const a = req.shopId ? net.getAgency(req.shopId) : null; return shops.isShop(a) ? a : null; };
+app.get('/api/auth/shop/me', (req, res) => res.json({ shop: shops.publicShop(shopOf(req)) }));
+app.post('/api/auth/shop/start', (req, res) => {
+  const phone = auth.normalizePhone(req.body?.phone);
+  if (!phone) return res.status(400).json({ error: 'bad_phone' });
+  try {
+    // Codes for shops are kept apart from workers' codes for the same number.
+    const r = auth.startOtp(`shop:${phone}`);
+    res.json({ phone, demoCode: r.demoCode, resendIn: r.resendIn, isNew: !shops.shopByPhone(phone) });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message, retryIn: e.retryIn });
+  }
+});
+app.post('/api/auth/shop/verify', wrap((req, res) => {
+  const phone = auth.normalizePhone(req.body?.phone);
+  if (!phone) return res.status(400).json({ error: 'bad_phone' });
+  let shop = shops.shopByPhone(phone);
+  // A new shop sends its name and area with the code; check them before using up the code.
+  if (!shop && !(String(req.body?.name || '').trim() && req.body?.areaKey)) return res.status(400).json({ error: 'shop_details_required' });
+  auth.verifyOtp(`shop:${phone}`, req.body?.code);
+  if (!shop) shop = shops.createShop({ phone, name: req.body.name, areaKey: req.body.areaKey, owner: req.body.owner });
+  auth.startSession(res, 'shop', shop.id);
+  res.json({ shop: shops.publicShop(shop) });
+}));
+app.post('/api/auth/shop/logout', (req, res) => {
+  auth.endSession(req, res, 'shop');
+  res.json({ ok: true });
+});
+
+const shopApi = express.Router();
+shopApi.use((req, res, next) => {
+  req.shop = shopOf(req);
+  if (!req.shop) return res.status(401).json({ error: 'Shop login required' });
+  next();
+});
+shopApi.use(adminLangMiddleware);
+shopApi.get('/me', (req, res) => res.json(shops.publicShop(req.shop)));
+shopApi.get('/trades', wrap((req, res) => res.json({ ...shops.shopLeads(req.shop.id, req.query.kind === 'unskilled' ? 'unskilled' : 'skilled'), line: { ready: line.inboundReady() && providers.phoneConfigured() } })));
+shopApi.post('/calls', wrap(async (req, res) => {
+  const r = shops.shopCalls(req.shop.id, { needed: req.body?.needed, groups: req.body?.groups });
+  // Real calls when the Sarvam line is set up (server/lead-calls.js); otherwise each waits for "Play the call (demo)".
+  if (providers.phoneConfigured()) leadCalls.ringAll(r.made, providers.placePhoneCall);
+  res.status(201).json({ requested: r.requested, skipped: r.skipped });
+}));
+shopApi.post('/lead-requests/:id/play', wrap((req, res) => {
+  const lr = net.getLeadRequest(req.params.id);
+  if (!lr || lr.agency_id !== req.shop.id) return res.status(404).json({ error: 'Not found' });
+  res.json({ id: lr.candidate_id, token: svc.callToken(lr.candidate_id) });
+}));
+shopApi.get('/plan', wrap((req, res) => res.json(shops.shopPlan(req.shop.id))));
+shopApi.post('/contacts', wrap((req, res) => { billing.buyContacts(req.shop.id, String(req.body?.plan || '')); res.json(shops.shopPlan(req.shop.id)); }));
+app.use('/api/shop', shopApi);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
@@ -511,6 +572,11 @@ if (existsSync(dist)) {
 }
 
 const port = Number(process.env.PORT) || 3000;
+// Lead calls that did not get through are tried again (server/lead-calls.js), only with a phone line.
+setInterval(() => {
+  if (line.inboundReady() && providers.phoneConfigured()) leadCalls.retryDue(providers.placePhoneCall).catch((e) => console.error('Lead call retry failed:', e.message));
+}, 5 * 60 * 1000).unref();
+
 const server = app.listen(port, () => {
   const s = providers.status();
   const acct = auth.adminAccount();

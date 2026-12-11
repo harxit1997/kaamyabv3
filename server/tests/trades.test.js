@@ -29,3 +29,15 @@ test('one filter works the same in both lists', () => {
   const guards = net.tradeLeads('quickstaff', { kind: 'unskilled', trade: 'security_guard' }).workers;
   assert.deepEqual(guards.map((w) => w.id).sort(), all.filter((w) => w.tradeKeys.includes('security_guard')).map((w) => w.id).sort());
 });
+
+test('trade workers: can be ticked only with an open job for their work, and not after a yes, a no or while calling', () => {
+  const all = [...net.tradeLeads('quickstaff').workers, ...net.tradeLeads('quickstaff', { kind: 'unskilled' }).workers];
+  assert.ok(all.length > 0);
+  for (const w of all) {
+    if (!w.jobId) assert.equal(w.canCall, false, `${w.name}: no open job for their work`);
+    if (['accepted', 'declined', 'calling'].includes(w.call?.status)) assert.equal(w.canCall, false, `${w.name}: ${w.call.status}`);
+    if (w.jobId && !w.call) assert.equal(w.canCall, true, `${w.name}: not called yet`);
+  }
+  assert.ok(all.some((w) => w.canCall), 'someone can be called');
+  assert.ok(all.some((w) => w.call && !w.canCall), 'someone already called stays, and cannot be ticked');
+});

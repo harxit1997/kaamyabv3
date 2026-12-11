@@ -1,5 +1,5 @@
 import { Link, Navigate } from 'react-router-dom';
-import { Briefcase, Building2, ChevronRight, LayoutDashboard } from 'lucide-react';
+import { Briefcase, Building2, ChevronRight, LayoutDashboard, Store } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { Logo } from '../components.jsx';
 import { LangSwitch, ListenButton } from '../worker.jsx';
@@ -47,6 +47,11 @@ export default function Welcome() {
                 <ChevronRight size={22} />
               </Link>
             )}
+            <Link to="/shop/login" className="lang-card role-card">
+              <span className="role-icon"><Store size={24} /></span>
+              <span style={{ flex: 1 }}><b>{tr('welcomeShop', L)}</b><small>{tr('welcomeShopSub', L)}</small></span>
+              <ChevronRight size={22} />
+            </Link>
           </div>
         </div>
       </div>

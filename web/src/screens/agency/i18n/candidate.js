@@ -120,7 +120,6 @@ export default {
   'No answer': { hi: 'जवाब नहीं मिला', mr: 'उत्तर मिळाले नाही' },
   'Already working': { hi: 'पहले से काम पर हैं', mr: 'आधीच कामावर आहेत' },
   'Calls to past callers': { hi: 'पुराने कॉल करने वालों को कॉल', mr: 'जुन्या कॉल करणाऱ्यांना कॉल' },
-  'Request more leads': { hi: 'और लीड्स माँगें', mr: 'आणखी लीड्स मागवा' },
   'Requested': { hi: 'माँगे गए', mr: 'मागवले' },
   'Leads for job {num}': { hi: 'नौकरी {num} के लिए लीड्स', mr: 'नोकरी {num} साठी लीड्स' },
   'Said yes': { hi: 'हाँ कहा', mr: 'होकार दिला' },
