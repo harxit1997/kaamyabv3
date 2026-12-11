@@ -8,7 +8,7 @@ import { adminLang } from './screens/agency/lang.jsx';
 async function request(method, path, body) {
   const res = await fetch(`/api${path}`, {
     method,
-    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(path.startsWith('/sessions/') ? callHeaders() : {}), ...(path.startsWith('/admin') ? { 'X-Admin-Lang': adminLang() } : {}) },
+    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(path.startsWith('/sessions/') ? callHeaders() : {}), ...(path.startsWith('/admin') || path.startsWith('/shop') ? { 'X-Admin-Lang': adminLang() } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     credentials: 'same-origin',
   });
@@ -19,7 +19,7 @@ async function request(method, path, body) {
     /* empty body */
   }
   if (res.status === 401 && !path.startsWith('/auth/')) {
-    window.dispatchEvent(new CustomEvent('kb-unauthorized', { detail: path.startsWith('/admin') ? 'admin' : 'user' }));
+    window.dispatchEvent(new CustomEvent('kb-unauthorized', { detail: path.startsWith('/admin') ? 'admin' : path.startsWith('/shop') ? 'shop' : 'user' }));
   }
   if (!res.ok) throw Object.assign(new Error(data?.error || `Request failed (${res.status})`), { status: res.status, data });
   return data;
@@ -28,4 +28,5 @@ async function request(method, path, body) {
 export const api = {
   get: (p) => request('GET', p),
   post: (p, b = {}) => request('POST', p, b),
+  del: (p) => request('DELETE', p),
 };

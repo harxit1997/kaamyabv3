@@ -150,7 +150,7 @@ export function createJob(input) {
   const base = `${input.role_key.replace(/_/g, '-')}-${input.area_key}`;
   let id = base;
   for (let i = 2; store.getJob(id); i++) id = `${base}-${i}`;
-  const questionIds = (input.question_ids || []).filter((q) => role.questions.some((x) => x.id === q)).slice(0, 2);
+  const questionIds = (input.question_ids || []).filter((q) => role.questions.some((x) => x.id === q)).slice(0, 3);
   const job = {
     id,
     role_key: input.role_key,
@@ -162,7 +162,7 @@ export function createJob(input) {
     pay: Math.max(0, Math.round(Number(input.pay) || role.defaults.pay)),
     pf: !!input.pf,
     slots: cleanSlots(input.slots),
-    // One role question keeps the call near 3 minutes; the agency can pick a second.
+    // One role question keeps the call near 3 minutes; the agency can pick up to three.
     question_ids: questionIds.length ? questionIds : role.questions.slice(0, 1).map((q) => q.id),
     languages,
     perks: (Array.isArray(input.perks) ? input.perks : []).filter((k) => PERKS[k]).slice(0, 12),
@@ -202,6 +202,8 @@ export function createJob(input) {
   job.age_max = int(input.age_max, 18, 70);
   if (job.age_max && job.age_max < job.age_min) job.age_max = null;
   job.listing = String(input.listing || '').slice(0, 2000) || null;
+  // A shop's call request (server/shop.js): used only for its own calls, never listed for workers.
+  if (input.private) { job.private = true; job.needed = input.needed || null; }
   store.insertJob(job);
   return findJob(id);
 }
@@ -219,7 +221,7 @@ export function httpError(status, message) {
  */
 export function applyToJob({ jobId, user, lang }, now = Date.now()) {
   const job = findJob(jobId);
-  if (!job || job.status !== 'open') throw httpError(404, 'Job not found');
+  if (!job || job.status !== 'open' || job.private) throw httpError(404, 'Job not found');
   if (!user) throw httpError(401, 'Please log in');
   const existing = store.findApplication(user.id, job.id);
   if (existing && !['callback', 'not_fit'].includes(existing.status)) return existing.id;
@@ -260,7 +262,7 @@ export function callTokenOf(req) {
 export function workerJobs(user, lang) {
   const mine = user ? store.listCandidatesForUser(user.id) : [];
   return allJobs()
-    .filter((j) => j.status === 'open')
+    .filter((j) => j.status === 'open' && !j.private)
     .map((j) => {
       const app = mine.find((c) => c.job_id === j.id);
       return { ...jobSummary(j, lang), callLanguage: j.languages.includes(lang) ? lang : j.languages[0], application: app ? applicationBrief(app, lang) : null };
@@ -270,7 +272,7 @@ export function workerJobs(user, lang) {
 
 export function workerJob(id, user, lang) {
   const j = findJob(id);
-  if (!j) throw httpError(404, 'Job not found');
+  if (!j || j.private) throw httpError(404, 'Job not found');
   const app = user ? store.findApplication(user.id, j.id) : null;
   return { ...jobSummary(j, lang), callLanguage: j.languages.includes(lang) ? lang : j.languages[0], application: app ? applicationBrief(app, lang) : null };
 }
@@ -437,7 +439,7 @@ export async function submitTurn(id, input, { now = Date.now(), translate = null
     if (!result.candidate.text_en && translate && c.lang !== 'en') {
       result.candidate.text_en = await translate(result.candidate.text, c.lang).catch(() => null);
       // Keep the translated gloss on stored role answers too.
-      for (const k of ['q1', 'q2']) {
+      for (const k of ['q1', 'q2', 'q3']) {
         const ans = result.state.answers[k];
         if (ans && ans.text?.endsWith(result.candidate.text) && !ans.text_en) ans.text_en = result.candidate.text_en;
       }

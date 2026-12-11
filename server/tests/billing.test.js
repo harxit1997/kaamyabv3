@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { seedIfEmpty } from '../seed.js';
 import * as store from '../db.js';
 import * as net from '../network.js';
-import { PACKS, computeBill, periodOf, weightOf, fitWarning, planView, choosePack, DAY } from '../billing.js';
+import { PACKS, computeBill, periodOf, weightOf, fitWarning, planView, choosePack, DAY, CONTACT_PLANS, YES_FEE, contactBalance, contactsView, buyContacts, callLeads } from '../billing.js';
 import { today, interviewAt, istHour, allCallers } from '../agency.js';
 
 await seedIfEmpty({ quiet: true });
@@ -57,10 +57,61 @@ test('period: 30-day cycles counted from the day the pack started', () => {
   assert.equal(p.end, since + 60 * DAY);
 });
 
-test('a Kaamyab network candidate counts as 2; your own callers count as 1', () => {
+test('a Kaamyab network yes costs ₹499 and uses no candidates from the pack; your own callers count as 1', () => {
   assert.equal(weightOf({}, null), 1);
   assert.equal(weightOf({}, { network: false }), 1);
-  assert.equal(weightOf({}, { network: true }), 2);
+  assert.equal(weightOf({}, { network: true }), 0);
+  const b = computeBill({ pack: 'starter', shortlisted: 3, calls: 10, yesLeads: 2, contactsBought: 225 });
+  assert.equal(YES_FEE, 499);
+  assert.equal(b.yesFees, 998);
+  assert.equal(b.total, 2999 + 998 + 225);
+  assert.equal(b.left, 27, 'network yeses do not use the pack');
+});
+
+test('contact plans: ₹100 for 10, ₹225 for 25, ₹399 for 50; cheaper per contact as they grow', () => {
+  assert.deepEqual(Object.values(CONTACT_PLANS).map((p) => [p.price, p.contacts]), [[100, 10], [225, 25], [399, 50]]);
+});
+
+test('contact balance: each use takes from the oldest live purchase; a purchase lasts 30 days', () => {
+  const t0 = 1_000_000_000_000;
+  assert.deepEqual(contactBalance([], [], t0), { left: 0, total: 0, used: 0, expiresOn: null });
+  const buys = [{ at: t0, contacts: 10 }, { at: t0 + 10 * DAY, contacts: 25 }];
+  const b = contactBalance(buys, [t0 + DAY, t0 + 2 * DAY, t0 + 11 * DAY], t0 + 12 * DAY);
+  assert.equal(b.left, 32);
+  assert.equal(b.used, 3);
+  assert.equal(b.expiresOn, t0 + 30 * DAY, 'the oldest plan runs out first');
+  // After the first plan's 30 days, its 7 unused contacts are gone.
+  assert.equal(contactBalance(buys, [t0 + DAY, t0 + 2 * DAY, t0 + 11 * DAY], t0 + 31 * DAY).left, 25);
+  // Free contacts never run out.
+  assert.equal(contactBalance([{ at: 0, contacts: 3, until: Infinity }], [t0], t0 + 400 * DAY).left, 2);
+  // A use outside every plan's 30 days takes nothing.
+  assert.equal(contactBalance([{ at: t0, contacts: 10 }], [t0 + 40 * DAY], t0 + DAY).left, 10);
+});
+
+test('calling network workers needs contacts; own past callers are free; calling the same worker again is free', () => {
+  const ag = 'quickstaff';
+  const { own, network } = net.softLeads(ag, 'job-214');
+  assert.ok(network.length >= 2 && own.length >= 1, 'seed has own and network leads for 214');
+  assert.equal(contactsView(ag).left, 3, '3 free contacts to try the network');
+  // Use up the free ones elsewhere; then a network worker cannot be called.
+  for (let i = 0; i < 3; i++) net.logBilling(ag, 'contact_used', `job-x:w${i}`, 0, Date.now());
+  assert.equal(contactsView(ag).left, 0);
+  assert.throws(() => callLeads(ag, 'job-214', [network[0].id]), (e) => e.status === 402);
+  assert.equal(net.softLeads(ag, 'job-214').network.length, network.length, 'refused: nobody was called');
+  // Own callers need no contacts.
+  assert.equal(callLeads(ag, 'job-214', [own[0].id]).length, 1);
+  assert.equal(contactsView(ag).left, 0);
+  // Buy 10, call two network workers: 2 used.
+  assert.throws(() => buyContacts(ag, 'c999'), /Unknown plan/);
+  assert.equal(buyContacts(ag, 'c10').left, 10);
+  assert.equal(callLeads(ag, 'job-214', [network[0].id, network[1].id]).length, 2);
+  const v = contactsView(ag);
+  assert.equal(v.left, 8);
+  assert.equal(v.used, 5, '3 free plus 2 bought');
+  assert.equal(planView(ag).bill.contactsBought, 100, 'the purchase is on the bill for this period');
+  // Too many picked for what is left: the whole request is refused.
+  const rest = net.softLeads(ag, 'job-214').network.map((r) => r.id);
+  if (rest.length > 8) assert.throws(() => callLeads(ag, 'job-214', rest), (e) => e.status === 402);
 });
 
 test('fit warning: names the must-have most callers fail, only when fewer than 1 in 3 pass', () => {

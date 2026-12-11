@@ -189,7 +189,7 @@ export function endPhone(payload, now = Date.now()) {
 
 const VAR_STEPS = {
   language: ['language'], name: ['caller_name', 'name'], area: ['candidate_area', 'area'], work: ['job_number', 'work_type'], pick: ['job_number', 'job_choice'],
-  shift: ['shift_ok'], aadhaar: ['has_aadhaar'], age: ['age'], readback: ['readback_ok'], q1: ['role_answer_1'], q2: ['role_answer_2'],
+  shift: ['shift_ok'], aadhaar: ['has_aadhaar'], age: ['age'], readback: ['readback_ok'], q1: ['role_answer_1'], q2: ['role_answer_2'], q3: ['role_answer_3'],
   pay: ['expected_pay'], join: ['join_date'], other_roles: ['other_roles_ok'], travel: ['travel_km'], questions: ['candidate_questions'],
   terms: ['terms_confirmed'], pool: ['pool_consent'], slot: ['interview_slot'], consent: ['consent'],
 };

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Copy, Lock, MessageCircle, Phone, Power, RotateCcw, Search, Share2, Users, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Lock, MessageCircle, Phone, Power, RotateCcw, Search, Share2, X } from 'lucide-react';
 import { api } from '../../api.js';
 import { Avatar, seedOf } from '../../components.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
@@ -127,7 +127,6 @@ function Inner() {
               <p className="subtitle">{[job.shift, job.pay, job.client].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="head-actions">
-              <Link className="btn btn-black" to={`/admin/leads?job=${id}`}><Users size={16} /> {t('Find more on Kaamyab')}</Link>
               {d.leadCalls > 0 && <Link className="btn btn-outline" to={`/admin/jobs/${id}/lead-requests`}><Phone size={15} /> {t('Kaamyab lead calls ({n})', { n: d.leadCalls })}</Link>}
               <button className="btn btn-outline" onClick={copyLink}><Copy size={15} /> {copied ? t('Copied') : t('Apply link')}</button>
               <Link className="btn btn-outline" to={`/admin/jobs/${id}/share`}><Share2 size={15} /> {t('Share')}</Link>

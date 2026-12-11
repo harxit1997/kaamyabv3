@@ -38,6 +38,7 @@ const line = await import('./voice-line.js');
 const agency = await import('./agency.js');
 const net = await import('./network.js');
 const billing = await import('./billing.js');
+const shops = await import('./shop.js');
 const confirm = await import('./confirm-calls.js');
 const { outboundAllowed, webhookToken: phoneWebhookToken } = await import('./providers/sarvam-phone.js');
 
@@ -56,6 +57,9 @@ if (pgStore) {
 }
 await seedIfEmpty();
 topUpDemo();
+// Roles agencies added on Post a job join the built-in ones (after Postgres restored them).
+const customRoles = await import('./custom-roles.js');
+customRoles.loadCustomRoles();
 if (pgStore) {
   await pgStore.save();
   pgStore.start();
@@ -119,7 +123,9 @@ app.get('/api/status', (req, res) => {
 app.get('/api/agency', (req, res) => res.json(AGENCY));
 app.get('/api/areas', (req, res) => res.json(AREAS.map((a) => ({ key: a.key, en: a.en, hi: a.hi, mr: a.mr })).sort((a, b) => a.en.localeCompare(b.en))));
 app.get('/api/perks', (req, res) => res.json(Object.entries(PERKS).map(([key, label]) => ({ key, ...label }))));
-app.get('/api/roles',(req, res) => res.json(Object.entries(ROLES).filter(([key]) => !key.startsWith('_')).map(([key, r]) => ({ key, name: r.name, description: r.description, defaults: r.defaults, questions: r.questions, trade: !!r.trade }))));
+// For one agency: its own added questions are included, other agencies' are not.
+const roleList = (agencyId) => Object.entries(ROLES).filter(([key]) => !key.startsWith('_')).map(([key, r]) => ({ key, name: r.name, description: r.description, defaults: r.defaults, questions: customRoles.questionsFor(key, agencyId), trade: !!r.trade, custom: !!r.custom }));
+app.get('/api/roles',(req, res) => res.json(Object.entries(ROLES).filter(([key]) => !key.startsWith('_')).map(([key, r]) => ({ key, name: r.name, description: r.description, defaults: r.defaults, questions: (r.questions || []).filter((q) => !q.agency), trade: !!r.trade }))));
 
 // ------------------------------------------------------------------ admin login
 
@@ -375,6 +381,38 @@ admin.get('/jobs/:id/candidates.csv', wrap((req, res) => {
     .set('Cache-Control', 'no-store')
     .send(csv);
 }));
+// Post a job: the built-in roles plus the ones agencies added. A new role is typed in English or
+// Devanagari; with a Sarvam key the other spellings are filled in (otherwise all three use what was typed).
+admin.get('/roles', (req, res) => res.json(roleList(AG())));
+admin.post('/roles', wrap(async (req, res) => {
+  const typed = String(req.body?.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const found = customRoles.findRoleByName(typed);
+  if (found) return res.json({ ...roleList(AG()).find((r) => r.key === found), created: false });
+  const deva = /[ऀ-ॿ]/.test(typed);
+  const live = providers.liveAvailable();
+  const name = deva
+    ? { en: live ? await providers.translateText(typed, 'hi', 'en').catch(() => '') : '', hi: typed, mr: typed }
+    : { en: typed, hi: live ? await providers.transliterate(typed, 'hi').catch(() => '') : '', mr: live ? await providers.transliterate(typed, 'mr').catch(() => '') : '' };
+  if (!name.en) name.en = typed;
+  const { key, created } = customRoles.addCustomRole(AG(), name);
+  res.status(created ? 201 : 200).json({ ...roleList(AG()).find((r) => r.key === key), created });
+}));
+// An agency's own role question, typed in English, Hindi or Marathi. With a Sarvam key it is
+// translated into the other two so every caller hears it in their language.
+admin.post('/roles/:key/questions', wrap(async (req, res) => {
+  const typed = String(req.body?.text || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const deva = /[ऀ-ॿ]/.test(typed);
+  const from = deva ? (['hi', 'mr'].includes(req.get('X-Admin-Lang')) ? req.get('X-Admin-Lang') : 'hi') : 'en';
+  const live = providers.liveAvailable();
+  const say = async (to) => (to === from ? typed : live ? await providers.translateText(typed, from, to).catch(() => '') : '');
+  const text = { en: await say('en'), hi: await say('hi'), mr: await say('mr') };
+  if (!text.en) text.en = typed;
+  const q = customRoles.addRoleQuestion(AG(), req.params.key, text);
+  res.status(201).json(q);
+}));
+admin.delete('/roles/:key/questions/:id', wrap(async (req, res) => {
+  res.json(customRoles.deleteRoleQuestion(AG(), req.params.key, req.params.id));
+}));
 admin.post('/jobs', wrap(async (req, res) => {
   const body = req.body || {};
   // With a Sarvam key, fill in any missing Hindi / Marathi version of the recruiter's note.
@@ -435,47 +473,26 @@ admin.get('/jobs/:id/share', wrap((req, res) => res.json(agency.shareKit(AG(), r
 admin.get('/jobs/:id/candidates', wrap((req, res) => res.json(agency.candidatesForJob(AG(), req.params.id))));
 admin.post('/jobs/:id/seen', wrap((req, res) => res.json(agency.markSeen(AG(), req.params.id))));
 admin.get('/board', wrap((req, res) => res.json(agency.jobsBoard(AG()))));
-admin.get('/trades', wrap((req, res) => res.json(net.tradeLeads(AG(), { trade: req.query.trade || null, kind: req.query.kind === 'unskilled' ? 'unskilled' : 'skilled' }))));
+admin.get('/trades', wrap((req, res) => res.json({ ...net.tradeLeads(AG(), { trade: req.query.trade || null, kind: req.query.kind === 'unskilled' ? 'unskilled' : 'skilled' }), contacts: billing.contactsView(AG()), phoneLine: phoneLine() })));
 admin.get('/scorecards/:id', wrap((req, res) => res.json(agency.scorecard(AG(), req.params.id, { recordings: line.recordingsReady() }))));
 admin.get('/leads/summary', wrap((req, res) => res.json(net.leadSummary(AG()))));
-admin.get('/jobs/:id/soft-leads', wrap((req, res) => res.json({ ...net.softLeads(AG(), req.params.id), billing: net.billingSummary(AG()) })));
+admin.get('/jobs/:id/soft-leads', wrap((req, res) => res.json({ ...net.softLeads(AG(), req.params.id), billing: net.billingSummary(AG()), contacts: billing.contactsView(AG()), phoneLine: phoneLine() })));
 admin.post('/jobs/:id/lead-requests', wrap(async (req, res) => {
   const ids = Array.isArray(req.body?.workerIds) ? req.body.workerIds.map(String) : [];
   if (!ids.length) return res.status(400).json({ error: 'Pick at least one worker' });
-  const made = net.requestLeads(AG(), req.params.id, ids);
-  // Each lead gets the short availability call (engine/confirm.js, kind 'lead'): a real call when
-  // the line is set up and the number is in OUTBOUND_ALLOW, otherwise it waits to be run here.
-  for (const lr of made) {
-    const call = confirm.createLeadCall(AG(), lr.id, { canPhone });
-    if (call.mode === 'phone') await dialConfirm(call.id, req);
-  }
+  // Workers from the Kaamyab network need a contact each (server/billing.js); own callers are free.
+  const made = billing.callLeads(AG(), req.params.id, ids);
+  await callMadeLeads(AG(), made, req);
   res.status(201).json({ requested: made.length, skipped: ids.length - made.length });
 }));
-admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()), phoneLine: line.inboundReady() && providers.phoneConfigured() })));
+admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()), phoneLine: phoneLine() })));
+// One worker's history with this agency: their calls, Kaamyab's calls for you, jobs joined.
+admin.get('/workers/:id/history', wrap((req, res) => res.json(net.workerHistory(AG(), req.params.id))));
 // Ring the worker (again) for a lead still waiting: the short availability call.
-admin.post('/lead-requests/:id/dial', wrap(async (req, res) => {
-  const lr = net.getLeadRequest(req.params.id);
-  if (!lr || lr.agency_id !== AG()) return res.status(404).json({ error: 'Not found' });
-  if (lr.status !== 'calling') return res.status(409).json({ error: 'This lead already has an answer' });
-  const call = confirm.createLeadCall(AG(), lr.id, { canPhone });
-  if (call.mode !== 'phone') {
-    const why = line.inboundReady() && providers.phoneConfigured() ? 'This number is not in OUTBOUND_ALLOW' : 'The phone line is not set up';
-    confirm.fallBackToBrowser(call.id, why);
-    return res.json({ ok: false, reason: line.inboundReady() && providers.phoneConfigured() ? 'not_allowed' : 'not_set_up' });
-  }
-  await dialConfirm(call.id, req);
-  const after = confirm.getCall(call.id);
-  res.json({ ok: after.mode === 'phone', reason: after.mode === 'phone' ? null : line.dialFailure({ message: after.note }) });
-}));
+admin.post('/lead-requests/:id/dial', wrap(async (req, res) => res.json(await dialLead(AG(), req.params.id, req))));
 admin.get('/lead-requests/:id/contact', wrap((req, res) => res.json(net.revealContact(AG(), req.params.id))));
 // No phone call: run the lead's availability call here, the recruiter answering as the worker.
-admin.post('/lead-requests/:id/play', wrap((req, res) => {
-  const lr = net.getLeadRequest(req.params.id);
-  if (!lr || lr.agency_id !== AG()) return res.status(404).json({ error: 'Not found' });
-  if (lr.status !== 'calling') return res.status(409).json({ error: 'This lead already has an answer' });
-  const call = confirm.createLeadCall(AG(), lr.id, { canPhone: () => false });
-  res.json({ call: { id: call.id } });
-}));
+admin.post('/lead-requests/:id/play', wrap((req, res) => res.json(playLead(AG(), req.params.id))));
 // Confirm calls: the agency ticks applications and Kaamyab calls each worker to check they applied
 // and are still free (server/confirm-calls.js, engine/confirm.js). A real call goes out from the one
 // registered agent number when the line is set up and the number is in OUTBOUND_ALLOW; otherwise
@@ -488,6 +505,46 @@ async function dialConfirm(id, req) {
     console.error('Confirm call failed:', e.message);
     confirm.fallBackToBrowser(id, e.message);
   }
+}
+const phoneLine = () => line.inboundReady() && providers.phoneConfigured();
+// Lead calls (Hire from the network, Kaamyab leads for agencies and shops): each lead gets the short
+// availability call (engine/confirm.js, kind 'lead'). A real call when the line is set up and the
+// number is in OUTBOUND_ALLOW; otherwise it waits to be run in the browser ("Play the call (demo)").
+async function callMadeLeads(agencyId, made, req) {
+  for (const lr of made) {
+    const call = confirm.createLeadCall(agencyId, lr.id, { canPhone });
+    if (call.mode === 'phone') await dialConfirm(call.id, req);
+  }
+}
+function waitingLead(agencyId, id) {
+  const lr = net.getLeadRequest(id);
+  if (!lr || lr.agency_id !== agencyId) throw Object.assign(new Error('Not found'), { status: 404 });
+  if (lr.status !== 'calling') throw Object.assign(new Error('This lead already has an answer'), { status: 409 });
+  return lr;
+}
+async function dialLead(agencyId, id, req) {
+  const lr = waitingLead(agencyId, id);
+  const call = confirm.createLeadCall(agencyId, lr.id, { canPhone });
+  if (call.mode !== 'phone') {
+    confirm.fallBackToBrowser(call.id, phoneLine() ? 'This number is not in OUTBOUND_ALLOW' : 'The phone line is not set up');
+    return { ok: false, reason: phoneLine() ? 'not_allowed' : 'not_set_up' };
+  }
+  await dialConfirm(call.id, req);
+  const after = confirm.getCall(call.id);
+  return { ok: after.mode === 'phone', reason: after.mode === 'phone' ? null : line.dialFailure({ message: after.note }) };
+}
+function playLead(agencyId, id) {
+  const lr = waitingLead(agencyId, id);
+  return { call: { id: confirm.createLeadCall(agencyId, lr.id, { canPhone: () => false }).id } };
+}
+// Browser mode: the recruiter (or shop owner) plays the worker's side of the same call.
+function runConfirm(agencyId, id, body, first) {
+  const call = confirm.callFor(agencyId, id);
+  if (call.mode !== 'browser') throw Object.assign(new Error('This call is on the phone'), { status: 409 });
+  const b = body || {};
+  const out = first ? confirm.startCall(call.id)
+    : confirm.turn(call.id, b.action === 'human' ? { action: 'human' } : b.silence ? {} : { text: typeof b.text === 'string' ? b.text.slice(0, 500) : '', confidence: 0.95 });
+  return { say: out.say, done: out.done, call: out.call };
 }
 admin.post('/jobs/:id/confirm-calls', wrap(async (req, res) => {
   const ids = Array.isArray(req.body?.candidateIds) ? req.body.candidateIds.map(String) : [];
@@ -526,6 +583,8 @@ admin.get('/billing', wrap((req, res) => res.json(net.billingSummary(AG()))));
 // Packs: the agency pays for shortlisted candidates (server/billing.js). Recorded only for now.
 admin.get('/plan', wrap((req, res) => res.json(billing.planView(AG()))));
 admin.post('/plan', wrap((req, res) => res.json(billing.choosePack(AG(), String(req.body?.pack || '')))));
+// Contacts for calling workers from the Kaamyab network. Recorded only for now.
+admin.post('/contacts', wrap((req, res) => res.json(billing.buyContacts(AG(), String(req.body?.plan || '')))));
 admin.get('/callers', wrap((req, res) => res.json(agency.allCallers(AG(), { q: req.query.q }))));
 // The call recording, fetched from Sarvam's Analytics API (never stored here).
 admin.get('/candidates/:id/recording', wrap(async (req, res) => {
@@ -537,6 +596,61 @@ admin.get('/candidates/:id/recording', wrap(async (req, res) => {
 // What to paste into the Sarvam agent (prompt, tools, webhook, hours). Contains no secrets.
 admin.get('/phone-line', (req, res) => res.json({ ready: line.inboundReady(), missing: line.inboundMissing(), recordings: line.recordingsReady(), number: process.env.SARVAM_VA_AGENT_NUMBER || null, setup: line.agentSetup() }));
 app.use('/api/admin', admin);
+
+// ------------------------------------------------------------------ shops (small businesses)
+// Mobile number + code, like the worker app; the first time also the shop name and area.
+// Two screens only: Kaamyab leads and Plans (server/shop.js).
+
+const shopOf = (req) => { const a = req.shopId ? net.getAgency(req.shopId) : null; return shops.isShop(a) ? a : null; };
+app.get('/api/auth/shop/me', (req, res) => res.json({ shop: shops.publicShop(shopOf(req)) }));
+app.post('/api/auth/shop/start', (req, res) => {
+  const phone = auth.normalizePhone(req.body?.phone);
+  if (!phone) return res.status(400).json({ error: 'bad_phone' });
+  try {
+    // Codes for shops are kept apart from workers' codes for the same number.
+    const r = auth.startOtp(`shop:${phone}`);
+    res.json({ phone, demoCode: r.demoCode, resendIn: r.resendIn, isNew: !shops.shopByPhone(phone) });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message, retryIn: e.retryIn });
+  }
+});
+app.post('/api/auth/shop/verify', wrap((req, res) => {
+  const phone = auth.normalizePhone(req.body?.phone);
+  if (!phone) return res.status(400).json({ error: 'bad_phone' });
+  let shop = shops.shopByPhone(phone);
+  // A new shop sends its name and area with the code; check them before using up the code.
+  if (!shop && !(String(req.body?.name || '').trim() && req.body?.areaKey)) return res.status(400).json({ error: 'shop_details_required' });
+  auth.verifyOtp(`shop:${phone}`, req.body?.code);
+  if (!shop) shop = shops.createShop({ phone, name: req.body.name, areaKey: req.body.areaKey, owner: req.body.owner });
+  auth.startSession(res, 'shop', shop.id);
+  res.json({ shop: shops.publicShop(shop) });
+}));
+app.post('/api/auth/shop/logout', (req, res) => {
+  auth.endSession(req, res, 'shop');
+  res.json({ ok: true });
+});
+
+const shopApi = express.Router();
+shopApi.use((req, res, next) => {
+  req.shop = shopOf(req);
+  if (!req.shop) return res.status(401).json({ error: 'Shop login required' });
+  next();
+});
+shopApi.use(adminLangMiddleware);
+shopApi.get('/me', (req, res) => res.json(shops.publicShop(req.shop)));
+shopApi.get('/trades', wrap((req, res) => res.json({ ...shops.shopLeads(req.shop.id, req.query.kind === 'unskilled' ? 'unskilled' : 'skilled'), phoneLine: phoneLine() })));
+shopApi.post('/calls', wrap(async (req, res) => {
+  const r = shops.shopCalls(req.shop.id, { needed: req.body?.needed, groups: req.body?.groups });
+  await callMadeLeads(req.shop.id, r.made, req);
+  res.status(201).json({ requested: r.requested, skipped: r.skipped });
+}));
+shopApi.post('/lead-requests/:id/play', wrap((req, res) => res.json(playLead(req.shop.id, req.params.id))));
+shopApi.post('/lead-requests/:id/dial', wrap(async (req, res) => res.json(await dialLead(req.shop.id, req.params.id, req))));
+shopApi.post('/confirm-calls/:id/start', wrap((req, res) => res.json(runConfirm(req.shop.id, req.params.id, req.body, true))));
+shopApi.post('/confirm-calls/:id/turn', wrap((req, res) => res.json(runConfirm(req.shop.id, req.params.id, req.body, false))));
+shopApi.get('/plan', wrap((req, res) => res.json(shops.shopPlan(req.shop.id))));
+shopApi.post('/contacts', wrap((req, res) => { billing.buyContacts(req.shop.id, String(req.body?.plan || '')); res.json(shops.shopPlan(req.shop.id)); }));
+app.use('/api/shop', shopApi);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 

@@ -161,7 +161,7 @@ test('worker status after a call', () => {
 
 // ------------------------------------------------------------------ soft leads
 
-test('soft-lead eligibility: consent yes, available, active in 30 days, no open placement', () => {
+test('soft-lead eligibility: consent yes, available, active in 6 months, no open placement', () => {
   const now = Date.now();
   const ok = { consent: true, status: 'available', last_active_at: now - 2 * D };
   assert.equal(net.eligibleForLeads(ok, { now }), true);
@@ -169,7 +169,9 @@ test('soft-lead eligibility: consent yes, available, active in 30 days, no open 
   assert.equal(net.eligibleForLeads({ ...ok, consent: null }, { now }), false, 'never asked');
   assert.equal(net.eligibleForLeads({ ...ok, status: 'placed' }, { now }), false);
   assert.equal(net.eligibleForLeads({ ...ok, status: 'not_looking' }, { now }), false);
-  assert.equal(net.eligibleForLeads({ ...ok, last_active_at: now - 31 * D }, { now }), false);
+  assert.equal(net.eligibleForLeads({ ...ok, last_active_at: now - 31 * D }, { now }), true, 'a month ago is fine');
+  assert.equal(net.eligibleForLeads({ ...ok, last_active_at: now - 179 * D }, { now }), true);
+  assert.equal(net.eligibleForLeads({ ...ok, last_active_at: now - 181 * D }, { now }), false, 'over 6 months');
   assert.equal(net.eligibleForLeads(ok, { now, openPlacement: true }), false);
 });
 
@@ -187,7 +189,7 @@ test('soft leads are masked: first name + last initial, no phone number, ranked 
   const names = rows.map((r) => r.name);
   assert.ok(!names.includes('Ramesh G.'), 'placed worker never shown');
   assert.ok(!names.includes('Deepak S.'), 'said no to other jobs: never shown');
-  assert.ok(!names.includes('Sagar B.'), 'inactive for 45 days: not shown');
+  assert.ok(!names.includes('Sagar B.'), 'inactive for over 6 months: not shown');
   assert.ok(!names.includes('Tushar M.'), 'not looking: not shown');
 });
 
@@ -222,6 +224,50 @@ test('a worker who says no on the invite call stays locked and costs nothing', a
   assert.throws(() => net.revealContact('quickstaff', lr.id));
   const unlocked = store.db.prepare("SELECT COUNT(*) n FROM billing_events WHERE kind = 'lead_unlocked' AND ref = ?").get(lr.id).n;
   assert.equal(unlocked, 0);
+});
+
+test('workers Kaamyab already called stay on the list with how the call went; only "no answer" can be called again', () => {
+  const start = net.softLeads('quickstaff', 'job-214');
+  const lead = start.network.find((r) => !['Mangesh L.', 'Prakash J.'].includes(r.name) && net.workerHistory('quickstaff', r.id).events.length === 0);
+  assert.ok(lead, 'someone left to call for 214');
+  const [lr] = net.requestLeads('quickstaff', 'job-214', [lead.id]);
+  let l = net.softLeads('quickstaff', 'job-214');
+  assert.ok(![...l.own, ...l.network].some((r) => r.id === lead.id), 'no longer counted as someone to call');
+  let row = l.called.find((r) => r.id === lead.id);
+  assert.equal(row?.call.status, 'calling', 'still listed, with the call status');
+  assert.equal(row.canCall, false);
+  assert.equal(net.requestLeads('quickstaff', 'job-214', [lead.id]).length, 0, 'never two calls at once');
+  // Earlier tests: Mangesh said yes, Prakash said no. Both stay listed; neither can be called again.
+  const yes = l.called.find((r) => r.call.status === 'accepted');
+  assert.match(yes?.name || '', /^Mangesh [^ .]{2,}$/, 'full name once they said yes');
+  assert.equal(l.called.find((r) => r.name === 'Prakash J.')?.call.status, 'declined');
+  assert.ok(l.called.every((r) => !('phone' in r)), 'no phone number in the list');
+  // No answer after 3 tries: can be called again, and the history keeps both calls.
+  store.db.prepare("UPDATE lead_requests SET status = 'no_answer', tries = 3 WHERE id = ?").run(lr.id);
+  row = net.softLeads('quickstaff', 'job-214').called.find((r) => r.id === lead.id);
+  assert.equal(row.canCall, true);
+  assert.equal(net.requestLeads('quickstaff', 'job-214', [lead.id]).length, 1);
+  row = net.softLeads('quickstaff', 'job-214').called.find((r) => r.id === lead.id);
+  assert.equal(row.call.status, 'calling');
+  assert.equal(row.call.times, 2);
+  const h = net.workerHistory('quickstaff', lead.id);
+  assert.equal(h.counts.weCalled, 2);
+  assert.deepEqual(h.events.filter((e) => e.kind === 'we_called').map((e) => e.status).sort(), ['calling', 'no_answer']);
+  assert.equal(h.worker.phone, null, 'number stays locked until they say yes');
+  assert.match(h.worker.name, /^\S+( \S\.)?$/);
+});
+
+test('worker history: shows the number after a yes, and only this agency\'s calls', () => {
+  const mangesh = net.workerByPhone('9822041737');
+  const h = net.workerHistory('quickstaff', mangesh.id);
+  assert.equal(h.worker.phone, '9822041737');
+  const ev = h.events.find((e) => e.kind === 'we_called' && e.status === 'accepted');
+  assert.equal(ev?.job?.number, '214');
+  assert.ok(ev.candidateId, 'scorecard link once they said yes');
+  const other = net.workerHistory('securserve', mangesh.id);
+  assert.equal(other.events.length, 0, 'another agency never sees these calls');
+  assert.equal(other.worker.phone, null);
+  assert.throws(() => net.workerHistory('quickstaff', 'no-such-worker'), /not found/i);
 });
 
 // ------------------------------------------------------------------ placements
@@ -281,4 +327,29 @@ test('line call in LLM mode: before a job is picked the turn runs on the rules, 
   assert.equal(calls.length, 0, 'no model call before the job is known');
   await submitTurn(id, { text: 'हाँ', confidence: 0.9 }, { converse });
   assert.equal(calls.length, 1, 'the model is asked once the job is known');
+});
+
+test('calls for a job: masked until yes, with fit from the last call until this call has one', () => {
+  const list = net.leadRequestsForJob('quickstaff', 'job-214');
+  assert.ok(list.length > 0);
+  for (const l of list) {
+    assert.ok(l.candidateId, 'every call opens a scorecard');
+    assert.ok(l.initials && l.language !== undefined && typeof l.summary === 'string');
+    if (l.status !== 'accepted') assert.equal(l.phone, null, 'no number before yes');
+  }
+  const waiting = list.find((l) => l.status !== 'accepted');
+  const sc = agency.scorecard('quickstaff', waiting.candidateId);
+  assert.equal(sc.locked, true);
+  assert.equal(sc.phone, null);
+  assert.match(sc.name, /^\S+ \S\.$/, 'first name and last initial only');
+  assert.equal(sc.lead.status, waiting.status);
+  assert.ok(sc.profile, 'a call that did not reach the must-haves shows the profile fit');
+  assert.equal(sc.profile.fit.pct, waiting.fit);
+  assert.ok(sc.profile.must.length > 0 && sc.profile.must.every((m) => m.label && m.evidence));
+  const yes = list.find((l) => l.status === 'accepted');
+  if (yes) {
+    const open = agency.scorecard('quickstaff', yes.candidateId);
+    assert.equal(open.locked, false);
+    assert.ok(open.phone);
+  }
 });

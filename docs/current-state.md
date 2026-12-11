@@ -47,7 +47,8 @@ Logins:
 | `agency.js` | Agency screens: Today, paste-a-listing parser, share kit (WhatsApp text in 3 languages, job link), candidates by tab, scorecard, job link, call request |
 | `network.js` | Soft leads: eligible masked leads, lead requests, contact reveal only after a yes, billing log (record only) |
 | `service.js` | Jobs, sessions, workers, placements, per-call tokens |
-| `billing.js` | Packs: shortlisted candidates per 30 days, calls included, carry-over, extras, the fit-rate warning (record only) |
+| `shop.js` | Shops and small businesses: sign-up by mobile number, call requests without a posted job (a private job per set of terms), shop leads and Plans |
+| `billing.js` | Packs: shortlisted candidates per 30 days, calls included, carry-over, extras, the fit-rate warning; contacts for the Kaamyab network (`CONTACT_PLANS`, `contactBalance`, `buyContacts`, `callLeads`: 1 contact per network worker called, ₹499 per network yes) (record only) |
 | `pg-store.js` | Hosted Postgres (`DATABASE_URL`): loads the saved copy into SQLite at start (before seeding), saves the whole database as one row every 5 s when something changed and on SIGTERM/SIGINT, refuses to start if Postgres is unreachable, and stops saving if a newer instance takes over |
 | `db.js` | `node:sqlite` schema: `jobs`, `candidates`, `turns`, `users`, `sessions`, `agencies`, `workers`, `placements`, `lead_requests`, `billing_events`, `line_stats`, `confirm_calls` |
 | `auth.js`, `limits.js` | Logins; usage limits for a public link (over a limit, the call runs in Demo mode) |
@@ -62,7 +63,7 @@ Logins:
 | Public | `GET /api/status`, `GET /api/line/:slug/jobs/:num`, `POST /api/line/:slug/jobs/:num/call`, `POST /api/line/:slug/try` |
 | Sarvam | `POST /api/voice/sarvam/start`, `POST /api/voice/sarvam/turn` (header `X-Kaamyab-Key`), `POST /api/webhooks/sarvam-inbound`, `POST /api/webhooks/sarvam-voice/:id`, `POST /api/webhooks/sarvam-confirm/:id` |
 | Calls | `/api/sessions/:id/*`, allowed for that call's worker, the admin, or a per-call token |
-| Agency | `/api/admin/*`, covering today, board (Jobs screen), parse-listing, jobs, jobs/:id/seen, share, trades, candidates, scorecards, soft-leads, lead-requests, placements, plan, callers, billing and phone-line |
+| Agency | `/api/admin/*`, covering today, board (Jobs screen), parse-listing, jobs, jobs/:id/seen, share, trades, candidates, scorecards, soft-leads, lead-requests, placements, plan, contacts (buy), callers, billing and phone-line |
 | Worker app | `/api/w/*` |
 
 ## Web (`web/src/`)
@@ -72,12 +73,17 @@ Agency screens and the admin login are in English, Hindi or Marathi, picked with
 | Screen | Route | File |
 |---|---|---|
 | Today | `/admin` | `screens/agency/Today.jsx` |
-| Jobs (Long-term, Short-term, Closed), New job | `/admin/jobs`, `/admin/jobs/new` | `AgJobs.jsx`, `NewJobV3.jsx` |
+| Jobs (Long-term, Short-term, Closed), New job (short form + "More details"; search or add any role via `GET/POST /api/admin/roles`, `server/custom-roles.js`) | `/admin/jobs`, `/admin/jobs/new` | `AgJobs.jsx`, `NewJobV3.jsx`, `RolePicker.jsx` |
 | Get candidates | `/admin/jobs/:id/share` | `GetCandidates.jsx` |
 | Applications (original job-dashboard layout: job header, four numbers, status tabs, one row per caller with phone) and the scorecard page (navy header, contact, must-have tiles, answers, the call) | `/admin/jobs/:id/candidates`, `/admin/jobs/:id/candidates/:cid`; `/admin/candidates/:id` for callers with no job | `Candidates.jsx`, `CandidatePage.jsx` |
-| Kaamyab leads: For a job, Skilled trades, Unskilled trades (`tradeLeads(agency, { kind })` in `server/network.js`); calls to them | `/admin/leads?job=`, `/admin/leads?view=trades`, `/admin/leads?view=unskilled`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
+| Hire from the Kaamyab network (card on the Jobs screen; `softLeads` in `server/network.js`) | `/admin/jobs/network?job=` (old `/admin/leads?job=` redirects here) | `HireNetwork.jsx`, `ForJob` in `SoftLeads.jsx` |
+| Calls Kaamyab made for a job, in the candidates layout; a row opens the scorecard, masked until yes (`leadRequestsForJob` in `server/network.js`, `scorecard` in `server/agency.js` adds `profile`) | `/admin/jobs/:id/lead-requests` → `/admin/jobs/:id/candidates/:cid` | `LeadRequests.jsx`, `CandidatePage.jsx` |
+| Kaamyab leads: Skilled trades, Unskilled trades (`tradeLeads(agency, { kind })` in `server/network.js`); calls to them | `/admin/leads`, `/admin/leads?view=unskilled`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
+| Worker history: one worker's calls with this agency (theirs, Kaamyab's for you, each retry) and jobs joined, with Back. Workers already called stay in Kaamyab leads with the call status; only "no answer" can be called again (`workerHistory`, `softLeads().called` in `server/network.js`) | `/admin/workers/:id` | `WorkerHistory.jsx` |
 | All callers | `/admin/callers` | `AllCallers.jsx` |
-| Plan (packs) | `/admin/plan` | `Plan.jsx` |
+| Plan (packs, contacts for the network) | `/admin/plan` (`#contacts`) | `Plan.jsx` |
+| Shop login | `/shop/login` | `ShopLogin.jsx` |
+| Shop: Kaamyab leads, Plans | `/shop/leads`, `/shop/plan` | `SoftLeads.jsx` (`ShopLeads`), `Plan.jsx` (`ShopPlan`) |
 | Front door | `/`: "I'm looking for work" or "Recruiter login" | `screens/Welcome.jsx` |
 | Worker app | `/login` (language → mobile + code → name), `/jobs`, `/jobs/:id`, `/my`, `/account` | `WorkerLogin.jsx`, `JobList.jsx`, `JobDetail.jsx`, `MyJobs.jsx`, `Account.jsx` |
 | Job link (worker) | `/j/:agency/:num` opens that job in the worker app | `screens/JobLinkRedirect.jsx` (`JobLink.jsx`, the no-login page, is no longer routed) |

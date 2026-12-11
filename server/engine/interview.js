@@ -1,6 +1,6 @@
 // The Kaamyab interview engine: a server-side state machine.
 //
-//   job call:   consent -> area -> shift -> aadhaar -> age -> READ-BACK -> q1 -> q2 -> pay -> join
+//   job call:   consent -> area -> shift -> aadhaar -> age -> READ-BACK -> q1 -> q2 -> q3 -> pay -> join
 //   hiring line: language -> area -> work -> pick (up to 3 jobs read out) -> shift -> aadhaar -> age -> READ-BACK -> ...
 //   then (both): other_roles -> travel -> questions -> TERMS (pay, shift, days, no fee) -> pool consent -> slot -> end
 //   a must-have fails -> offer other jobs -> pay -> join -> ... ; no other job -> pool consent -> end (not fit)
@@ -48,17 +48,17 @@ const MAX_KM = 10;
 const LOW_CONFIDENCE = 0.55;
 const AI_CONFIDENCE = 0.7; // a model's reading counts as "fairly sure", never as certain
 const MAX_ASIDES = 3; // worker questions / off-topic turns answered mid-step, per call
-const ASIDE_STEPS = new Set(['area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'terms', 'pool', 'offer', 'slot']);
+const ASIDE_STEPS = new Set(['area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'q1', 'q2', 'q3', 'pay', 'join', 'other_roles', 'travel', 'terms', 'pool', 'offer', 'slot']);
 const SCRIPTED_TOPICS = new Set(['pay', 'timing', 'weekly_off', 'pf', 'work', 'location', 'documents', 'food', 'stay']); // answered from the job by prompts.json
 // LLM TurnResult names -> the engine's own names.
 const INTENT_OF = { ANSWER: 'answer', JOB_QUESTION: 'question', REPEAT_REQUEST: 'repeat', CLARIFICATION_NEEDED: 'unclear', HUMAN_REQUEST: 'human', OFF_TOPIC: 'offtopic', UNCLEAR: 'unclear', JOB_CHANGE: 'change' };
 const TOPIC_OF = { work: 'work', pay: 'pay', shift: 'timing', weekly_off: 'weekly_off', location: 'location', pf: 'pf', documents: 'documents', food: 'food', stay: 'stay', other: 'other' };
-const STEP_OF_SLOT = { area: 'area', shift_ok: 'shift', aadhaar: 'aadhaar', age: 'age', expected_pay: 'pay', joining_date: 'join', role_q1: 'q1', role_q2: 'q2' };
-const STEP_ORDER = ['language', 'name', 'consent', 'area', 'work', 'pick', 'prefer', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'readback', 'q1', 'q2', 'pay', 'join', 'other_roles', 'travel', 'questions', 'terms', 'pool', 'slot'];
-const COLLECT_STEPS = new Set(['consent', 'area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'q1', 'q2', 'pay', 'join']);
+const STEP_OF_SLOT = { area: 'area', shift_ok: 'shift', aadhaar: 'aadhaar', age: 'age', expected_pay: 'pay', joining_date: 'join', role_q1: 'q1', role_q2: 'q2', role_q3: 'q3' };
+const STEP_ORDER = ['language', 'name', 'consent', 'area', 'work', 'pick', 'prefer', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'readback', 'q1', 'q2', 'q3', 'pay', 'join', 'other_roles', 'travel', 'questions', 'terms', 'pool', 'slot'];
+const COLLECT_STEPS = new Set(['consent', 'area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'q1', 'q2', 'q3', 'pay', 'join']);
 
 // Progress bar on the call screen has 9 segments.
-const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, prefer: 1, dates: 2, shift: 2, aadhaar: 2, age: 3, read: 3, police: 3, readback: 3, correct: 3, q1: 4, q2: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, pool: 8, offer: 8, slot: 8, end: 9, g_work: 2, g_exp: 3, g_aadhaar: 4, g_age: 5, g_pay: 6, g_join: 7 };
+const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, prefer: 1, dates: 2, shift: 2, aadhaar: 2, age: 3, read: 3, police: 3, readback: 3, correct: 3, q1: 4, q2: 4, q3: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, pool: 8, offer: 8, slot: 8, end: 9, g_work: 2, g_exp: 3, g_aadhaar: 4, g_age: 5, g_pay: 6, g_join: 7 };
 export const PROGRESS_STEPS = 9;
 
 // Which steps expect a yes/no answer (the UI shows quick-reply buttons for these).
@@ -69,7 +69,10 @@ const FAMILY_OF = { security_guard: 'security', security_supervisor: 'security',
 const FAMILIES = ['security', 'housekeeping', 'warehouse', 'delivery'];
 // Hiring-line steps where "I want a different job" takes the caller back to the job list. Not the
 // steps that ask about other work on purpose (other_roles, pool) or come before a job is chosen.
-const CHANGE_STEPS = new Set(['pick', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'readback', 'correct', 'q1', 'q2', 'pay', 'join', 'travel', 'questions', 'terms', 'offer', 'slot']);
+// Role questions: up to three per job (q1, q2, q3), asked in order after the read-back.
+const qIndex = (step) => Number(step.slice(1)) - 1;
+const afterQ = (step, job) => (job.questions.length > qIndex(step) + 1 ? `q${qIndex(step) + 2}` : 'pay');
+const CHANGE_STEPS = new Set(['pick', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'readback', 'correct', 'q1', 'q2', 'q3', 'pay', 'join', 'travel', 'questions', 'terms', 'offer', 'slot']);
 
 const YES_WORD = { hi: 'हाँ', mr: 'हो', en: 'Yes' };
 const NO_WORD = { hi: 'नहीं', mr: 'नाही', en: 'No' };
@@ -234,8 +237,9 @@ export function promptFor(state, ctx) {
     case 'correct':
       return bot(state, 'correct_which', both, { expect: 'free' });
     case 'q1':
-    case 'q2': {
-      const q = job.questions[state.step === 'q1' ? 0 : 1];
+    case 'q2':
+    case 'q3': {
+      const q = job.questions[qIndex(state.step)];
       if (m !== 'ask') return bot(state, 'q_simpler', both, { expect });
       return botRaw(state, state.step, q[state.lang] || q.en, q.en, { expect });
     }
@@ -612,10 +616,11 @@ function applyPending(s, ctx) {
       case 'dates': case 'read': case 'police': s.answers[s.step] = { ok: p.ok, text: p.text }; nextAfterMust(s, ctx); break;
       case 'age': s.answers.age = { value: p.value, adult: p.value >= 18, text: p.text }; nextAfterMust(s, ctx); break;
       case 'q1':
-      case 'q2': {
-        const q = job.questions[s.step === 'q1' ? 0 : 1];
+      case 'q2':
+      case 'q3': {
+        const q = job.questions[qIndex(s.step)];
         s.answers[s.step] = { text: p.text, text_en: p.text_en, unclear: false, label: q.label };
-        goTo(s, s.step === 'q1' && job.questions.length > 1 ? 'q2' : 'pay');
+        goTo(s, afterQ(s.step, job));
         break;
       }
       case 'pay': s.answers.pay = { value: p.value, text: p.text }; goTo(s, 'join'); break;
@@ -638,7 +643,7 @@ function rulesHeardAnswer(s, text, lang) {
     case 'pay': return !!extractPay(text, lang).value;
     case 'join': return !!extractJoinDate(text).value;
     case 'slot': return ynHit || extractChoice(text, [[], []]) !== null || !!extractJoinDate(text).value;
-    case 'q1': case 'q2': return false; // free answers: only the model can tell an answer from a question
+    case 'q1': case 'q2': case 'q3': return false; // free answers: only the model can tell an answer from a question
     default: return ynHit;
   }
 }
@@ -735,9 +740,9 @@ function switchJob(s, ctx, change, text, messages) {
   if (a.otherRoles && a.otherRoles.ok !== null && a.otherRoles.ok !== undefined) keep.other_roles = a.otherRoles;
   if (a.travel) keep.travel = a.travel;
   const pending = { ...(s.pending || {}) };
-  for (const k of ['shift', 'q1', 'q2']) delete pending[k];
+  for (const k of ['shift', 'q1', 'q2', 'q3']) delete pending[k];
   s.pending = { ...pending, ...keep };
-  for (const k of ['shift', 'aadhaar', 'age', 'readbackConfirmed', 'q1', 'q2', 'pay', 'join', 'otherRoles', 'travel', 'terms']) delete a[k];
+  for (const k of ['shift', 'aadhaar', 'age', 'readbackConfirmed', 'q1', 'q2', 'q3', 'pay', 'join', 'otherRoles', 'travel', 'terms']) delete a[k];
   Object.assign(s, { jobId: null, originalJobId: null, failed: [], review: [], offers: [], offerIdx: 0, rematchJobId: null, slot: null, slotTry: 0, returnToReadback: false, corrections: 0, noJob: false, questionRounds: 0 });
   messages.push(bot(s, 'switch_ack', {}));
   startPick(s, ctx, change.want, messages, { exclude: change.exclude, skip: s.declinedJobs || [] });
@@ -1105,9 +1110,10 @@ export function respond(state, input, ctx) {
     }
 
     case 'q1':
-    case 'q2': {
+    case 'q2':
+    case 'q3': {
       const words = normalize(text).split(' ').filter(Boolean).length;
-      const label = job.questions[s.step === 'q1' ? 0 : 1].label;
+      const label = job.questions[qIndex(s.step)].label;
       if (words >= 2 && sttConf >= 0.4) {
         s.answers[s.step] = { text, text_en: candidate.text_en, unclear: false, label };
       } else if (s.tries === 0) {
@@ -1125,7 +1131,7 @@ export function respond(state, input, ctx) {
         s.answers[s.step] = { text: combined, text_en: candidate.text_en, unclear, label };
         if (unclear) addReview(s, `"${label}" answer unclear`);
       }
-      goTo(s, s.step === 'q1' && job.questions.length > 1 ? 'q2' : 'pay');
+      goTo(s, afterQ(s.step, job));
       break;
     }
 

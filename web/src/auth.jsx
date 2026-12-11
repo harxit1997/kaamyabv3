@@ -18,15 +18,18 @@ function storedLang() {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(undefined); // undefined = still loading
   const [admin, setAdmin] = useState(undefined);
+  const [shop, setShop] = useState(undefined);
   const [adminHint, setAdminHint] = useState(null);
   const [lang, setLangState] = useState(storedLang());
   const [expired, setExpired] = useState(null); // 'user' | 'admin' | null
 
   const refresh = useCallback(async () => {
-    const [u, a] = await Promise.all([
+    const [u, a, s] = await Promise.all([
       api.get('/auth/user/me').catch(() => ({ user: null })),
       api.get('/auth/admin/me').catch(() => ({ admin: null })),
+      api.get('/auth/shop/me').catch(() => ({ shop: null })),
     ]);
+    setShop(s.shop);
     setUser(u.user);
     if (u.user?.lang) setLangState(u.user.lang);
     setAdmin(a.admin);
@@ -39,11 +42,16 @@ export function AuthProvider({ children }) {
   // then redirects to the matching login screen.
   const userRef = useRef(user);
   const adminRef = useRef(admin);
+  const shopRef = useRef(shop);
+  shopRef.current = shop;
   userRef.current = user;
   adminRef.current = admin;
   useEffect(() => {
     const onUnauthorized = (e) => {
-      if (e.detail === 'admin') {
+      if (e.detail === 'shop') {
+        if (shopRef.current) setExpired('shop');
+        setShop(null);
+      } else if (e.detail === 'admin') {
         if (adminRef.current) setExpired('admin');
         setAdmin(null);
       } else {
@@ -72,6 +80,12 @@ export function AuthProvider({ children }) {
     setUser(null);
     setExpired(null);
   };
+  const loginShop = (s) => { setShop(s); setExpired(null); };
+  const logoutShop = async () => {
+    await api.post('/auth/shop/logout').catch(() => {});
+    setShop(null);
+    setExpired(null);
+  };
   const logoutAdmin = async () => {
     await api.post('/auth/admin/logout').catch(() => {});
     setAdmin(null);
@@ -80,8 +94,8 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={{
-      user, admin, adminHint, lang, setLang, refresh, expired,
-      loginUser, loginAdmin, logoutUser, logoutAdmin,
+      user, admin, shop, adminHint, lang, setLang, refresh, expired,
+      loginUser, loginAdmin, logoutUser, logoutAdmin, loginShop, logoutShop,
       // kept for screens that update the user record directly
       setUser, setAdmin,
     }}>
@@ -114,6 +128,15 @@ export function RequireAdmin({ children }) {
   return children;
 }
 
+/** Shop pages (small businesses): send to the shop login first. */
+export function RequireShop({ children }) {
+  const { shop } = useAuth();
+  const loc = useLocation();
+  if (shop === undefined) return <Loading />;
+  if (!shop) return <Navigate to="/shop/login" replace state={{ from: loc.pathname }} />;
+  return children;
+}
+
 /** Call screens: the worker who applied, or the admin watching. */
 export function RequireAnyLogin({ children }) {
   const { user, admin } = useAuth();
@@ -126,7 +149,7 @@ export function RequireAnyLogin({ children }) {
 /** Login screens: already logged in? Go straight on. */
 export function GuestOnly({ kind, to, children }) {
   const auth = useAuth();
-  const who = kind === 'admin' ? auth.admin : auth.user;
+  const who = kind === 'admin' ? auth.admin : kind === 'shop' ? auth.shop : auth.user;
   const loc = useLocation();
   if (who === undefined) return <Loading />;
   if (who) return <Navigate to={loc.state?.from || to} replace />;

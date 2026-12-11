@@ -90,7 +90,7 @@ export function daysText(job, L) {
 export function JobFacts({ job, L, full = false }) {
   return (
     <ul className="facts-list">
-      <li><span className="fi pay"><IndianRupee size={18} /></span><div><small>{tr('pay', L)}</small><b>{rupee(job.pay)}{tr('perMonth', L)}{job.pf ? ` + PF` : ''}</b></div></li>
+      <li><span className="fi pay"><IndianRupee size={18} /></span><div><small>{tr('pay', L)}</small><b>{rupee(job.pay)}{tr(job.payUnit === 'day' ? 'perDay' : 'perMonth', L)}{job.pf ? ` + PF` : ''}</b></div></li>
       <li><span className="fi"><Clock size={18} /></span><div><small>{tr('hours', L)}</small><b>{job.shift}</b></div></li>
       {full && <li><span className="fi"><CalendarDays size={18} /></span><div><small>{tr('workDays', L)}</small><b>{daysText(job, L)}</b></div></li>}
       <li><span className="fi"><MapPin size={18} /></span><div><small>{tr('location', L)}</small><b>{full ? `${job.area}, ${job.address}` : job.area}</b></div></li>

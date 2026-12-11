@@ -6,7 +6,8 @@ import { useT } from './lang.jsx';
 // calls). Kaamyab's lines show as they would be spoken on the phone; the recruiter answers for the
 // worker. The same engine decides the outcome as on a real call.
 // `lead`: the short availability call for a Kaamyab lead (engine/confirm.js, kind 'lead').
-export default function ConfirmCall({ call, onClose, lead = false }) {
+// `base`: '/admin', or '/shop' for a shop owner.
+export default function ConfirmCall({ call, onClose, lead = false, base = '/admin' }) {
   const t = useT();
   const ref = useRef(null);
   const [lines, setLines] = useState([]);
@@ -20,7 +21,7 @@ export default function ConfirmCall({ call, onClose, lead = false }) {
 
   useEffect(() => {
     ref.current?.showModal();
-    api.post(`/admin/confirm-calls/${call.id}/start`, {})
+    api.post(`${base}/confirm-calls/${call.id}/start`, {})
       .then((r) => { setLines([{ who: 'agent', text: r.say }]); setDone(r.done); })
       .catch((e) => setError(e.message))
       .finally(() => setBusy(false));
@@ -30,7 +31,7 @@ export default function ConfirmCall({ call, onClose, lead = false }) {
     setBusy(true);
     setError('');
     try {
-      const r = await api.post(`/admin/confirm-calls/${call.id}/turn`, body);
+      const r = await api.post(`${base}/confirm-calls/${call.id}/turn`, body);
       setLines((l) => [...l, ...(shown ? [{ who: 'worker', text: shown }] : []), ...(r.say ? [{ who: 'agent', text: r.say }] : [])]);
       if (r.done) { setDone(true); setOutcome(r.call.status); }
       setText('');

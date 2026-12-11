@@ -1,17 +1,19 @@
-// Logins for the two kinds of people who use Kaamyab:
+// Logins for the people who use Kaamyab:
 //  - Admin (recruiter): email + password. One admin account from the environment, with demo
 //    defaults so the app still starts with no .env.
 //  - Worker (end user): mobile number + 4-digit one-time code, plus their name the first time.
 //    Many workers cannot read well, so there is no password to remember. This prototype has no
 //    SMS provider, so the code is returned to the screen ("demo code") instead of being texted.
+//  - Shop (small business): the same mobile number + code, plus the shop name and area the first
+//    time (server/shop.js). Its session subject is the shop's id.
 //
 // Sessions are random tokens in httpOnly cookies; only a SHA-256 hash of the token is stored.
 
 import { createHash, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import * as store from './db.js';
 
-const COOKIE = { admin: 'kb_admin', user: 'kb_user' };
-const SESSION_DAYS = { admin: 7, user: 60 };
+const COOKIE = { admin: 'kb_admin', user: 'kb_user', shop: 'kb_shop' };
+const SESSION_DAYS = { admin: 7, user: 60, shop: 30 };
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_TRIES = 5;
 
@@ -102,8 +104,9 @@ function sessionSubject(req, kind) {
   return store.getSession(sha(token), kind)?.subject || null;
 }
 
-/** Attaches req.admin / req.user when the matching cookie holds a valid session. */
+/** Attaches req.admin / req.user / req.shopId when the matching cookie holds a valid session. */
 export function loadAuth(req, res, next) {
+  req.shopId = sessionSubject(req, 'shop');
   req.admin = sessionSubject(req, 'admin') ? { email: adminAccount().email } : null;
   const uid = sessionSubject(req, 'user');
   req.user = uid ? store.getUser(uid) : null;

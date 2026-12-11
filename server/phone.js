@@ -35,6 +35,7 @@ export function callVariables(c) {
     interview_slots: (job.slots || []).map((sl) => slotText(sl, c.lang)).join(' ; '),
     role_question_1: q(0),
     role_question_2: q(1),
+    role_question_3: q(2),
     checks: ['distance', 'shift', 'aadhaar', 'age'].filter((m) => job.must_haves?.[m] !== false).join(', '),
   };
 }
@@ -65,6 +66,7 @@ function answerFor(state, v) {
     case 'readback': return 'yes'; // the phone agent confirms answers in its own words
     case 'q1': return pick('role_answer_1');
     case 'q2': return pick('role_answer_2');
+    case 'q3': return pick('role_answer_3');
     case 'pay': return pick('expected_pay');
     case 'join': return pick('join_date');
     case 'questions': return pick('candidate_questions') ?? 'no';

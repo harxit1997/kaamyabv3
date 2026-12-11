@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { X } from 'lucide-react';
 import { api } from '../../api.js';
 import Shell, { ErrorBox, Loading, ago } from './Shell.jsx';
 import { adminLocale, useT } from './lang.jsx';
@@ -20,12 +19,9 @@ function trend(t, now, prev) {
   return now > prev ? t('up from {n} last week', { n: prev }) : t('down from {n} last week', { n: prev });
 }
 
-/** First-run guide: the four steps of using Kaamyab, each a link. Closed for good once dismissed. */
+/** The four steps of using Kaamyab, each a link. Always shown; it cannot be closed. */
 function HowItWorks() {
   const t = useT();
-  const [open, setOpen] = useState(() => localStorage.getItem('kaamyab.guide') !== 'closed');
-  if (!open) return null;
-  const close = () => { localStorage.setItem('kaamyab.guide', 'closed'); setOpen(false); };
   const steps = [
     [t('Add a job'), t('What work, where, the pay, and who can do it.'), '/admin/jobs/new', t('New job')],
     [t('Share your hiring number'), t('Send it on WhatsApp or put it on a poster. Workers just call it.'), '/admin/jobs', t('Jobs')],
@@ -34,10 +30,7 @@ function HowItWorks() {
   ];
   return (
     <section className="guide card card-pad" aria-label={t('How Kaamyab works')}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <div><h2>{t('How Kaamyab works')}</h2><p className="card-sub" style={{ margin: '4px 0 0' }}>{t('Four steps. Kaamyab does the third one for you.')}</p></div>
-        <button className="btn btn-ghost btn-sm" onClick={close} aria-label={t('Close this guide')}><X size={16} /> {t('Close')}</button>
-      </div>
+      <div><h2>{t('How Kaamyab works')}</h2><p className="card-sub" style={{ margin: '4px 0 0' }}>{t('Four steps. Kaamyab does the third one for you.')}</p></div>
       <ol className="guide-steps">
         {steps.map(([title, s, to, cta], i) => (
           <li key={i}>

@@ -10,9 +10,39 @@ export const useAgency = () => useContext(AgencyCtx);
 
 let cached = null;
 
-/** The agency console: sidebar with the hiring line, the language switch on top, then the page. */
-export default function Shell({ children }) {
-  return <AdminLangProvider><ShellInner>{children}</ShellInner></AdminLangProvider>;
+/**
+ * The agency console: sidebar with the hiring line, the language switch on top, then the page.
+ * With `shop`, the shop console: only Kaamyab leads and Plans, and no hiring line.
+ */
+export default function Shell({ children, shop = false }) {
+  return <AdminLangProvider>{shop ? <ShopShell>{children}</ShopShell> : <ShellInner>{children}</ShellInner>}</AdminLangProvider>;
+}
+
+function ShopShell({ children }) {
+  const t = useT();
+  const [me, setMe] = useState(null);
+  useEffect(() => { api.get('/shop/me').then(setMe).catch(() => {}); }, []);
+  const nav = [['/shop/leads', Network, t('Kaamyab leads')], ['/shop/plan', Wallet, t('Plans')]];
+  return (
+    <AgencyCtx.Provider value={me ? { ...me, shop: true } : { shop: true }}>
+      <div className="ag" lang={t.lang}>
+        <aside className="ag-side">
+          <div className="ag-logo">kaamyab</div>
+          <nav className="ag-nav" aria-label={t('Main')}>
+            {nav.map(([to, Icon, label]) => <NavLink key={to} to={to} end><Icon size={19} strokeWidth={1.6} />{label}</NavLink>)}
+          </nav>
+          <div className="ag-foot">
+            {me && <div>{me.name}<div className="sub">{me.mobile}</div></div>}
+            <div style={{ marginTop: 12 }}><NavLink to="/shop/logout">{t('Log out')}</NavLink></div>
+          </div>
+        </aside>
+        <main className="ag-main">
+          <div className="ag-top"><LangSwitch /></div>
+          {children}
+        </main>
+      </div>
+    </AgencyCtx.Provider>
+  );
 }
 
 function ShellInner({ children }) {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarDays, ClipboardList, Power, RotateCcw, Search, X } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { CalendarDays, ClipboardList, Power, RotateCcw, Search, Users, X } from 'lucide-react';
 import { api } from '../../api.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Shell, { ErrorBox, Loading, ago, useAgency } from './Shell.jsx';
@@ -12,7 +12,7 @@ export function useAgencyJobs() {
   const [jobs, setJobs] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
-    if (!agency) return;
+    if (!agency || agency.shop) return; // a shop has no posted jobs
     api.get('/admin/jobs')
       .then((all) => setJobs(all.filter((j) => j.agencyId === agency.id).sort((a, b) => Number(b.number) - Number(a.number))))
       .catch((e) => setError(e.message));
@@ -159,6 +159,13 @@ function JobsInner() {
           <p className="subtitle">{t('Open a job to see everyone who called, their call results and contact details.')}</p>
         </div>
       </div>
+      <section className="card card-pad net-card">
+        <div>
+          <h2>{t('Need more people for a job?')}</h2>
+          <p className="card-sub">{t('Hire from the Kaamyab network: workers who called you or other agencies before and said they want work. Kaamyab calls the ones you pick; you get their number when they say yes.')}</p>
+        </div>
+        <Link className="btn btn-black" to="/admin/jobs/network"><Users size={16} /> {t('Hire from our network')}</Link>
+      </section>
       <ErrorBox error={error} />
       {!all && !error && <Loading />}
       {all && (

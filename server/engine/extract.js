@@ -446,6 +446,14 @@ const ROLE_WORDS = [
 const ANY_WORDS = ['any', 'anything', 'any job', 'any work', 'koi bhi', 'kuch bhi', 'kahi pan', 'kahihi', 'konatahi', 'कोई भी', 'कुछ भी', 'कोणतंही', 'कोणतेही', 'काहीही', 'काही पण', 'कोणतेपण', 'कुठलंही', 'कोई सी', 'कोई सा', 'koi si', 'koi sa', 'सब', 'sab'];
 export const WAREHOUSE_ROLES = ['picker', 'packer', 'loader'];
 
+/** Lets the hiring line recognise a role an agency added (its name in each language). */
+export function addRoleWords(key, words) {
+  const list = [...new Set(words.map((w) => normalize(w)).filter((w) => w.length > 1))];
+  const have = ROLE_WORDS.find((r) => r.key === key);
+  if (have) have.words = [...new Set([...have.words, ...list])];
+  else if (list.length) ROLE_WORDS.push({ key, words: list });
+}
+
 /** Kinds of work named in an answer: ["security_guard", "warehouse"], or ["any"]. */
 export function extractRoles(text) {
   const norm = normalize(text);

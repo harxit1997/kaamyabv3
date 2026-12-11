@@ -69,7 +69,7 @@ function Inner() {
             <section className="card card-pad tint" style={{ display: 'flex', flexDirection: 'column' }}>
               <h2 style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 16 }}><Layers size={18} strokeWidth={1.6} /> {t('People who already called')}</h2>
               <p style={{ fontSize: 15, lineHeight: 1.6 }}>{t('{n} workers fit this job: {own} of your past callers, {network} who called other agencies. Kaamyab calls the ones you pick; you get the number of each one who says yes.', { n: d.softLeads.own + d.softLeads.network, own: d.softLeads.own, network: d.softLeads.network })}</p>
-              <Link className="btn btn-white btn-block" style={{ marginTop: 'auto' }} to={`/admin/leads?job=${id}`}>{t('Find more on Kaamyab')}</Link>
+              <Link className="btn btn-white btn-block" style={{ marginTop: 'auto' }} to={`/admin/jobs/network?job=${id}`}>{t('Find more on Kaamyab')}</Link>
             </section>
           </div>
 

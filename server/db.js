@@ -150,6 +150,20 @@ db.exec(`
     amount INTEGER NOT NULL DEFAULT 0,
     at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS custom_roles (
+    key TEXT PRIMARY KEY,
+    agency_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS role_questions (
+    id TEXT PRIMARY KEY,
+    role_key TEXT NOT NULL,
+    agency_id TEXT NOT NULL,
+    question TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    deleted_at INTEGER
+  );
   CREATE TABLE IF NOT EXISTS line_stats (
     agency_id TEXT NOT NULL,
     job_id TEXT,
@@ -162,6 +176,8 @@ db.exec(`
     joined INTEGER NOT NULL DEFAULT 0
   );
 `);
+// Databases made before added questions could be deleted.
+try { db.exec('ALTER TABLE role_questions ADD COLUMN deleted_at INTEGER'); } catch { /* column already exists */ }
 for (const col of ['worker_id TEXT', 'agency_id TEXT', 'channel TEXT', 'referred_by TEXT', 'lead_request_id TEXT', 'fit_pct INTEGER', 'intent_pct INTEGER']) {
   try { db.exec(`ALTER TABLE candidates ADD COLUMN ${col}`); } catch { /* column already exists */ }
 }

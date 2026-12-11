@@ -23,7 +23,7 @@ create an agent with:
 - **Languages:** Hindi, Marathi, English. Use the `language` variable to pick the language for the call.
 - **Telephony:** a connection (Exotel, Twilio, Plivo or a Sarvam number). Note its connection id and the agent's phone number.
 - **Input variables** (Kaamyab fills these when it places the call):
-  `candidate_name, language, agency, job_role, job_area, job_address, shift, shift_type, pay, pf, work_days, perks, interview_slots, role_question_1, role_question_2, checks`
+  `candidate_name, language, agency, job_role, job_area, job_address, shift, shift_type, pay, pf, work_days, perks, interview_slots, role_question_1, role_question_2, role_question_3, checks`
 - **Output variables** (the agent fills these during the call; Kaamyab reads them from the webhook):
 
 | Variable | Format |
@@ -33,7 +33,7 @@ create an agent with:
 | `shift_ok` | `yes` / `no` |
 | `has_aadhaar` | `yes` / `no` |
 | `age` | digits, e.g. `24` |
-| `role_answer_1`, `role_answer_2` | the worker's answer, in English |
+| `role_answer_1`, `role_answer_2`, `role_answer_3` | the worker's answer, in English |
 | `expected_pay` | rupees per month, digits, e.g. `16000` |
 | `join_date` | `today`, `tomorrow`, `next week` or a weekday |
 | `candidate_questions` | what they asked, in English, or `no` |
@@ -57,6 +57,7 @@ Ask, one by one, and save each answer in the matching variable:
 Read these four answers back in one sentence and ask if they are correct. Fix anything they correct.
 5. {{role_question_1}} (role_answer_1, in English)
 6. {{role_question_2}} (role_answer_2, in English)
+   {{role_question_3}} (role_answer_3, in English; skip it when the variable is empty)
 7. What monthly pay do you expect? (expected_pay, digits)
 8. When can you start? (join_date)
 9. Do you have any questions? Answer only from these facts: pay {{pay}}, {{work_days}}, perks {{perks}},
