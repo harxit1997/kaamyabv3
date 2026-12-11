@@ -64,8 +64,8 @@ export default {
   'Overtime paid': { hi: 'ओवरटाइम का पैसा', mr: 'ओव्हरटाइमचे पैसे' },
   'Callers often ask about days off, PF, food and a room. The call answers from what you set here.': { hi: 'कॉल करने वाले अक्सर छुट्टी, PF, खाने और कमरे के बारे में पूछते हैं। कॉल पर जवाब वही दिया जाता है जो आप यहाँ भरते हैं।', mr: 'कॉल करणारे बहुतेक वेळा सुट्टी, PF, जेवण आणि खोलीबद्दल विचारतात. कॉलवर उत्तर तेच दिलं जातं जे तुम्ही इथे भरता.' },
 
-  // ---- 4 What the caller needs
-  'What the caller needs': { hi: 'कॉल करने वाले में क्या होना चाहिए', mr: 'कॉल करणाऱ्याकडे काय हवं' },
+  // ---- 4 Candidate requirements
+  'Candidate requirements': { hi: 'उम्मीदवार की ज़रूरतें', mr: 'उमेदवाराच्या अटी' },
   'Must: a no means not fit. Preferred: asked, and shown on the scorecard, but they still go through.': { hi: 'ज़रूरी: ना कहा तो फिट नहीं। पसंदीदा: पूछा जाता है और स्कोरकार्ड पर दिखता है, पर वे आगे बढ़ते हैं।', mr: 'आवश्यक: नाही म्हटलं तर फिट नाही. प्राधान्य: विचारलं जातं आणि स्कोअरकार्डवर दिसतं, पण ते पुढे जातात.' },
   'Must': { hi: 'ज़रूरी', mr: 'आवश्यक' },
   'Preferred': { hi: 'पसंदीदा', mr: 'प्राधान्य' },

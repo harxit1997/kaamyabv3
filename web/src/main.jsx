@@ -18,6 +18,7 @@ import LeadRequests from './screens/agency/LeadRequests.jsx';
 import HireNetwork from './screens/agency/HireNetwork.jsx';
 import WorkerHistory from './screens/agency/WorkerHistory.jsx';
 import Plan, { ShopPlan } from './screens/agency/Plan.jsx';
+import { ShopCallPage, ShopCalls } from './screens/agency/ShopCalls.jsx';
 import AllCallers from './screens/agency/AllCallers.jsx';
 import CandidatePage from './screens/agency/CandidatePage.jsx';
 // Worker
@@ -83,6 +84,8 @@ createRoot(document.getElementById('root')).render(
           <Route path="/shop" element={<Navigate to="/shop/leads" replace />} />
           <Route path="/shop/leads" element={<RequireShop><ShopLeads /></RequireShop>} />
           <Route path="/shop/plan" element={<RequireShop><ShopPlan /></RequireShop>} />
+          <Route path="/shop/calls" element={<RequireShop><ShopCalls /></RequireShop>} />
+          <Route path="/shop/calls/:id" element={<RequireShop><ShopCallPage /></RequireShop>} />
           <Route path="/admin" element={<Navigate to="/admin/today" replace />} />
           <Route path="/admin/reviews" element={<Navigate to="/admin/today" replace />} />
           <Route path="/admin/today" element={admin(<Today />)} />

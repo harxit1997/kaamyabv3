@@ -73,7 +73,7 @@ export function ContactsLeft({ c, to = '/admin/plan#contacts' }) {
  * A worker Kaamyab is still calling: "Call now" / "Call again" on the phone line, or "Play the call
  * (demo)", the same short availability call run here with you answering as the worker.
  */
-function useLeadCall(base, reload, setError) {
+export function useLeadCall(base, reload, setError) {
   const [running, setRunning] = useState(null);
   const [dialing, setDialing] = useState('');
   const play = async (w) => {
@@ -91,7 +91,7 @@ function useLeadCall(base, reload, setError) {
 }
 
 /** The buttons for a worker Kaamyab is still calling (see useLeadCall). */
-function LeadCallButtons({ w, phoneLine, lc }) {
+export function LeadCallButtons({ w, phoneLine, lc }) {
   const t = useT();
   if (w.call?.status !== 'calling') return null;
   return (
@@ -236,7 +236,6 @@ export function ForJob({ jobId: wanted, onPick }) {
     const [label, tone] = CALL[r.call.status] || [r.call.status, ''];
     return <span className="call-tag"><span className={`dot ${tone}`} />{CALL[r.call.status] ? t(label) : label}{withTime ? ` · ${ago(r.call.at)}` : ''}</span>;
   };
-  const first = f?.name?.split(' ')[0];
   const label = (s) => {
     const j = (jobs || []).find((x) => x.id === s.jobId);
     const n = s.own + s.network;
@@ -368,7 +367,6 @@ export function ForJob({ jobId: wanted, onPick }) {
                   )}
                   <div className="side-actions">
                     {f.canCall && f.source === 'network' && !f.call && left < 1 && <Link className="btn btn-accent" to="/admin/plan#contacts">{t('Buy contacts to call')}</Link>}
-                    {f.canCall && !(f.source === 'network' && !f.call && left < 1) && <button className="btn btn-black" disabled={busy} onClick={() => request([f.id])}>{f.call ? t('Call {name} again', { name: first || '' }) : t('Call {name}', { name: first || '' })}</button>}
                     <LeadCallButtons w={f} phoneLine={d.phoneLine} lc={lc} />
                     {f.call?.status === 'accepted' && f.call.candidateId && <Link className="btn btn-black" to={`/admin/jobs/${jobId}/candidates/${f.call.candidateId}`}>{t('Open scorecard')}</Link>}
                     <Link className="btn btn-white" to={`/admin/workers/${f.id}`}>{t('See call history')}</Link>
@@ -422,11 +420,14 @@ function Trades({ kind = 'skilled', shop = false }) {
     return () => clearTimeout(timer);
   }, [warn]);
 
-  const all = (d?.workers || []).filter((w) => !trade || w.tradeKeys.includes(trade));
+  // A shop's list holds only workers not called yet: the called ones are on Call results.
+  const pool = (d?.workers || []).filter((w) => !shop || !w.call);
+  const all = pool.filter((w) => !trade || w.tradeKeys.includes(trade));
   // Two tabs, as on Hire from the network: To call, and Called: see results (newest call first).
   const toCall = all.filter((w) => !w.call);
   const called = all.filter((w) => w.call).sort((a, b) => b.call.at - a.call.at);
-  const rows = tab === 'called' ? called : toCall;
+  // A shop sees only who is left to call here; everyone called is on Call results (ShopCalls.jsx).
+  const rows = tab === 'called' && !shop ? called : toCall;
   const callable = rows.filter((w) => w.canCall);
   const stillCalling = (d?.workers || []).some((w) => w.call?.status === 'calling');
   // Calls finish in the background; refresh the statuses while any is still going.
@@ -493,7 +494,7 @@ function Trades({ kind = 'skilled', shop = false }) {
   const soon = all.filter((w) => SOON.has(w.joinKey)).length;
   const nameOf = (x) => (!skilled && ALSO[x.key] ? t(ALSO[x.key]) : x.name);
   const tradeName = trade ? nameOf(d?.trades.find((x) => x.key === trade) || {}) : null;
-  const chips = (d?.trades || []).filter((x) => skilled || x.count > 0);
+  const chips = (d?.trades || []).map((x) => ({ ...x, count: shop ? pool.filter((w) => w.tradeKeys.includes(x.key)).length : x.count })).filter((x) => skilled || x.count > 0);
   const years = (n) => (n ? t(n === 1 ? '1 year' : '{n} years', { n }) : null);
   const pay = (w) => (w.expectedPay ? `${rupees(w.expectedPay)} ${t(UNIT[w.payUnit] || 'expects a month')}` : t('Pay not said'));
   const start = (w) => [JOIN[w.joinKey], WORK[w.workType]].filter(Boolean).map((x) => t(x)).join(' · ') || t('Not said');
@@ -509,7 +510,7 @@ function Trades({ kind = 'skilled', shop = false }) {
   const nCalled = (d?.workers || []).filter((w) => w.call).length;
   const STEPS = [
     { n: 1, title: t('Find a worker'), text: skilled ? t('Pick a trade, then click a worker to see their skills, past work and pay. Their full name and number stay hidden.') : t('Pick a kind of work, then click a worker to see their past work, pay and when they can start. Their full name and number stay hidden.'), stat: t(toCall.length === 1 ? '1 worker' : '{n} workers', { n: toCall.length }), link: t('See who to call'), go: () => showTab('tocall') },
-    { n: 2, title: t('Kaamyab calls them'), text: shop ? t('Tell Kaamyab the pay and timing. Kaamyab calls them, says what you offer and asks if they want it. Each worker called uses 1 contact.') : skilled ? t('Kaamyab calls them about your open job for that trade and asks its questions. A worker from the Kaamyab network uses 1 contact.') : t('Kaamyab calls them about your open job for that work and asks its questions. A worker from the Kaamyab network uses 1 contact.'), stat: t('{n} called', { n: nCalled }), link: t('See results'), go: () => showTab('called') },
+    { n: 2, title: t('Kaamyab calls them'), text: shop ? t('Tell Kaamyab the pay and timing. Kaamyab calls them, says what you offer and asks if they want it. Each worker called uses 1 contact.') : skilled ? t('Kaamyab calls them about your open job for that trade and asks its questions. A worker from the Kaamyab network uses 1 contact.') : t('Kaamyab calls them about your open job for that work and asks its questions. A worker from the Kaamyab network uses 1 contact.'), stat: t('{n} called', { n: nCalled }), link: t('See results'), ...(shop ? { to: '/shop/calls' } : { go: () => showTab('called') }) },
     { n: 3, title: t('Pay only for a yes'), text: shop ? t('If they say yes, you get their full name, number and a short summary of the call. Each yes costs {fee}.', { fee }) : t('If they say yes, you get their full name, number and the call recording. Each yes from the Kaamyab network costs {fee}; your own past callers are free.', { fee }), stat: t('{n} said yes', { n: nYes }) + ` · ${t('{fee} per yes', { fee })}` },
   ];
 
@@ -530,7 +531,7 @@ function Trades({ kind = 'skilled', shop = false }) {
             <div className="fld inline">
               <label htmlFor="role-pick">{t('Role')}</label>
               <select id="role-pick" value={trade} onChange={(e) => { setTrade(e.target.value); setFocus(null); }}>
-                <option value="">{t('All roles ({n})', { n: d.workers.length })}</option>
+                <option value="">{t('All roles ({n})', { n: pool.length })}</option>
                 {[[true, t('Skilled trades')], [false, t('Unskilled work')]].map(([sk, label]) => {
                   const list = chips.filter((x) => !!x.skilled === sk);
                   return list.length ? <optgroup key={label} label={label}>{list.map((x) => <option key={x.key} value={x.key}>{`${nameOf(x)} (${x.count})`}</option>)}</optgroup> : null;
@@ -550,8 +551,10 @@ function Trades({ kind = 'skilled', shop = false }) {
           {all.length === 0 && <p className="card-sub">{skilled ? t('Nobody in this trade has checked in during the last 6 months.') : t('Nobody for this work has checked in during the last 6 months.')}</p>}
           {sent > 0 && (
             <div className="banner" role="status">
-              <div>{t(sent === 1 ? 'Kaamyab is calling 1 worker. See how it went on the Called tab.' : 'Kaamyab is calling {n} workers. See how it went on the Called tab.', { n: sent })}</div>
-              <button type="button" className="btn btn-white" onClick={() => { setSent(0); showTab('called'); }}>{t('See results')}</button>
+              <div>{shop ? t(sent === 1 ? 'Kaamyab is calling 1 worker. See how it went on Call results.' : 'Kaamyab is calling {n} workers. See how it went on Call results.', { n: sent })
+                : t(sent === 1 ? 'Kaamyab is calling 1 worker. See how it went on the Called tab.' : 'Kaamyab is calling {n} workers. See how it went on the Called tab.', { n: sent })}</div>
+              {shop ? <Link className="btn btn-white" to="/shop/calls">{t('See results')}</Link>
+                : <button type="button" className="btn btn-white" onClick={() => { setSent(0); showTab('called'); }}>{t('See results')}</button>}
             </div>
           )}
 
@@ -559,12 +562,14 @@ function Trades({ kind = 'skilled', shop = false }) {
           {all.length > 0 && (
             <div className="grid-2">
               <div>
-                <div className="list-tools">
-                  <div className="seg" role="tablist" aria-label={t('Workers')}>
-                    <button role="tab" aria-selected={tab === 'tocall'} aria-pressed={tab === 'tocall'} onClick={() => { setTab('tocall'); setFocus(null); }}>{t('To call ({n})', { n: toCall.length })}</button>
-                    <button role="tab" aria-selected={tab === 'called'} aria-pressed={tab === 'called'} onClick={() => { setTab('called'); setFocus(null); }}>{t('Called: see results ({n})', { n: called.length })}</button>
+                {!shop && (
+                  <div className="list-tools">
+                    <div className="seg" role="tablist" aria-label={t('Workers')}>
+                      <button role="tab" aria-selected={tab === 'tocall'} aria-pressed={tab === 'tocall'} onClick={() => { setTab('tocall'); setFocus(null); }}>{t('To call ({n})', { n: toCall.length })}</button>
+                      <button role="tab" aria-selected={tab === 'called'} aria-pressed={tab === 'called'} onClick={() => { setTab('called'); setFocus(null); }}>{t('Called: see results ({n})', { n: called.length })}</button>
+                    </div>
                   </div>
-                </div>
+                )}
                 <section className="card lead-list">
                   {(rows.length > 0 || picked.length > 0) && (
                     <div className="pick-bar top">
@@ -591,7 +596,7 @@ function Trades({ kind = 'skilled', shop = false }) {
                         </tr>
                       ))}
                       {rows.length === 0 && (
-                        <tr><td colSpan={5} style={{ color: 'var(--muted)' }}>{tab === 'called' ? t('Kaamyab has not called anyone here yet.') : t('Everyone here has been called. See how it went on the Called tab.')}</td></tr>
+                        <tr><td colSpan={5} style={{ color: 'var(--muted)' }}>{tab === 'called' && !shop ? t('Kaamyab has not called anyone here yet.') : shop ? t('Everyone here has been called. See how it went on Call results.') : t('Everyone here has been called. See how it went on the Called tab.')}</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -633,7 +638,6 @@ function Trades({ kind = 'skilled', shop = false }) {
                   {!shop && !f.call && !f.jobId && <p className="side-note">{t('You have no open job for this work yet. Kaamyab can call them once you post one.')}</p>}
                   <div className="side-actions">
                     {mustBuy && <Link className="btn btn-accent" to={buyAt}>{t('Buy contacts to call')}</Link>}
-                    {f.canCall && !mustBuy && <button className="btn btn-black" disabled={busy} onClick={() => request([f.id])}>{f.call ? t('Call {name} again', { name: f.name.split(' ')[0] }) : shop ? t('Call {name}', { name: f.name.split(' ')[0] }) : t('Call about job {num}', { num: j?.number || '' })}</button>}
                     {shop && f.contact && <a className="btn btn-black" href={`tel:${f.contact.phone}`}>{t('Phone {name}', { name: f.name.split(' ')[0] })}</a>}
                     <LeadCallButtons w={f} phoneLine={d.phoneLine} lc={lc} />
                     {!shop && f.call?.status === 'accepted' && f.call.candidateId && <Link className="btn btn-black" to={`/admin/jobs/${f.call.jobId}/candidates/${f.call.candidateId}`}>{t('Open scorecard')}</Link>}

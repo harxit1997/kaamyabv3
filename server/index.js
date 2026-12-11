@@ -644,6 +644,9 @@ shopApi.post('/calls', wrap(async (req, res) => {
   await callMadeLeads(req.shop.id, r.made, req);
   res.status(201).json({ requested: r.requested, skipped: r.skipped });
 }));
+// Call results (shop only): everyone Kaamyab called for the shop, and one call in full.
+shopApi.get('/call-results', wrap((req, res) => res.json({ ...shops.callResults(req.shop.id), phoneLine: phoneLine() })));
+shopApi.get('/call-results/:id', wrap((req, res) => res.json({ ...shops.callResult(req.shop.id, req.params.id), phoneLine: phoneLine() })));
 shopApi.post('/lead-requests/:id/play', wrap((req, res) => res.json(playLead(req.shop.id, req.params.id))));
 shopApi.post('/lead-requests/:id/dial', wrap(async (req, res) => res.json(await dialLead(req.shop.id, req.params.id, req))));
 shopApi.post('/confirm-calls/:id/start', wrap((req, res) => res.json(runConfirm(req.shop.id, req.params.id, req.body, true))));

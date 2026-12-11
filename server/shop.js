@@ -13,8 +13,11 @@ import { randomUUID } from 'node:crypto';
 import * as net from './network.js';
 import * as billing from './billing.js';
 import { AREA_BY_KEY } from './engine/areas.js';
-import { DAY_KEYS, ROLES } from './engine/i18n.js';
-import { createJob, httpError } from './service.js';
+import { DAY_KEYS, ROLES, roleName } from './engine/i18n.js';
+import { createJob, httpError, jobSummary } from './service.js';
+import * as store from './db.js';
+import { callForLead } from './confirm-calls.js';
+import { reqLang } from './admin-lang.js';
 
 export const NEEDED = {
   today: { en: 'Needed from today', hi: 'आज से चाहिए', mr: 'आजपासून हवे' },
@@ -126,6 +129,50 @@ export function lastTerms(shopId) {
 /** Kaamyab leads for a shop: both kinds of work, with contacts and last terms. */
 export function shopLeads(shopId, kind = 'all') {
   return { ...net.tradeLeads(shopId, { kind, shop: true }), contacts: billing.contactsView(shopId), lastTerms: lastTerms(shopId) };
+}
+
+// ------------------------------------------------------------------ call results
+
+const PER = { month: { en: 'a month', hi: 'महीना', mr: 'महिना' }, day: { en: 'a day', hi: 'रोज़', mr: 'रोज' } };
+const FROM = { today: { en: 'Today', hi: 'आज से', mr: 'आजपासून' }, thisweek: { en: 'This week', hi: 'इसी हफ़्ते', mr: 'याच आठवड्यात' }, nextweek: { en: 'Next week', hi: 'अगले हफ़्ते', mr: 'पुढच्या आठवड्यात' } };
+
+/** What Kaamyab offered on the call, from the shop's request (its private job), in the screen's language. */
+function offerOf(job, lang) {
+  if (!job) return null;
+  const s = jobSummary(job, lang);
+  const per = PER[job.pay_unit === 'day' ? 'day' : 'month'];
+  return { role: s.role, area: s.area, shift: s.shift, pay: `₹${Number(job.pay).toLocaleString('en-IN')} ${per[lang] || per.en}`, needed: FROM[job.needed]?.[lang] || FROM[job.needed]?.en || null };
+}
+
+/**
+ * Call results: every worker Kaamyab called for the shop, newest first, with what was offered and how
+ * the call went. Name and number stay masked until the worker says yes (net.leadRequestsForJob).
+ */
+export function callResults(shopId) {
+  const lang = reqLang();
+  const jobs = store.listJobs().filter((j) => j.agency_id === shopId && j.private);
+  const calls = jobs.flatMap((j) => net.leadRequestsForJob(shopId, j.id).map((l) => ({ ...l, jobId: j.id, offer: offerOf(j, lang) })));
+  calls.sort((a, b) => b.at - a.at);
+  return { calls };
+}
+
+/** One call in full: the worker, what was offered, the outcome, and Kaamyab's call line by line. */
+export function callResult(shopId, leadRequestId) {
+  const lr = net.getLeadRequest(leadRequestId);
+  if (!lr || lr.agency_id !== shopId) throw httpError(404, 'Call not found');
+  const lang = reqLang();
+  const row = net.leadRequestsForJob(shopId, lr.job_id).find((x) => x.id === lr.id);
+  const w = net.getWorker(lr.worker_id);
+  const call = callForLead(lr);
+  return {
+    ...row, jobId: lr.job_id, requestedAt: lr.created_at, offer: offerOf(store.getJob(lr.job_id), lang),
+    worker: w ? { roles: (w.roles || []).map((r) => roleName(r, lang)), experience: w.experience_years ?? null, expectedPay: w.expected_pay ?? null, lastActive: w.last_active_at || null } : null,
+    call: call ? {
+      status: call.status, mode: call.mode, tries: call.tries || 0, note: call.note || null, duration: call.duration || 0, at: call.updated_at,
+      result: call.result || null,
+      transcript: (call.transcript || []).map((l) => ({ who: l.who === 'worker' ? 'worker' : 'agent', text: l.text || '', en: l.en || null })),
+    } : null,
+  };
 }
 
 /** The shop's Plans page: contacts, and what this period's yeses cost. */
