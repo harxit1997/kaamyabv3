@@ -196,7 +196,6 @@ function Inner() {
               <>
                 {canBook && c.decision !== 'confirmed' && <button className="btn btn-black btn-lg" disabled={busy} onClick={() => act('confirm')}>{t('Confirm interview')}</button>}
                 {c.decision === 'confirmed' && <button className="btn btn-black btn-lg" disabled={busy} onClick={() => act('joined')}><Check size={18} /> {t('Mark as joined')}</button>}
-                {c.decision !== 'calling_myself' && !c.locked && <button className="btn btn-outline btn-lg" disabled={busy} onClick={() => act('call')}>{t('Call myself')}</button>}
                 {c.decision !== 'not_fit' && c.status !== 'not_fit' && <button className="btn btn-outline btn-lg" disabled={busy} onClick={() => setAskReason((v) => !v)}>{t('Mark not fit (reason needed)')}</button>}
               </>
             )}
