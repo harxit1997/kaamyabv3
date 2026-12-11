@@ -37,8 +37,17 @@ test('jobs board: a short-term job shows its dates and how many said yes', () =>
   assert.ok(s.confirmed >= s.filled);
 });
 
+test('Kaamyab leads: one list with skilled and unskilled workers, each role marked', () => {
+  const all = net.tradeLeads('quickstaff');
+  assert.ok(all.trades.some((t) => t.key === 'barber' && t.skilled));
+  assert.ok(all.trades.some((t) => t.key === 'security_guard' && !t.skilled));
+  const skilled = net.tradeLeads('quickstaff', { kind: 'skilled' }).workers.length;
+  const unskilled = net.tradeLeads('quickstaff', { kind: 'unskilled' }).workers.length;
+  assert.ok(all.workers.length >= Math.max(skilled, unskilled) && all.workers.length <= skilled + unskilled);
+});
+
 test('skilled trades: masked names, no phone, only consenting available workers in a trade', () => {
-  const { trades, workers } = net.tradeLeads('quickstaff');
+  const { trades, workers } = net.tradeLeads('quickstaff', { kind: 'skilled' });
   assert.ok(trades.some((t) => t.key === 'barber' && t.count >= 2));
   assert.ok(workers.length >= 5);
   for (const w of workers) {

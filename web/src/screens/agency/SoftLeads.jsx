@@ -106,31 +106,28 @@ function Meter({ v, good }) {
   return <span className={`meter ${good ? 'good' : ''}`}><span className="mono">{v}%</span><span className="meter-bar"><span style={{ width: `${Math.max(0, Math.min(100, v))}%` }} /></span></span>;
 }
 
-// Kaamyab leads: Skilled trades and Unskilled trades. Hiring from the network for one job is its
-// own page, opened from the job (HireNetwork.jsx); old links with ?job= go there.
+// Kaamyab leads: skilled and unskilled workers in one list, picked by role. Hiring from the network
+// for one job is its own page, opened from the job (HireNetwork.jsx); old links with ?job= go there.
 export default function SoftLeads() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   if (params.get('job')) return <Navigate to={`/admin/jobs/network?job=${params.get('job')}`} replace />;
-  const mode = params.get('view') === 'unskilled' ? 'unskilled' : 'trades';
   return (
     <Shell>
-      <SoftLeadsInner mode={mode} setParams={setParams} />
+      <SoftLeadsInner />
     </Shell>
   );
 }
 
-/** Kaamyab leads for a shop or small business: the same two tabs, no posted jobs needed. */
+/** Kaamyab leads for a shop or small business: the same list, no posted jobs needed. */
 export function ShopLeads() {
-  const [params, setParams] = useSearchParams();
-  const mode = params.get('view') === 'unskilled' ? 'unskilled' : 'trades';
   return (
     <Shell shop>
-      <SoftLeadsInner mode={mode} setParams={setParams} shop />
+      <SoftLeadsInner shop />
     </Shell>
   );
 }
 
-function SoftLeadsInner({ mode, setParams, shop = false }) {
+function SoftLeadsInner({ shop = false }) {
   const t = useT();
   return (
     <>
@@ -140,11 +137,8 @@ function SoftLeadsInner({ mode, setParams, shop = false }) {
           <p>{shop ? t('Workers who already called Kaamyab and said they want work. Pick who you like, tell Kaamyab the pay and timing, and Kaamyab calls them. You get their number when they say yes.') : t('Workers who already called Kaamyab and said they want work. Kaamyab calls the ones you pick; you get their number when they say yes.')}</p>
         </div>
       </div>
-      <div className="seg" role="group" aria-label={t('Kaamyab leads')}>
-        <button aria-pressed={mode === 'trades'} onClick={() => setParams({})}>{t('Skilled trades')}</button>
-        <button aria-pressed={mode === 'unskilled'} onClick={() => setParams({ view: 'unskilled' })}>{t('Unskilled trades')}</button>
-      </div>
-      <Trades key={mode} kind={mode === 'unskilled' ? 'unskilled' : 'skilled'} shop={shop} />
+      {/* One list: skilled and unskilled workers together, picked by role. */}
+      <Trades kind="all" shop={shop} />
     </>
   );
 }
@@ -533,9 +527,15 @@ function Trades({ kind = 'skilled', shop = false }) {
           </p>
           <ContactsLeft c={d.contacts} to={buyAt} />
           <div className="lead-bar">
-            <div className="chips-row" role="group" aria-label={skilled ? t('Trade') : t('Kind of work')}>
-              <button className="chip-toggle" aria-pressed={!trade} onClick={() => { setTrade(''); setFocus(null); }}>{skilled ? t('All trades') : t('All work')}<span className="c">{d.workers.length}</span></button>
-              {chips.map((x) => <button key={x.key} className="chip-toggle" aria-pressed={trade === x.key} onClick={() => { setTrade(x.key); setFocus(null); }}>{nameOf(x)}<span className="c">{x.count}</span></button>)}
+            <div className="fld inline">
+              <label htmlFor="role-pick">{t('Role')}</label>
+              <select id="role-pick" value={trade} onChange={(e) => { setTrade(e.target.value); setFocus(null); }}>
+                <option value="">{t('All roles ({n})', { n: d.workers.length })}</option>
+                {[[true, t('Skilled trades')], [false, t('Unskilled work')]].map(([sk, label]) => {
+                  const list = chips.filter((x) => !!x.skilled === sk);
+                  return list.length ? <optgroup key={label} label={label}>{list.map((x) => <option key={x.key} value={x.key}>{`${nameOf(x)} (${x.count})`}</option>)}</optgroup> : null;
+                })}
+              </select>
             </div>
           </div>
           {all.length > 0 && (

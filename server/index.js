@@ -473,7 +473,7 @@ admin.get('/jobs/:id/share', wrap((req, res) => res.json(agency.shareKit(AG(), r
 admin.get('/jobs/:id/candidates', wrap((req, res) => res.json(agency.candidatesForJob(AG(), req.params.id))));
 admin.post('/jobs/:id/seen', wrap((req, res) => res.json(agency.markSeen(AG(), req.params.id))));
 admin.get('/board', wrap((req, res) => res.json(agency.jobsBoard(AG()))));
-admin.get('/trades', wrap((req, res) => res.json({ ...net.tradeLeads(AG(), { trade: req.query.trade || null, kind: req.query.kind === 'unskilled' ? 'unskilled' : 'skilled' }), contacts: billing.contactsView(AG()), phoneLine: phoneLine() })));
+admin.get('/trades', wrap((req, res) => res.json({ ...net.tradeLeads(AG(), { trade: req.query.trade || null, kind: ['skilled', 'unskilled'].includes(req.query.kind) ? req.query.kind : 'all' }), contacts: billing.contactsView(AG()), phoneLine: phoneLine() })));
 admin.get('/scorecards/:id', wrap((req, res) => res.json(agency.scorecard(AG(), req.params.id, { recordings: line.recordingsReady() }))));
 admin.get('/leads/summary', wrap((req, res) => res.json(net.leadSummary(AG()))));
 admin.get('/jobs/:id/soft-leads', wrap((req, res) => res.json({ ...net.softLeads(AG(), req.params.id), billing: net.billingSummary(AG()), contacts: billing.contactsView(AG()), phoneLine: phoneLine() })));
@@ -638,7 +638,7 @@ shopApi.use((req, res, next) => {
 });
 shopApi.use(adminLangMiddleware);
 shopApi.get('/me', (req, res) => res.json(shops.publicShop(req.shop)));
-shopApi.get('/trades', wrap((req, res) => res.json({ ...shops.shopLeads(req.shop.id, req.query.kind === 'unskilled' ? 'unskilled' : 'skilled'), phoneLine: phoneLine() })));
+shopApi.get('/trades', wrap((req, res) => res.json({ ...shops.shopLeads(req.shop.id, ['skilled', 'unskilled'].includes(req.query.kind) ? req.query.kind : 'all'), phoneLine: phoneLine() })));
 shopApi.post('/calls', wrap(async (req, res) => {
   const r = shops.shopCalls(req.shop.id, { needed: req.body?.needed, groups: req.body?.groups });
   await callMadeLeads(req.shop.id, r.made, req);
