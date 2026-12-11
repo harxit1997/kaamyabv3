@@ -4,19 +4,20 @@ import { ChevronLeft, ChevronRight, Lock, MessageCircle, Phone } from 'lucide-re
 import { api } from '../../api.js';
 import { Avatar, seedOf } from '../../components.jsx';
 import { fmtPhone } from './Candidates.jsx';
-import { setCallAuth } from '../../callAuth.js';
+import ConfirmCall from './ConfirmCall.jsx';
 import Shell, { ErrorBox, Loading, ago } from './Shell.jsx';
 import { useT } from './lang.jsx';
-import CallProgress, { demoOnly } from './CallProgress.jsx';
+import CallProgress, { canDial, canPlay } from './CallProgress.jsx';
 
 // Each call's outcome: label and the pill colour used on the job's candidates.
 const WHAT = {
-  accepted: ['Said yes, interviewed', 'fit'],
+  accepted: ['Said yes: wants this job', 'fit'],
   calling: ['Calling now', 'calling'],
   declined: ['Not interested in this job', 'not_fit'],
   no_answer: ['No answer', 'callback'],
   placed: ['Already working', 'rematched'],
 };
+
 
 export default function LeadRequests() {
   return <Shell><Inner /></Shell>;
@@ -28,14 +29,24 @@ function Inner() {
   const navigate = useNavigate();
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
-  useEffect(() => { api.get(`/admin/jobs/${id}/lead-requests`).then(setD).catch((e) => setError(e.message)); }, [id]);
+  const load = () => api.get(`/admin/jobs/${id}/lead-requests`).then(setD).catch((e) => setError(e.message));
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 6000);
+    return () => clearInterval(timer);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [busy, setBusy] = useState('');
+  const dial = async (lr) => {
+    setBusy(lr.id);
+    try { await api.post(`/admin/lead-requests/${lr.id}/dial`, {}); await load(); } catch (e) { setError(e.message); } finally { setBusy(''); }
+  };
 
-  // Demo: with no phone line set up, take the lead's call in the browser, as the worker would.
+  // No phone call: run the short availability call here, answering as the worker would.
+  const [running, setRunning] = useState(null);
   const play = async (lr) => {
     try {
-      const r = await api.post(`/admin/lead-requests/${lr.id}/play`);
-      setCallAuth(r.id, r.token);
-      navigate(`/line/${r.id}`);
+      const r = await api.post(`/admin/lead-requests/${lr.id}/play`, {});
+      setRunning({ ...r.call, name: lr.name });
     } catch (e) { setError(e.message); }
   };
   const list = d?.list || [];
@@ -65,8 +76,9 @@ function Inner() {
             {list.map((l) => {
               const [whatEn, cls] = WHAT[l.status] || [l.status, 'rematched'];
               const what = WHAT[l.status] ? t(whatEn) : whatEn;
-              const sub = l.status === 'calling' ? t('Try {n} of 3', { n: Math.min(3, l.tries + 1) })
+              const sub = l.status === 'calling' ? <CallProgress dial={l.dial} tries={l.tries} phoneLine={d.phoneLine} />
                 : l.status === 'no_answer' ? (l.tries === 1 ? t('1 try in 48 hours') : t('{n} tries in 48 hours', { n: l.tries }))
+                  : l.status === 'declined' && l.checked?.status === 'not_available' ? t('Not looking for work now · checked {when}', { when: ago(l.checked.at) })
                   : [l.area && (l.km !== null ? `${l.area} · ${l.km} km` : l.area), ago(l.at)].filter(Boolean).join(' · ');
               const open = () => l.candidateId && navigate(`/admin/jobs/${id}/candidates/${l.candidateId}`);
               return (
@@ -89,9 +101,12 @@ function Inner() {
                           <a href={`https://wa.me/91${l.phone}`} target="_blank" rel="noreferrer" aria-label={t('WhatsApp {name}', { name: l.name })} title="WhatsApp"><MessageCircle size={14} /></a>
                         </span>
                       </>
-                    ) : l.status === 'calling' && demoOnly(d.line?.ready, l.call) ? <button className="link-accent" onClick={() => play(l)}>{t('Play the call (demo)')}</button>
-                      : l.status === 'calling' ? <span className="row-note"><CallProgress phone={l.call} tries={l.tries} ready /></span>
-                      : <span className="row-note" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Lock size={13} /> {t('After they say yes')}</span>}
+                    ) : l.status === 'calling' ? (
+                      <span style={{ display: 'inline-flex', gap: 14, flexWrap: 'wrap' }}>
+                        {canDial(d.phoneLine, l.dial) && <button className="link-accent" disabled={busy === l.id} onClick={() => dial(l)}>{busy === l.id ? t('Calling…') : l.dial ? t('Call again') : t('Call now')}</button>}
+                        {canPlay(l.dial) && <button className="link-accent" onClick={() => play(l)}>{t('Play the call (demo)')}</button>}
+                      </span>
+                    ) : <span className="row-note" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Lock size={13} /> {t('After they say yes')}</span>}
                   </div>
                   <div className="row-cell col-lang">{l.language}</div>
                   <div><span className={`pill ${cls}`} style={{ whiteSpace: 'normal' }}>{what}</span></div>
@@ -104,8 +119,9 @@ function Inner() {
             })}
           </div>
           <p className="footnote">{t('Fit = must-haves met, an estimate: from this call once it is done, until then from their last call. Click a row for the details. Name and number unlock when they say yes.')}</p>
+          {running && <ConfirmCall lead call={running} onClose={() => { setRunning(null); load(); }} />}
           <div className="banner">
-            <div>{t('Workers who said yes now appear in Candidates for job {num} with their full scorecard', { num: d.job.number })}</div>
+            <div>{t('Workers who said yes appear in the applications for job {num}, under Needs review, with their number', { num: d.job.number })}</div>
             <Link className="btn btn-white" to={`/admin/jobs/${id}/candidates`}>{t('Open candidates')}</Link>
           </div>
         </>

@@ -1,29 +1,30 @@
-import { adminLocale, useT } from './lang.jsx';
+import { useT } from './lang.jsx';
 
-// How a Kaamyab call to a worker is going on the phone (server/lead-calls.js), in one line. Shared by
+// How a Kaamyab call to a worker is going, in one line, while the lead is still "calling". Shared by
 // Hire from the network, Kaamyab leads (agency and shop) and "See all calls for this job".
-// `phone` is { status, nextTryAt, error } from the server; `ready` says if a real phone line is set up.
+// `dial` comes from the server (network.js leadDial: dialing, connected, failed with a reason);
+// `phoneLine` says if a real phone line is set up.
 
-const when = (ms) => {
-  const d = new Date(ms);
-  const time = d.toLocaleTimeString(adminLocale(), { hour: 'numeric', minute: '2-digit' });
-  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString(adminLocale(), { weekday: 'short' })} ${time}`;
+// Why the phone call could not be placed (server/voice-line.js dialFailure).
+const DIAL_FAIL = {
+  key: 'Phone call not placed: Sarvam refused the API key. Check SARVAM_VA_API_KEY.',
+  not_allowed: 'Phone call not placed: this number is not in OUTBOUND_ALLOW.',
+  not_set_up: 'Phone call not placed: the phone line is not set up.',
+  failed: 'Phone call not placed: the phone line gave an error.',
+  no_answer: 'No answer. Call again later.',
 };
 
-/** True when the call can only be taken in the browser ("Play the call (demo)"). */
-export const demoOnly = (ready, phone) => !ready || phone?.status === 'not_allowed';
+/** "Call now" / "Call again" is offered: a phone line, and the call was not rung yet or did not go through. */
+export const canDial = (phoneLine, dial) => !!phoneLine && (!dial || dial.status === 'failed');
+/** "Play the call (demo)" is offered unless the worker is on the phone right now. */
+export const canPlay = (dial) => dial?.status !== 'connected';
 
-export default function CallProgress({ phone, tries = 0, ready }) {
+export default function CallProgress({ dial, tries = 0, phoneLine }) {
   const t = useT();
-  const s = phone?.status;
-  const next = phone?.nextTryAt ? when(phone.nextTryAt) : '';
-  let text;
-  if (s === 'not_allowed') text = t('This number is not on the list for real test calls (OUTBOUND_ALLOW). Play the call in the browser instead.');
-  else if (!ready) text = t('No phone line is set up here, so the call waits. Play it in the browser to see what the worker hears.');
-  else if (s === 'connected') text = t('On the call now.');
-  else if (s === 'scheduled') text = t('Calls go out from 9 am to 8 pm. Kaamyab calls them at {time}.', { time: next });
-  else if (s === 'no_answer') text = next ? t('Did not pick up. Kaamyab tries again at {time} (try {n} of 3).', { time: next, n: Math.min(3, tries + 1) }) : t('Did not pick up.');
-  else if (s === 'failed') text = next ? t('Could not place the call ({error}). Kaamyab tries again at {time}.', { error: phone.error || '', time: next }) : t('Could not place the call ({error}).', { error: phone.error || '' });
-  else text = t('Ringing them now. Up to 3 tries in about a day if they do not pick up.');
-  return <span className={s === 'failed' || s === 'not_allowed' ? 'call-progress warn' : 'call-progress'}>{text}</span>;
+  const text = dial?.status === 'failed' ? t(DIAL_FAIL[dial.reason] || DIAL_FAIL.failed)
+    : ['dialing', 'retry'].includes(dial?.status) ? t('Ringing their phone · try {n} of 3', { n: Math.min(3, tries + 1) })
+      : dial?.status === 'connected' ? t('On the call now')
+        : phoneLine ? t('Not rung yet. Press Call now.')
+          : t('Waiting: no phone line. Play the call here.');
+  return <span className={dial?.status === 'failed' && dial.reason !== 'no_answer' ? 'call-progress warn' : 'call-progress'}>{text}</span>;
 }

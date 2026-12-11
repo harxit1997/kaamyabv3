@@ -18,13 +18,15 @@ const famOfJob = (id, ctx = CTX) => familyOf(ctx.jobs.find((j) => j.id === id).r
 function play(answers, { ctx = CTX, lang = 'hi', from = null } = {}) {
   let s = from || start(createState({ job: null, lang, flow: 'line' }), ctx).state;
   let last = null;
+  let said = '';
   for (const a of answers) {
     const input = typeof a === 'string' ? { text: a, confidence: 0.9, at: 1000 } : { confidence: 0.9, at: 1000, ...a };
     const r = respond(s, input, ctx);
     s = r.state;
     last = r.messages[r.messages.length - 1];
+    said = r.messages.map((m) => m.text_en || '').join(' ');
   }
-  return { s, last };
+  return { s, last, said };
 }
 
 const TO_LIST = ['हिंदी', 'तनीषा', 'खराडी', 'सिक्योरिटी'];
@@ -122,16 +124,25 @@ test('no such job: says which kinds are open; "yes" takes one of those', () => {
   assert.ok(yes.picks.length >= 1);
 });
 
-test('no such job: the work they want is noted, then pool consent, then not fit (no job)', () => {
+test('no such job: the work they want is noted, then the general profile, then pool consent (no job)', () => {
   const { s } = play([...TO_LIST.slice(0, 3), 'डिलीवरी का काम']);
   const noted = play(['नहीं, डिलीवरी ही चाहिए'], { from: s });
-  assert.equal(noted.s.step, 'pool');
-  assert.match(noted.last.text_en, /I have noted delivery work/);
-  assert.match(noted.last.text_en, /Can we call you about other jobs/);
+  // The kind of work is known, so the profile starts at past work (never asks the work again).
+  assert.equal(noted.s.step, 'g_exp');
+  assert.match(noted.said, /I have noted delivery work/);
+  assert.match(noted.said, /Where have you worked before/);
   assert.deepEqual(noted.s.answers.wantedWork.roles, ['delivery']);
-  const end = play(['हाँ'], { from: noted.s }).s;
-  assert.equal(end.outcome, 'not_fit');
-  assert.equal(end.answers.pool.consent, true);
+  const prof = play(['दो साल स्विगी में डिलीवरी की', 'हाँ', '24', '15000', 'कल से'], { from: noted.s });
+  assert.equal(prof.s.step, 'pool');
+  assert.equal(prof.s.answers.aadhaar.has, true);
+  assert.equal(prof.s.answers.age.value, 24);
+  assert.equal(prof.s.answers.pay.value, 15000);
+  assert.ok(prof.s.answers.join.key);
+  assert.match(prof.s.answers.experience.text, /स्विगी/);
+  const end = play(['हाँ'], { from: prof.s });
+  assert.equal(end.s.outcome, 'not_fit');
+  assert.equal(end.s.answers.pool.consent, true);
+  assert.match(end.last.text_en, /Your details are saved/);
 });
 
 test('an agency with only security jobs: "other than security?" says so and offers them, it never asks for other numbers', () => {
@@ -187,4 +198,55 @@ test('the saved call follows the switch: job_id moves to the new job', async () 
   await submitTurn(id, { text: 'हाँ', confidence: 0.9 }); // one housekeeping job: "shall we talk about it?"
   const c = store.getCandidate(id);
   assert.equal(famOfJob(c.job_id), 'housekeeping');
+});
+
+test('job list: "कोई नहीं" / "none of these" goes to the general profile, never to a job', () => {
+  for (const [lang, none] of [['hi', 'इनमें से कोई नहीं'], ['hi', 'नहीं'], ['en', 'none of these']]) {
+    const { s } = play(lang === 'en' ? ['English', 'Tanisha', 'Kharadi', 'security'] : TO_LIST, { lang });
+    assert.equal(s.step, 'pick', `${none}: at the list`);
+    const r = play([none], { from: s, lang });
+    assert.equal(r.s.jobId, null, none);
+    assert.equal(r.s.general, true, none);
+    assert.equal(r.s.step, 'g_exp', `${none}: the kind of work is already known`);
+  }
+});
+
+test('job list: an answer not understood twice notes their details, it never picks the first job for them', () => {
+  const { s } = play(TO_LIST);
+  const r = play(['हम्म', 'अच्छा'], { from: s });
+  assert.equal(r.s.jobId, null);
+  assert.equal(r.s.general, true);
+});
+
+test('general profile: each question is asked at most twice, then the call moves on (no loops)', () => {
+  const ctx = { ...CTX, jobs: [] };
+  const { s } = play(['हिंदी', 'रमेश', 'वाकड', 'सिक्योरिटी'], { ctx });
+  assert.equal(s.step, 'g_exp');
+  const toAge = play(['पाँच साल गार्ड', 'हाँ'], { from: s, ctx }).s;
+  assert.equal(toAge.step, 'g_age');
+  const once = play(['पता नहीं'], { from: toAge, ctx });
+  assert.equal(once.s.step, 'g_age', 'one simpler retry');
+  const twice = play(['पता नहीं'], { from: once.s, ctx });
+  assert.equal(twice.s.step, 'g_pay', 'then it moves on');
+  assert.equal(twice.s.answers.age.skipped, true);
+});
+
+test('general profile: the worker record gets the work wanted, experience, Aadhaar, age, pay and start day', async () => {
+  const { recordWorker, workerByPhone } = await import('../network.js');
+  const store = await import('../db.js');
+  const ctx = { ...CTX, jobs: [] };
+  const { s } = play(['हिंदी', 'महेश', 'वाकड', 'ड्राइवर का काम', 'चार साल टेम्पो चलाया', 'हाँ', '32', '18000', 'सोमवार से', 'हाँ'], { ctx });
+  assert.equal(s.done, true);
+  const id = 'gen-test-1';
+  store.insertCandidate({ id, name: 'महेश', phone: '9000012345', lang: 'hi', job_id: '', status: 'not_fit', applied_at: 1, state: s, channel: 'inbound_call', agency_id: 'quickstaff' });
+  const w = recordWorker(id);
+  assert.equal(w.experience_years, 4);
+  assert.equal(w.aadhaar, true);
+  assert.equal(w.age, 32);
+  assert.equal(w.expected_pay, 18000);
+  assert.ok(w.join_key);
+  assert.equal(w.consent, true);
+  assert.match(w.wanted_work, /ड्राइवर/);
+  assert.match(w.work_history, /टेम्पो/);
+  assert.equal(workerByPhone('9000012345').id, w.id);
 });

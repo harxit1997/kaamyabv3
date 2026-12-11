@@ -11,7 +11,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const BASE = 'https://apps.sarvam.ai/api/outbounds/v1';
-const env = (k) => process.env[k]?.trim() || '';
+// A value pasted as the whole line ("SARVAM_VA_WORKSPACE_ID=0123...") still works: drop the "NAME=".
+const env = (k) => (process.env[k]?.trim() || '').replace(new RegExp(`^${k}\\s*=\\s*`), '').replace(/^(["'])(.*)\1$/, '$2').trim();
 
 export function config() {
   return {
@@ -24,6 +25,12 @@ export function config() {
     agentNumber: env('SARVAM_VA_AGENT_NUMBER'),
     publicUrl: env('PUBLIC_URL').replace(/\/+$/, ''),
   };
+}
+
+/** What kind of key this is, without any of its secret part. */
+export function keyShape(k = '') {
+  const kind = /^sk_samvaad_/.test(k) ? 'a Voice Agents key (sk_samvaad_)' : /^sk_/.test(k) ? 'a Sarvam model API key (sk_), not a Voice Agents key' : 'not a Sarvam key';
+  return `${kind}, ${k.length} characters${/^["']|["']$/.test(k) ? ', wrapped in quotes' : ''}`;
 }
 
 /** The settings still missing (empty when phone calls are ready). */
@@ -74,6 +81,7 @@ export async function placeCall({ id, phone, variables, webhookUrl = null }) {
     app_config: {
       app_id: c.appId,
       app_version: c.appVersion,
+      app_type: 'agent',
       connection_config: { connection_id: c.connectionId, agent_phone_number: c.agentNumber },
       agent_variables: variables,
     },
@@ -89,6 +97,8 @@ export async function placeCall({ id, phone, variables, webhookUrl = null }) {
   const json = await res.json().catch(() => ({}));
   if (!res.ok || !json.attempt_id) {
     const detail = json?.detail || json?.error?.message || json?.message || '';
+    // On a refused key, say what kind of key was sent (never the key): a Voice Agents key starts sk_samvaad_.
+    if (res.status === 401 || res.status === 403) console.error(`Sarvam refused SARVAM_VA_API_KEY: ${keyShape(c.apiKey)}; org ${c.orgId}, workspace ${c.workspaceId}, app ${c.appId} v${c.appVersion}`);
     throw Object.assign(new Error(`Sarvam outbound call failed (${res.status})${detail ? `: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''}`), { status: 502 });
   }
   return json.attempt_id;

@@ -436,3 +436,24 @@
 
 /* How a Kaamyab call to a worker is going (CallProgress.jsx) */
 .call-progress.warn { color: var(--bad-fg); }
+
+/* Confirm calls on a job's Applications page */
+.cf-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 16px; margin: 0 0 12px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--card); }
+.cf-all { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.cf-bar-note { flex: 1; min-width: 220px; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+.cf-notice { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--ink); }
+.cf-waiting { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+.avail-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.avail-line .link-btn { margin: 0; padding: 4px 6px; color: var(--primary); }
+.pill.sm { font-size: 12px; padding: 3px 9px; }
+.cf-call { max-width: 560px; }
+.cf-call .cf-call-help { margin-bottom: 14px; }
+.cf-lines { display: flex; flex-direction: column; gap: 10px; max-height: 320px; overflow-y: auto; padding: 14px; margin-bottom: 14px; border-radius: var(--r-card); background: var(--call-bg); color: var(--call-text); font-size: 15px; line-height: 1.5; }
+.cf-line { display: flex; flex-direction: column; gap: 2px; }
+.cf-line.worker { align-self: flex-end; text-align: right; }
+.cf-who { font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--call-muted); }
+.cf-quick { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.cf-say { display: flex; gap: 8px; margin-bottom: 16px; }
+.cf-say input { flex: 1; min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; }
+.cf-call .cf-result { color: var(--ink); margin-bottom: 16px; }
+.cf-call .cf-err { color: var(--bad-fg); margin-bottom: 10px; }

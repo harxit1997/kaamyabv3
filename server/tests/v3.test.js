@@ -70,11 +70,13 @@ test('line call: the job link (job number in the link) skips "what work" and the
   assert.equal(c.state.step, 'shift');
 });
 
-test('line call: no open job for the work asked -> pool consent -> not fit, ends politely', () => {
+test('line call: no open job at all -> the general profile -> pool consent -> not fit, ends politely', () => {
   const ctx = { ...ctxFor('', 'quickstaff'), jobs: [] };
   let s = createState({ job: null, lang: 'en', flow: 'line' });
   s = start(s, ctx).state;
   for (const a of ['English', 'Ravi', 'Wakad', 'security']) s = respond(s, { text: a, confidence: 0.9 }, ctx).state;
+  assert.equal(s.step, 'g_exp');
+  for (const a of ['three years as a guard at a mall', 'yes', '30', '16000', 'Monday']) s = respond(s, { text: a, confidence: 0.9 }, ctx).state;
   assert.equal(s.step, 'pool');
   const r = respond(s, { text: 'yes', confidence: 0.9, at: 123 }, ctx);
   assert.equal(r.state.outcome, 'not_fit');

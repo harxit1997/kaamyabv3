@@ -39,7 +39,8 @@ const agency = await import('./agency.js');
 const net = await import('./network.js');
 const billing = await import('./billing.js');
 const shops = await import('./shop.js');
-const leadCalls = await import('./lead-calls.js');
+const confirm = await import('./confirm-calls.js');
+const { outboundAllowed, webhookToken: phoneWebhookToken } = await import('./providers/sarvam-phone.js');
 
 // Hosted Postgres (DATABASE_URL): load the saved copy before seeding, so a redeploy keeps its data.
 const { createPgStore, pgConfigured } = await import('./pg-store.js');
@@ -270,16 +271,34 @@ const phoneOpts = () => {
 };
 app.post('/api/voice/sarvam/start', wrap(async (req, res) => {
   line.checkToolKey(req);
-  res.json(line.startPhone(req.body || {}));
+  const b = req.body || {};
+  // A confirm call (cf-...): the confirm engine runs it instead of the interview.
+  if (confirm.isConfirmId(b.call_id)) {
+    const out = confirm.startCall(String(b.call_id), { interactionId: b.interaction_id ? String(b.interaction_id).slice(0, 120) : null });
+    return res.json({ call_id: out.call.id, first_message: out.say, language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[out.call.lang] || 'Hindi', caller_known: true });
+  }
+  res.json(line.startPhone(b));
 }));
 app.post('/api/voice/sarvam/turn', wrap(async (req, res) => {
   line.checkToolKey(req);
+  if (confirm.isConfirmId(req.body?.call_id)) {
+    const out = confirm.turn(String(req.body.call_id), { said: req.body.said ?? req.body.text });
+    return res.json({ say: out.say, done: out.done, language: { hi: 'Hindi', mr: 'Marathi', en: 'English' }[out.call.lang] || 'Hindi', step: out.call.state?.step || 'end' });
+  }
   const out = await line.phoneTurn(req.body || {}, Date.now(), phoneOpts());
   res.json(out);
   if (out.done && req.body?.call_id && providers.llmConfigured()) improveSummary(String(req.body.call_id));
 }));
+// End of a confirm call (docs/sarvam-confirm-calls.md). The token is the HMAC we gave Sarvam for this call.
+app.post('/api/webhooks/sarvam-confirm/:id', wrap((req, res) => {
+  if (!providers.verifyPhoneWebhook(req.params.id, req.query.token)) return res.status(401).json({ error: 'Bad token' });
+  res.json({ ok: true, call: confirm.endFromWebhook(req.params.id, req.body || {}).status });
+}));
 app.post('/api/webhooks/sarvam-inbound', wrap(async (req, res) => {
   line.checkWebhook(req);
+  // A stored webhook on the agent gets confirm calls too: route them by the call id in the variables.
+  const cfId = req.body?.final_agent_variables?.call_id;
+  if (confirm.isConfirmId(cfId) && confirm.getCall(cfId)) return res.json({ ok: true, call: confirm.endFromWebhook(cfId, req.body).status });
   res.json(line.endPhone(req.body || {}));
 }));
 
@@ -454,29 +473,108 @@ admin.get('/jobs/:id/share', wrap((req, res) => res.json(agency.shareKit(AG(), r
 admin.get('/jobs/:id/candidates', wrap((req, res) => res.json(agency.candidatesForJob(AG(), req.params.id))));
 admin.post('/jobs/:id/seen', wrap((req, res) => res.json(agency.markSeen(AG(), req.params.id))));
 admin.get('/board', wrap((req, res) => res.json(agency.jobsBoard(AG()))));
-admin.get('/trades', wrap((req, res) => res.json({ ...net.tradeLeads(AG(), { trade: req.query.trade || null, kind: req.query.kind === 'unskilled' ? 'unskilled' : 'skilled' }), contacts: billing.contactsView(AG()), line: { ready: line.inboundReady() && providers.phoneConfigured() } })));
+admin.get('/trades', wrap((req, res) => res.json({ ...net.tradeLeads(AG(), { trade: req.query.trade || null, kind: req.query.kind === 'unskilled' ? 'unskilled' : 'skilled' }), contacts: billing.contactsView(AG()), phoneLine: phoneLine() })));
 admin.get('/scorecards/:id', wrap((req, res) => res.json(agency.scorecard(AG(), req.params.id, { recordings: line.recordingsReady() }))));
 admin.get('/leads/summary', wrap((req, res) => res.json(net.leadSummary(AG()))));
-admin.get('/jobs/:id/soft-leads', wrap((req, res) => res.json({ ...net.softLeads(AG(), req.params.id), billing: net.billingSummary(AG()), contacts: billing.contactsView(AG()), line: { ready: line.inboundReady() && providers.phoneConfigured() } })));
+admin.get('/jobs/:id/soft-leads', wrap((req, res) => res.json({ ...net.softLeads(AG(), req.params.id), billing: net.billingSummary(AG()), contacts: billing.contactsView(AG()), phoneLine: phoneLine() })));
 admin.post('/jobs/:id/lead-requests', wrap(async (req, res) => {
   const ids = Array.isArray(req.body?.workerIds) ? req.body.workerIds.map(String) : [];
   if (!ids.length) return res.status(400).json({ error: 'Pick at least one worker' });
   // Workers from the Kaamyab network need a contact each (server/billing.js); own callers are free.
   const made = billing.callLeads(AG(), req.params.id, ids);
-  // Real calls when the Sarvam line is set up (server/lead-calls.js: call hours, retries, errors saved);
-  // otherwise each waits for "Play the call (demo)".
-  if (providers.phoneConfigured()) leadCalls.ringAll(made, providers.placePhoneCall);
+  await callMadeLeads(AG(), made, req);
   res.status(201).json({ requested: made.length, skipped: ids.length - made.length });
 }));
-admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()), line: { ready: line.inboundReady() && providers.phoneConfigured() } })));
+admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()), phoneLine: phoneLine() })));
 // One worker's history with this agency: their calls, Kaamyab's calls for you, jobs joined.
 admin.get('/workers/:id/history', wrap((req, res) => res.json(net.workerHistory(AG(), req.params.id))));
+// Ring the worker (again) for a lead still waiting: the short availability call.
+admin.post('/lead-requests/:id/dial', wrap(async (req, res) => res.json(await dialLead(AG(), req.params.id, req))));
 admin.get('/lead-requests/:id/contact', wrap((req, res) => res.json(net.revealContact(AG(), req.params.id))));
-// Demo only: take a pending lead call in the browser, as the worker would on the phone.
-admin.post('/lead-requests/:id/play', wrap((req, res) => {
-  const lr = net.getLeadRequest(req.params.id);
-  if (!lr || lr.agency_id !== AG()) return res.status(404).json({ error: 'Not found' });
-  res.json({ id: lr.candidate_id, token: svc.callToken(lr.candidate_id) });
+// No phone call: run the lead's availability call here, the recruiter answering as the worker.
+admin.post('/lead-requests/:id/play', wrap((req, res) => res.json(playLead(AG(), req.params.id))));
+// Confirm calls: the agency ticks applications and Kaamyab calls each worker to check they applied
+// and are still free (server/confirm-calls.js, engine/confirm.js). A real call goes out from the one
+// registered agent number when the line is set up and the number is in OUTBOUND_ALLOW; otherwise
+// the call waits for the recruiter to run it in the browser.
+const canPhone = (p) => line.inboundReady() && providers.phoneConfigured() && outboundAllowed(p);
+async function dialConfirm(id, req) {
+  try {
+    await confirm.dial(id, providers.placePhoneCall, { publicUrl: baseUrl(req), webhookToken: phoneWebhookToken });
+  } catch (e) {
+    console.error('Confirm call failed:', e.message);
+    confirm.fallBackToBrowser(id, e.message);
+  }
+}
+const phoneLine = () => line.inboundReady() && providers.phoneConfigured();
+// Lead calls (Hire from the network, Kaamyab leads for agencies and shops): each lead gets the short
+// availability call (engine/confirm.js, kind 'lead'). A real call when the line is set up and the
+// number is in OUTBOUND_ALLOW; otherwise it waits to be run in the browser ("Play the call (demo)").
+async function callMadeLeads(agencyId, made, req) {
+  for (const lr of made) {
+    const call = confirm.createLeadCall(agencyId, lr.id, { canPhone });
+    if (call.mode === 'phone') await dialConfirm(call.id, req);
+  }
+}
+function waitingLead(agencyId, id) {
+  const lr = net.getLeadRequest(id);
+  if (!lr || lr.agency_id !== agencyId) throw Object.assign(new Error('Not found'), { status: 404 });
+  if (lr.status !== 'calling') throw Object.assign(new Error('This lead already has an answer'), { status: 409 });
+  return lr;
+}
+async function dialLead(agencyId, id, req) {
+  const lr = waitingLead(agencyId, id);
+  const call = confirm.createLeadCall(agencyId, lr.id, { canPhone });
+  if (call.mode !== 'phone') {
+    confirm.fallBackToBrowser(call.id, phoneLine() ? 'This number is not in OUTBOUND_ALLOW' : 'The phone line is not set up');
+    return { ok: false, reason: phoneLine() ? 'not_allowed' : 'not_set_up' };
+  }
+  await dialConfirm(call.id, req);
+  const after = confirm.getCall(call.id);
+  return { ok: after.mode === 'phone', reason: after.mode === 'phone' ? null : line.dialFailure({ message: after.note }) };
+}
+function playLead(agencyId, id) {
+  const lr = waitingLead(agencyId, id);
+  return { call: { id: confirm.createLeadCall(agencyId, lr.id, { canPhone: () => false }).id } };
+}
+// Browser mode: the recruiter (or shop owner) plays the worker's side of the same call.
+function runConfirm(agencyId, id, body, first) {
+  const call = confirm.callFor(agencyId, id);
+  if (call.mode !== 'browser') throw Object.assign(new Error('This call is on the phone'), { status: 409 });
+  const b = body || {};
+  const out = first ? confirm.startCall(call.id)
+    : confirm.turn(call.id, b.action === 'human' ? { action: 'human' } : b.silence ? {} : { text: typeof b.text === 'string' ? b.text.slice(0, 500) : '', confidence: 0.95 });
+  return { say: out.say, done: out.done, call: out.call };
+}
+admin.post('/jobs/:id/confirm-calls', wrap(async (req, res) => {
+  const ids = Array.isArray(req.body?.candidateIds) ? req.body.candidateIds.map(String) : [];
+  if (!ids.length) return res.status(400).json({ error: 'Pick at least one worker' });
+  const out = confirm.createCalls(AG(), req.params.id, ids, { canPhone });
+  for (const c of out.created) if (c.mode === 'phone') await dialConfirm(c.id, req);
+  res.status(201).json({ created: out.created.length, phone: out.created.filter((c) => confirm.getCall(c.id).mode === 'phone').length, skipped: out.skipped });
+}));
+admin.get('/jobs/:id/confirm-calls', wrap((req, res) => {
+  confirm.expireStale();
+  res.json({ list: confirm.listForJob(AG(), req.params.id), phoneReady: line.inboundReady() && providers.phoneConfigured() });
+}));
+// Browser mode: the recruiter plays the worker's side of the same call.
+admin.post('/confirm-calls/:id/start', wrap((req, res) => {
+  const call = confirm.callFor(AG(), req.params.id);
+  if (call.mode !== 'browser') return res.status(409).json({ error: 'This call is on the phone' });
+  const out = confirm.startCall(call.id);
+  res.json({ say: out.say, done: out.done, call: out.call });
+}));
+admin.post('/confirm-calls/:id/turn', wrap((req, res) => {
+  const call = confirm.callFor(AG(), req.params.id);
+  if (call.mode !== 'browser') return res.status(409).json({ error: 'This call is on the phone' });
+  const b = req.body || {};
+  const out = confirm.turn(call.id, b.action === 'human' ? { action: 'human' } : b.silence ? {} : { text: typeof b.text === 'string' ? b.text.slice(0, 500) : '', confidence: 0.95 });
+  res.json({ say: out.say, done: out.done, call: out.call });
+}));
+admin.post('/confirm-calls/:id/retry', wrap(async (req, res) => {
+  const call = confirm.requeue(AG(), req.params.id);
+  if (canPhone(call.phone) && call.mode === 'phone') await dialConfirm(call.id, req);
+  res.json(confirm.getCall(call.id));
 }));
 admin.post('/candidates/:id/joined', wrap((req, res) => res.json(net.markJoined(AG(), req.params.id))));
 admin.get('/placements', wrap((req, res) => res.json(net.placementsView(AG()))));
@@ -540,18 +638,16 @@ shopApi.use((req, res, next) => {
 });
 shopApi.use(adminLangMiddleware);
 shopApi.get('/me', (req, res) => res.json(shops.publicShop(req.shop)));
-shopApi.get('/trades', wrap((req, res) => res.json({ ...shops.shopLeads(req.shop.id, req.query.kind === 'unskilled' ? 'unskilled' : 'skilled'), line: { ready: line.inboundReady() && providers.phoneConfigured() } })));
+shopApi.get('/trades', wrap((req, res) => res.json({ ...shops.shopLeads(req.shop.id, req.query.kind === 'unskilled' ? 'unskilled' : 'skilled'), phoneLine: phoneLine() })));
 shopApi.post('/calls', wrap(async (req, res) => {
   const r = shops.shopCalls(req.shop.id, { needed: req.body?.needed, groups: req.body?.groups });
-  // Real calls when the Sarvam line is set up (server/lead-calls.js); otherwise each waits for "Play the call (demo)".
-  if (providers.phoneConfigured()) leadCalls.ringAll(r.made, providers.placePhoneCall);
+  await callMadeLeads(req.shop.id, r.made, req);
   res.status(201).json({ requested: r.requested, skipped: r.skipped });
 }));
-shopApi.post('/lead-requests/:id/play', wrap((req, res) => {
-  const lr = net.getLeadRequest(req.params.id);
-  if (!lr || lr.agency_id !== req.shop.id) return res.status(404).json({ error: 'Not found' });
-  res.json({ id: lr.candidate_id, token: svc.callToken(lr.candidate_id) });
-}));
+shopApi.post('/lead-requests/:id/play', wrap((req, res) => res.json(playLead(req.shop.id, req.params.id))));
+shopApi.post('/lead-requests/:id/dial', wrap(async (req, res) => res.json(await dialLead(req.shop.id, req.params.id, req))));
+shopApi.post('/confirm-calls/:id/start', wrap((req, res) => res.json(runConfirm(req.shop.id, req.params.id, req.body, true))));
+shopApi.post('/confirm-calls/:id/turn', wrap((req, res) => res.json(runConfirm(req.shop.id, req.params.id, req.body, false))));
 shopApi.get('/plan', wrap((req, res) => res.json(shops.shopPlan(req.shop.id))));
 shopApi.post('/contacts', wrap((req, res) => { billing.buyContacts(req.shop.id, String(req.body?.plan || '')); res.json(shops.shopPlan(req.shop.id)); }));
 app.use('/api/shop', shopApi);
@@ -572,11 +668,6 @@ if (existsSync(dist)) {
 }
 
 const port = Number(process.env.PORT) || 3000;
-// Lead calls that did not get through are tried again (server/lead-calls.js), only with a phone line.
-setInterval(() => {
-  if (line.inboundReady() && providers.phoneConfigured()) leadCalls.retryDue(providers.placePhoneCall).catch((e) => console.error('Lead call retry failed:', e.message));
-}, 5 * 60 * 1000).unref();
-
 const server = app.listen(port, () => {
   const s = providers.status();
   const acct = auth.adminAccount();

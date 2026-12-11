@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import * as store from '../db.js';
 import { seedIfEmpty } from '../seed.js';
+// Turns a few seconds apart, as on a real call (the agent speaks between them).
+let clock = Date.now();
+const tick = () => (clock += 5000);
 import { startPhone, phoneTurn, endPhone, checkToolKey, checkWebhook, inboundMissing, agentSetup } from '../voice-line.js';
 
 await seedIfEmpty({ quiet: true });
@@ -49,7 +52,7 @@ test('inbound call: start greets, every turn is driven by the engine, the webhoo
 
   let last;
   for (const said of SCRIPT) {
-    last = await phoneTurn({ call_id: s.call_id, said });
+    last = await phoneTurn({ call_id: s.call_id, said }, tick());
     assert.equal(typeof last.say, 'string');
     if (last.done) break;
   }
@@ -59,7 +62,7 @@ test('inbound call: start greets, every turn is driven by the engine, the webhoo
   assert.equal(c.status, 'fit');
 
   // After the end, a stray turn just says done.
-  assert.deepEqual((await phoneTurn({ call_id: s.call_id, said: 'हॅलो' })).done, true);
+  assert.deepEqual((await phoneTurn({ call_id: s.call_id, said: 'हॅलो' }, tick())).done, true);
 
   const out = endPhone({ interaction_id: 'int-001', user_phone_number: '+919822011223', duration: 245,
     interaction_transcript: [{ role: 'agent', en_text: 'Hello', indic_text: 'नमस्कार' }, { role: 'user', en_text: 'Marathi', indic_text: 'मराठी' }] });
@@ -74,21 +77,21 @@ test('inbound call: start greets, every turn is driven by the engine, the webhoo
 
 test('turns can be matched by interaction id when the agent loses the call id', async () => {
   const s = startPhone({ caller: '9822099001', interaction_id: 'int-002' });
-  const v = await phoneTurn({ interaction_id: 'int-002', said: 'हिंदी' });
+  const v = await phoneTurn({ interaction_id: 'int-002', said: 'हिंदी' }, tick());
   assert.equal(v.done, false);
   assert.equal(store.getCandidate(s.call_id).lang, 'hi');
 });
 
 test('silence is a turn: the engine repeats or moves on, it never guesses an answer', async () => {
   const s = startPhone({ caller: '9822099002', interaction_id: 'int-003' });
-  const v = await phoneTurn({ call_id: s.call_id, said: '' });
+  const v = await phoneTurn({ call_id: s.call_id, said: '' }, tick());
   assert.ok(v.say.length > 0);
   assert.equal(store.getCandidate(s.call_id).state.answers.language, undefined);
 });
 
 test('a call cut off mid-interview is closed as a call back, not a fit', async () => {
   const s = startPhone({ caller: '9822099003', interaction_id: 'int-004' });
-  for (const said of SCRIPT.slice(0, 6)) await phoneTurn({ call_id: s.call_id, said });
+  for (const said of SCRIPT.slice(0, 6)) await phoneTurn({ call_id: s.call_id, said }, tick());
   endPhone({ interaction_id: 'int-004', duration: 60 });
   const c = store.getCandidate(s.call_id);
   assert.notEqual(c.status, 'on_call');
@@ -129,7 +132,7 @@ test('setup text names the tools and never contains the key', () => {
 test('a call started without the caller number gets it from the end-of-call webhook, with a worker profile', async () => {
   // Sarvam's on-start tool cannot send the caller's number; the webhook carries user_phone_number.
   const s = startPhone({});
-  for (const said of SCRIPT) if ((await phoneTurn({ call_id: s.call_id, said })).done) break;
+  for (const said of SCRIPT) if ((await phoneTurn({ call_id: s.call_id, said }, tick())).done) break;
   let c = store.getCandidate(s.call_id);
   assert.equal(c.phone, '');
   assert.equal(c.worker_id ?? null, null, 'no profile without a number');
@@ -139,4 +142,32 @@ test('a call started without the caller number gets it from the end-of-call webh
   assert.ok(c.worker_id, 'worker profile created from the webhook number');
   assert.equal(store.db.prepare('SELECT phone FROM workers WHERE id = ?').get(c.worker_id).phone, '9822077001');
   assert.equal(c.status, 'fit');
+});
+
+test('the same words sent twice at once (a tool retry) are one turn, not two answers', async () => {
+  const s = startPhone({ caller: '9822011999', interaction_id: 'int-dup' });
+  const t = tick();
+  const [a, b] = await Promise.all([phoneTurn({ call_id: s.call_id, said: 'हिंदी' }, t), phoneTurn({ call_id: s.call_id, said: 'हिंदी' }, t + 50)]);
+  assert.equal(a.say, b.say);
+  // Half a second after the reply: still the same turn.
+  const c = await phoneTurn({ call_id: s.call_id, said: 'हिंदी' }, t + 500);
+  assert.equal(c.say, a.say);
+  const bots = store.listTurns(s.call_id).filter((x) => x.speaker === 'candidate');
+  assert.equal(bots.length, 1);
+});
+
+test('hiring line: "no other question" at the questions step does not leave the job', async () => {
+  const s = startPhone({ caller: '9822011998', interaction_id: 'int-q' });
+  const script = ['हिंदी', 'रमेश', 'वाकड', 'सिक्योरिटी', '1', 'हाँ', 'हाँ', '30', 'हाँ', 'उसे गेट पर रोकूँगा और सुपरवाइज़र को बताऊँगा', 'हाँ, दो साल मॉल में गार्ड था', '16000', 'कल से', 'हाँ'];
+  let r;
+  for (const said of script) {
+    r = await phoneTurn({ call_id: s.call_id, said }, tick());
+    if (store.getCandidate(s.call_id).state.step === 'questions') break;
+  }
+  assert.equal(store.getCandidate(s.call_id).state.step, 'questions');
+  const job = store.getCandidate(s.call_id).state.jobId;
+  r = await phoneTurn({ call_id: s.call_id, said: 'नहीं और कोई सवाल नहीं है' }, tick());
+  const st = store.getCandidate(s.call_id).state;
+  assert.equal(st.jobId, job);
+  assert.notEqual(st.step, 'pick');
 });

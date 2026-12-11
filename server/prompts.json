@@ -391,9 +391,9 @@
     "en": "{families}, or any work?"
   },
   "pick_list": {
-    "hi": "आपके लिए {count} नौकरियाँ हैं। {list} कौन सी चाहिए? नंबर बोलिए।",
-    "mr": "तुमच्यासाठी {count} नोकऱ्या आहेत. {list} कोणती हवी? नंबर सांगा.",
-    "en": "There are {count} jobs for you. {list} Which one do you want? Say the number."
+    "hi": "आपके लिए {count} नौकरियाँ हैं। {list} कौन सी चाहिए? नंबर बोलिए। इनमें से कोई नहीं चाहिए तो 'कोई नहीं' बोलिए।",
+    "mr": "तुमच्यासाठी {count} नोकऱ्या आहेत. {list} कोणती हवी? नंबर सांगा. यापैकी कोणतीच नको असेल तर 'कोणतीच नाही' म्हणा.",
+    "en": "There are {count} jobs for you. {list} Which one do you want? Say the number. If none of these, say 'none'."
   },
   "pick_item": {
     "hi": "{n}: {area} में {role}, {payText}, {shiftName}।",
@@ -401,14 +401,14 @@
     "en": "{n}: {role} in {area}, {payText}, {shiftName}."
   },
   "pick_simpler": {
-    "hi": "नंबर बोलिए: {nums}। या 'कोई भी' बोलिए।",
-    "mr": "नंबर सांगा: {nums}. किंवा 'कोणतीही' म्हणा.",
-    "en": "Say the number: {nums}. Or say 'any'."
+    "hi": "नंबर बोलिए: {nums}। या 'कोई नहीं' बोलिए।",
+    "mr": "नंबर सांगा: {nums}. किंवा 'कोणतीच नाही' म्हणा.",
+    "en": "Say the number: {nums}. Or say 'none'."
   },
   "pick_one": {
-    "hi": "आपके लिए एक नौकरी है: {area} में {role}, {payText}, {shiftName}। इसके लिए बात करें?",
-    "mr": "तुमच्यासाठी एक नोकरी आहे: {area} मध्ये {role}, {payText}, {shiftName}. यासाठी बोलूया का?",
-    "en": "There is one job for you: {role} in {area}, {payText}, {shiftName}. Shall we talk about it?"
+    "hi": "आपके लिए एक नौकरी है: {area} में {role}, {payText}, {shiftName}। यह नौकरी चाहिए? हाँ या नहीं बोलिए।",
+    "mr": "तुमच्यासाठी एक नोकरी आहे: {area} मध्ये {role}, {payText}, {shiftName}. ही नोकरी हवी का? हो किंवा नाही सांगा.",
+    "en": "There is one job for you: {role} in {area}, {payText}, {shiftName}. Do you want this job? Say yes or no."
   },
   "pick_done": {
     "hi": "ठीक है, {area} में {role} की नौकरी, नंबर {num}।",
@@ -709,5 +709,40 @@
     "hi": ", PF नहीं",
     "mr": ", PF नाही",
     "en": ", no PF"
+  },
+  "gen_intro": {
+    "hi": "ठीक है। आपकी जानकारी नोट कर लेती हूँ, ताकि आपके लायक नौकरी आते ही हम कॉल करें। बस कुछ छोटे सवाल।",
+    "mr": "ठीक आहे. तुमची माहिती नोंदवून घेते, म्हणजे तुमच्यासाठी योग्य नोकरी आली की आम्ही कॉल करू. फक्त काही छोटे प्रश्न.",
+    "en": "Okay. Let me note your details so we can call you as soon as a job that suits you opens. Just a few short questions."
+  },
+  "gen_work_ask": {
+    "hi": "आप कौन सा काम चाहते हैं? जैसे सिक्योरिटी, हाउसकीपिंग, ड्राइवर, कुक या हेल्पर।",
+    "mr": "तुम्हाला कोणतं काम हवं आहे? जसं सिक्युरिटी, हाउसकीपिंग, ड्रायव्हर, कुक किंवा हेल्पर.",
+    "en": "What kind of work do you want? For example security, housekeeping, driver, cook or helper."
+  },
+  "gen_work_simpler": {
+    "hi": "किस तरह का काम चाहिए? एक-दो शब्द में बताइए।",
+    "mr": "कोणत्या प्रकारचं काम हवं? एक-दोन शब्दांत सांगा.",
+    "en": "What type of work? Just a word or two."
+  },
+  "gen_exp_ask": {
+    "hi": "आपने पहले कहाँ और क्या काम किया है? कितने साल?",
+    "mr": "तुम्ही आधी कुठे आणि कोणतं काम केलं आहे? किती वर्षं?",
+    "en": "Where have you worked before, and what work? For how many years?"
+  },
+  "gen_exp_simpler": {
+    "hi": "पहले कोई काम किया है? कितने साल? नहीं किया तो 'नहीं' बोलिए।",
+    "mr": "आधी काही काम केलं आहे का? किती वर्षं? केलं नसेल तर 'नाही' म्हणा.",
+    "en": "Have you worked before? How many years? If not, say 'no'."
+  },
+  "gen_end_yes": {
+    "hi": "धन्यवाद। आपकी जानकारी सेव हो गई है। आपके लायक नौकरी आते ही हम कॉल करेंगे।",
+    "mr": "धन्यवाद. तुमची माहिती सेव्ह झाली आहे. तुमच्यासाठी योग्य नोकरी आली की आम्ही कॉल करू.",
+    "en": "Thank you. Your details are saved. We will call you as soon as a job that suits you opens."
+  },
+  "gen_end_no": {
+    "hi": "ठीक है, हम आपको कॉल नहीं करेंगे। नौकरी चाहिए तो इसी नंबर पर फिर कॉल कीजिए। धन्यवाद।",
+    "mr": "ठीक आहे, आम्ही तुम्हाला कॉल करणार नाही. नोकरी हवी असेल तर याच नंबरवर पुन्हा कॉल करा. धन्यवाद.",
+    "en": "Okay, we will not call you. If you want work, call this number again. Thank you."
   }
 }

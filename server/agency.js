@@ -383,6 +383,8 @@ export function candidatesForJob(agencyId, jobId) {
       note: txStored(c.note || ''), slotLabel: c.slot ? slotText(c.slot, reqLang()) : null, retryAt: c.retry_at || null,
       met: c.scorecard?.total ? c.scorecard.met : null, total: c.scorecard?.total || null,
       isNew: (c.called_at || c.applied_at) > seenAt,
+      // The last confirm call (Kaamyab called to check they applied and are still free).
+      availability: c.availability ? { status: c.availability.status, join: c.availability.join || null, keepCalling: c.availability.keepCalling ?? null, at: c.availability.at, callId: c.availability.callId } : null,
     };
   };
   const rows = cands.map(row).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1) || (b.intent ?? -1) - (a.intent ?? -1) || b.at - a.at);
@@ -416,6 +418,8 @@ export function candidatesForJob(agencyId, jobId) {
       pay: payLabel(j), openings: Number(j.openings) || 0, filled: byTab.joined.length, confirmed: byTab.joined.length + byTab.shortlisted.length,
     },
     counts, tabs: { ...byTab, new: rows.filter((r) => r.isNew) },
+    // Kaamyab-leads calls for this job (their own page: Calls to past callers).
+    leadCalls: store.db.prepare('SELECT COUNT(*) n FROM lead_requests WHERE agency_id = ? AND job_id = ?').get(agencyId, jobId).n,
   };
 }
 

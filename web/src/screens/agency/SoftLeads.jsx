@@ -1,13 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Lock, PhoneCall } from 'lucide-react';
 import { api } from '../../api.js';
-import { setCallAuth } from '../../callAuth.js';
 import Shell, { ErrorBox, Loading, ago } from './Shell.jsx';
 import { CALL } from './WorkerHistory.jsx';
 import { useAgencyJobs } from './AgJobs.jsx';
 import { adminLocale, useT } from './lang.jsx';
-import CallProgress, { demoOnly } from './CallProgress.jsx';
+import CallProgress, { canDial, canPlay } from './CallProgress.jsx';
+import ConfirmCall from './ConfirmCall.jsx';
+
+/** "Available · checked 2 days ago" from the last availability call (nothing if never checked). */
+export function Checked({ c }) {
+  const t = useT();
+  if (!c?.at) return null;
+  const ok = c.status === 'available';
+  return <span className={`pill ${ok ? 'fit' : ''}`} style={{ marginLeft: 10 }}>{t(ok ? 'Available · checked {when}' : 'Not looking · checked {when}', { when: ago(c.at) })}</span>;
+}
 
 const LANG = { hi: 'Hindi', mr: 'Marathi', en: 'English' };
 const JOIN = { today: 'Today', thisweek: 'This week', nextweek: 'Next week', later: 'Later' };
@@ -61,13 +69,37 @@ export function ContactsLeft({ c, to = '/admin/plan#contacts' }) {
 }
 
 /** A percentage with a short bar under it (fit or intent; estimates). */
-/** Demo: with no phone line, take a pending Kaamyab call in the browser, as the worker would. */
-async function playCall(leadRequestId, base, navigate, setError) {
-  try {
-    const r = await api.post(`${base}/lead-requests/${leadRequestId}/play`);
-    setCallAuth(r.id, r.token);
-    navigate(`/line/${r.id}`);
-  } catch (e) { setError(e.message); }
+/**
+ * A worker Kaamyab is still calling: "Call now" / "Call again" on the phone line, or "Play the call
+ * (demo)", the same short availability call run here with you answering as the worker.
+ */
+function useLeadCall(base, reload, setError) {
+  const [running, setRunning] = useState(null);
+  const [dialing, setDialing] = useState('');
+  const play = async (w) => {
+    try {
+      const r = await api.post(`${base}/lead-requests/${w.call.leadRequestId}/play`, {});
+      setRunning({ ...r.call, name: w.name });
+    } catch (e) { setError(e.message); }
+  };
+  const dial = async (w) => {
+    setDialing(w.call.leadRequestId);
+    try { await api.post(`${base}/lead-requests/${w.call.leadRequestId}/dial`, {}); await reload(); } catch (e) { setError(e.message); } finally { setDialing(''); }
+  };
+  const modal = running ? <ConfirmCall lead base={base} call={running} onClose={() => { setRunning(null); reload(); }} /> : null;
+  return { play, dial, dialing, modal };
+}
+
+/** The buttons for a worker Kaamyab is still calling (see useLeadCall). */
+function LeadCallButtons({ w, phoneLine, lc }) {
+  const t = useT();
+  if (w.call?.status !== 'calling') return null;
+  return (
+    <>
+      {canDial(phoneLine, w.call.dial) && <button className="btn btn-black" disabled={lc.dialing === w.call.leadRequestId} onClick={() => lc.dial(w)}>{lc.dialing === w.call.leadRequestId ? t('Calling…') : w.call.dial ? t('Call again') : t('Call now')}</button>}
+      {canPlay(w.call.dial) && <button className="btn btn-white" onClick={() => lc.play(w)}>{t('Play the call (demo)')}</button>}
+    </>
+  );
 }
 
 function Meter({ v, good }) {
@@ -122,7 +154,6 @@ function SoftLeadsInner({ mode, setParams, shop = false }) {
 /** Past callers and network workers for one job; Kaamyab calls the ones picked. `onPick` switches job. */
 export function ForJob({ jobId: wanted, onPick }) {
   const t = useT();
-  const navigate = useNavigate();
   const { jobs } = useAgencyJobs();
   const [summary, setSummary] = useState(null);
   const [d, setD] = useState(null);
@@ -147,6 +178,7 @@ export function ForJob({ jobId: wanted, onPick }) {
   const job = (jobs || []).find((j) => j.id === jobId);
 
   const load = () => api.get(`/admin/jobs/${jobId}/soft-leads`).then(setD).catch((e) => setError(e.message));
+  const lc = useLeadCall('/admin', () => load(), setError);
   useEffect(() => {
     if (!jobId) return;
     setD(null); setPicked([]); setFocus(null); setSent(0); setTab('tocall');
@@ -232,6 +264,7 @@ export function ForJob({ jobId: wanted, onPick }) {
   return (
     <>
       <ErrorBox error={error} />
+      {lc.modal}
       {(!jobs || !summary) && !error && <Loading />}
       {summary && summary.length === 0 && <p className="card-sub">{t('You have no open jobs. Add a job first; Kaamyab then finds past callers who fit it.')}</p>}
       {summary && summary.length > 0 && (
@@ -302,7 +335,7 @@ export function ForJob({ jobId: wanted, onPick }) {
                       {rows.map((r) => (
                         <tr key={r.id} className={`click ${f?.id === r.id ? 'sel' : ''} ${picked.includes(r.id) ? 'picked' : ''} ${r.call ? 'called' : ''}`} onClick={() => { setFocus(r.id); toggle(r.id); }}>
                           <td><input type="checkbox" aria-label={t('Select {name}', { name: r.name })} checked={picked.includes(r.id)} aria-disabled={!r.canCall} className={`chk ${r.canCall ? '' : 'off'}`} title={r.canCall ? undefined : t('Already called for this job')} onChange={() => { setFocus(r.id); toggle(r.id); }} onClick={(e) => e.stopPropagation()} /></td>
-                          <td><div>{r.name}</div><div className="sub">{r.roles.join(', ')}{r.experience ? ` · ${t(r.experience === 1 ? '1 year' : '{n} years', { n: r.experience })}` : ''}</div>{r.call && callTag(r, false)}</td>
+                          <td><div>{r.name}<Checked c={r.checked} /></div><div className="sub">{r.roles.join(', ')}{r.experience ? ` · ${t(r.experience === 1 ? '1 year' : '{n} years', { n: r.experience })}` : ''}</div>{r.call && callTag(r, false)}</td>
                           <td><div>{r.area}{r.km !== null ? ` · ${r.km} km` : ''}</div><div className="sub">{r.languages.map((l) => t(LANG[l])).join(', ')}</div></td>
                           <td className="r"><Meter v={r.fit} good={r.fit === 100} /></td>
                           <td className="r"><Meter v={r.intent} /></td>
@@ -334,7 +367,7 @@ export function ForJob({ jobId: wanted, onPick }) {
                     <div><span className="k">{t('Cost')}</span><span className="v">{f.source === 'network' ? t('1 contact to call, {fee} if they say yes', { fee: rupees(d.contacts?.yesFee || 499) }) : t('1 candidate from your pack, only if shortlisted')}</span></div>
                   </div>
                   {f.call && !f.canCall && (
-                    <p className="side-note">{f.call.status === 'calling' ? <CallProgress phone={f.call.phone} tries={f.call.tries} ready={d.line?.ready} />
+                    <p className="side-note">{f.call.status === 'calling' ? <CallProgress dial={f.call.dial} tries={f.call.tries} phoneLine={d.phoneLine} />
                       : f.call.status === 'accepted' ? t('They said yes to job {num}. Their number and the full call are on the scorecard.', { num: job?.number || '' })
                         : f.call.status === 'declined' ? t('They said no to job {num}. They stay open to other jobs.', { num: job?.number || '' })
                           : t('Kaamyab cannot call them again for this job.')}</p>
@@ -342,7 +375,7 @@ export function ForJob({ jobId: wanted, onPick }) {
                   <div className="side-actions">
                     {f.canCall && f.source === 'network' && !f.call && left < 1 && <Link className="btn btn-accent" to="/admin/plan#contacts">{t('Buy contacts to call')}</Link>}
                     {f.canCall && !(f.source === 'network' && !f.call && left < 1) && <button className="btn btn-black" disabled={busy} onClick={() => request([f.id])}>{f.call ? t('Call {name} again', { name: first || '' }) : t('Call {name}', { name: first || '' })}</button>}
-                    {f.call?.status === 'calling' && demoOnly(d.line?.ready, f.call.phone) && <button className="btn btn-white" onClick={() => playCall(f.call.leadRequestId, '/admin', navigate, setError)}>{t('Play the call (demo)')}</button>}
+                    <LeadCallButtons w={f} phoneLine={d.phoneLine} lc={lc} />
                     {f.call?.status === 'accepted' && f.call.candidateId && <Link className="btn btn-black" to={`/admin/jobs/${jobId}/candidates/${f.call.candidateId}`}>{t('Open scorecard')}</Link>}
                     <Link className="btn btn-white" to={`/admin/workers/${f.id}`}>{t('See call history')}</Link>
                   </div>
@@ -373,7 +406,6 @@ const ALSO = { security_guard: 'Security guard / watchman', housekeeping: 'House
 function Trades({ kind = 'skilled', shop = false }) {
   const base = shop ? '/shop' : '/admin';
   const buyAt = `${base}/plan#contacts`;
-  const navigate = useNavigate();
   const [asking, setAsking] = useState(null); // shop: the workers waiting for the pay-and-timing form
   const skilled = kind === 'skilled';
   const t = useT();
@@ -388,6 +420,7 @@ function Trades({ kind = 'skilled', shop = false }) {
   const [sent, setSent] = useState(0);
   const [warn, setWarn] = useState('');
   const load = () => api.get(`${base}/trades?kind=${kind}`).then(setD).catch((e) => setError(e.message));
+  const lc = useLeadCall(base, () => load(), setError);
   useEffect(() => { load(); }, []);
   useEffect(() => {
     if (!warn) return undefined;
@@ -489,6 +522,7 @@ function Trades({ kind = 'skilled', shop = false }) {
   return (
     <>
       <ErrorBox error={error} />
+      {lc.modal}
       {!d && !error && <Loading />}
       {d && (
         <>
@@ -550,7 +584,7 @@ function Trades({ kind = 'skilled', shop = false }) {
                       {rows.map((w) => (
                         <tr key={w.id} className={`click ${f?.id === w.id ? 'sel' : ''} ${picked.includes(w.id) ? 'picked' : ''} ${w.call ? 'called' : ''}`} onClick={() => { setFocus(w.id); toggle(w); }}>
                           <td><input type="checkbox" aria-label={t('Select {name}', { name: w.name })} checked={picked.includes(w.id)} aria-disabled={!w.canCall} className={`chk ${w.canCall ? '' : 'off'}`} title={w.canCall ? undefined : (w.jobId || w.call ? t('Already called for this job') : t('No open job for this work'))} onChange={() => { setFocus(w.id); toggle(w); }} onClick={(e) => e.stopPropagation()} /></td>
-                          <td><div>{w.name}</div><div className="sub">{[w.trade, years(w.experience)].filter(Boolean).join(' · ')}</div>{w.call && callTag(w, false)}</td>
+                          <td><div>{w.name}<Checked c={w.checked} /></div><div className="sub">{[w.trade, years(w.experience)].filter(Boolean).join(' · ')}</div>{w.call && callTag(w, false)}</td>
                           <td><div>{w.area}</div><div className="sub">{w.languages.map((l) => t(LANG[l])).join(', ')}</div></td>
                           <td className="r"><div className="mono">{w.expectedPay ? rupees(w.expectedPay) : '–'}</div><div className="sub">{start(w)}</div></td>
                           <td className="r">{ago(tab === 'called' ? w.call.at : w.lastActive)}</td>
@@ -589,7 +623,7 @@ function Trades({ kind = 'skilled', shop = false }) {
                     <div><span className="k">{t('Cost')}</span><span className="v">{f.source === 'network' ? t('1 contact to call, {fee} if they say yes', { fee }) : t('1 candidate from your pack, only if shortlisted')}</span></div>
                   </div>
                   {f.call && !f.canCall && (
-                    <p className="side-note">{f.call.status === 'calling' ? <CallProgress phone={f.call.phone} tries={f.call.tries} ready={d.line?.ready} />
+                    <p className="side-note">{f.call.status === 'calling' ? <CallProgress dial={f.call.dial} tries={f.call.tries} phoneLine={d.phoneLine} />
                       : f.call.status === 'accepted' ? (shop ? t('They said yes. Call them to fix a time to meet.') : t('They said yes to job {num}. Their number and the full call are on the scorecard.', { num: cj?.number || '' }))
                         : f.call.status === 'declined' ? (shop ? t('They said no. They stay open to other work.') : t('They said no to job {num}. They stay open to other jobs.', { num: cj?.number || '' }))
                           : t('Kaamyab cannot call them again for this job.')}</p>
@@ -601,7 +635,7 @@ function Trades({ kind = 'skilled', shop = false }) {
                     {mustBuy && <Link className="btn btn-accent" to={buyAt}>{t('Buy contacts to call')}</Link>}
                     {f.canCall && !mustBuy && <button className="btn btn-black" disabled={busy} onClick={() => request([f.id])}>{f.call ? t('Call {name} again', { name: f.name.split(' ')[0] }) : shop ? t('Call {name}', { name: f.name.split(' ')[0] }) : t('Call about job {num}', { num: j?.number || '' })}</button>}
                     {shop && f.contact && <a className="btn btn-black" href={`tel:${f.contact.phone}`}>{t('Phone {name}', { name: f.name.split(' ')[0] })}</a>}
-                    {f.call?.status === 'calling' && demoOnly(d.line?.ready, f.call.phone) && <button className="btn btn-white" onClick={() => playCall(f.call.leadRequestId, base, navigate, setError)}>{t('Play the call (demo)')}</button>}
+                    <LeadCallButtons w={f} phoneLine={d.phoneLine} lc={lc} />
                     {!shop && f.call?.status === 'accepted' && f.call.candidateId && <Link className="btn btn-black" to={`/admin/jobs/${f.call.jobId}/candidates/${f.call.candidateId}`}>{t('Open scorecard')}</Link>}
                     {!shop && f.call && <Link className="btn btn-white" to={`/admin/jobs/${f.call.jobId}/lead-requests`}>{t('See all calls for this job')}</Link>}
                   </div>

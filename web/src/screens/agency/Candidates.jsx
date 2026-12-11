@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Copy, Lock, MessageCircle, Phone, Power, Rot
 import { api } from '../../api.js';
 import { Avatar, seedOf } from '../../components.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
+import ConfirmCall, { RESULT } from './ConfirmCall.jsx';
 import Shell, { ErrorBox, Loading, ago, useAgency } from './Shell.jsx';
 import { adminLocale, useT } from './lang.jsx';
 
@@ -18,6 +19,9 @@ const TAB_HELP = {
   not_fit: 'Missed a must-have. Kaamyab offered them your other jobs.',
   joined: 'Started work. They no longer show to any agency.',
 };
+// The last confirm call on a row: [pill class, text].
+const AVAIL = { calling: 'calling', confirmed: 'fit', not_available: 'not_fit', not_applied: 'not_fit', human: 'review', unclear: 'review', no_answer: 'callback' };
+const JOIN = { today: 'Today', tomorrow: 'Tomorrow', dayafter: 'Day after tomorrow', immediately: 'Immediately', nextweek: 'Next week', monday: 'Monday', tuesday: 'Tuesday', wednesday: 'Wednesday', thursday: 'Thursday', friday: 'Friday', saturday: 'Saturday', sunday: 'Sunday' };
 const PILL = { fit: ['fit', 'Shortlisted'], rematched: ['fit', 'Shortlisted (other job)'], review: ['review', 'Needs review'], callback: ['callback', 'Call back'], calling: ['calling', 'Calling'], on_call: ['on_call', 'On the call'], not_fit: ['not_fit', 'Not fit'] };
 export const fmtPhone = (p = '') => (/^\d{10}$/.test(p) ? `+91 ${p.slice(0, 5)} ${p.slice(5)}` : p || '');
 const dates = (j, t) => {
@@ -40,6 +44,12 @@ function Inner() {
   const [q, setQ] = useState('');
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Confirm calls: ticked rows, the calls waiting to run in the browser, and the one open now.
+  const [picked, setPicked] = useState([]);
+  const [calls, setCalls] = useState({ list: [], phoneReady: false });
+  const [running, setRunning] = useState(null);
+  const [notice, setNotice] = useState('');
+  const loadCalls = () => api.get(`/admin/jobs/${id}/confirm-calls`).then(setCalls).catch(() => {});
 
   const load = (first = false) => api.get(`/admin/jobs/${id}/candidates`).then((x) => {
     setD(x);
@@ -50,9 +60,9 @@ function Inner() {
     }
   }).catch((e) => setError(e.message));
   useEffect(() => {
-    setD(null); setTab(null); load(true);
+    setD(null); setTab(null); setPicked([]); load(true); loadCalls();
     // Calls finishing on the hiring line show up without a refresh.
-    const timer = setInterval(() => load(false), 6000);
+    const timer = setInterval(() => { load(false); loadCalls(); }, 6000);
     return () => clearInterval(timer);
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -77,6 +87,31 @@ function Inner() {
     try { await api.post(`/admin/jobs/${id}/status`, { open: job.status !== 'open' }); await load(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
   const open = (r) => navigate(`/admin/jobs/${id}/candidates/${r.id}`);
+  const canPick = (r) => !!r.phone && !r.placement && cur !== 'joined' && !['calling', 'on_call'].includes(r.status);
+  const pickable = rows.filter(canPick);
+  const allPicked = pickable.length > 0 && pickable.every((r) => picked.includes(r.id));
+  const toggle = (rid) => setPicked((p) => (p.includes(rid) ? p.filter((x) => x !== rid) : [...p, rid]));
+  const toggleAll = () => setPicked(allPicked ? [] : pickable.map((r) => r.id));
+  const waiting = calls.list.filter((c) => c.mode === 'browser' && c.status === 'queued');
+  const callToConfirm = async () => {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const r = await api.post(`/admin/jobs/${id}/confirm-calls`, { candidateIds: picked });
+      const browser = r.created - r.phone;
+      setNotice([
+        r.phone ? t(r.phone === 1 ? 'Kaamyab is calling 1 worker on the phone.' : 'Kaamyab is calling {n} workers on the phone.', { n: r.phone }) : '',
+        browser ? t(browser === 1 ? '1 call is ready to run here.' : '{n} calls are ready to run here.', { n: browser }) : '',
+        r.skipped.length ? t(r.skipped.length === 1 ? '1 skipped: already being called or already working.' : '{n} skipped: already being called or already working.', { n: r.skipped.length }) : '',
+      ].filter(Boolean).join(' '));
+      setPicked([]);
+      await Promise.all([load(), loadCalls()]);
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const retry = async (callId) => {
+    setBusy(true);
+    try { await api.post(`/admin/confirm-calls/${callId}/retry`, {}); await Promise.all([load(), loadCalls()]); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+  const availText = (a) => (a.status === 'confirmed' && a.join ? t('Confirmed: can start {when}', { when: t(JOIN[a.join] || 'soon') }) : t(RESULT[a.status] || a.status));
 
   return (
     <>
@@ -92,6 +127,7 @@ function Inner() {
               <p className="subtitle">{[job.shift, job.pay, job.client].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="head-actions">
+              {d.leadCalls > 0 && <Link className="btn btn-outline" to={`/admin/jobs/${id}/lead-requests`}><Phone size={15} /> {t('Kaamyab lead calls ({n})', { n: d.leadCalls })}</Link>}
               <button className="btn btn-outline" onClick={copyLink}><Copy size={15} /> {copied ? t('Copied') : t('Apply link')}</button>
               <Link className="btn btn-outline" to={`/admin/jobs/${id}/share`}><Share2 size={15} /> {t('Share')}</Link>
               <button className="btn btn-outline" onClick={() => toggleJob()} disabled={busy}>
@@ -120,6 +156,28 @@ function Inner() {
           </div>
           <p className="tab-help">{t(TAB_HELP[cur])}</p>
 
+          <div className="cf-bar" role="region" aria-label={t('Call to confirm')}>
+            <label className="cf-all">
+              <input type="checkbox" className="chk" checked={allPicked} disabled={!pickable.length}
+                ref={(el) => { if (el) el.indeterminate = picked.length > 0 && !allPicked; }} onChange={toggleAll} />
+              {picked.length ? t(picked.length === 1 ? '1 worker selected' : '{n} workers selected', { n: picked.length }) : t('Tick workers to call them')}
+            </label>
+            <span className="cf-bar-note">{calls.phoneReady ? t('Kaamyab calls each one from your hiring number and asks if they applied and are still free.') : t('No phone line yet: you run each call here, answering as the worker.')}</span>
+            <button className="btn btn-black btn-sm" disabled={busy || !picked.length} onClick={callToConfirm}>
+              <Phone size={14} /> {picked.length ? t(picked.length === 1 ? 'Call 1 to confirm' : 'Call {n} to confirm', { n: picked.length }) : t('Call to confirm')}
+            </button>
+          </div>
+          {notice && <p className="cf-notice" role="status">{notice}</p>}
+          {waiting.some((c) => c.note?.startsWith('Phone call not placed')) && (
+            <p className="cf-notice" role="status">{waiting.some((c) => /401|Unauthori/i.test(c.note || '')) ? t('The phone call could not be placed (Sarvam refused the API key), so these calls run here.') : t('The phone call could not be placed, so these calls run here.')}</p>
+          )}
+          {waiting.length > 0 && (
+            <div className="cf-waiting">
+              <span>{t(waiting.length === 1 ? '1 call to run here:' : '{n} calls to run here:', { n: waiting.length })}</span>
+              {waiting.map((c) => <button key={c.id} className="btn btn-outline btn-sm" onClick={() => setRunning(c)}>{t('Run call with {name}', { name: c.name.split(' ')[0] })}</button>)}
+            </div>
+          )}
+
           <div className="table" role="list">
             <div className="crow chead" aria-hidden="true">
               <span>{t('Candidate')}</span><span>{t('Contact')}</span><span className="col-lang">{t('Language')}</span><span>{t('Status')}</span><span className="col-sum">{t('Summary')}</span><span className="col-score">{t('Fit')}</span>
@@ -138,10 +196,20 @@ function Inner() {
                   onClick={() => clickable && open(r)} onKeyDown={(e) => clickable && e.key === 'Enter' && open(r)}
                   aria-label={clickable ? t('{name}, {status}. Open scorecard', { name: r.name, status: label }) : `${r.name}, ${label}`}>
                   <div className="row-person">
+                    {canPick(r) && <input type="checkbox" className="chk" aria-label={t('Select {name}', { name: r.name })} checked={picked.includes(r.id)} onChange={() => toggle(r.id)} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} />}
                     <Avatar initials={r.initials} seed={seedOf(r.name)} />
                     <div style={{ minWidth: 0 }}>
                       <div className="row-name">{r.name}{r.isNew && cur !== 'new' && <span className="new-dot" title={t('New since your last visit')} />}</div>
                       <div className="row-note">{sub}</div>
+                      {r.availability && (
+                        <div className="avail-line">
+                          <span className={`pill sm ${AVAIL[r.availability.status] || 'calling'}`}>{availText(r.availability)}</span>
+                          {r.availability.status === 'not_available' && r.availability.keepCalling === false && <span className="row-note">{t('Asked not to be called again')}</span>}
+                          {['no_answer', 'unclear'].includes(r.availability.status) && r.availability.callId && (
+                            <button type="button" className="link-btn" disabled={busy} onClick={(e) => { e.stopPropagation(); retry(r.availability.callId); }}>{t('Call again')}</button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                   <div className="contact-cell" onClick={(e) => e.stopPropagation()}>
@@ -168,6 +236,7 @@ function Inner() {
           <p className="footnote">{t('Fit = must-haves met on the call, an estimate. Click a row for the full scorecard, answers and the call. Joined workers no longer show to any agency.')}</p>
         </>
       )}
+      {running && <ConfirmCall call={running} onClose={() => { setRunning(null); load(); loadCalls(); }} />}
       {job && (
         <ConfirmDialog
           open={asking}
