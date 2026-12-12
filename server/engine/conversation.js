@@ -133,6 +133,7 @@ const STEP_GOAL = {
   questions: 'whether the candidate has questions about the job',
   offer: 'whether the candidate wants the other job being offered (yes/no)',
   slot: 'which interview time suits the candidate',
+  heard: 'where the candidate got this phone number (WhatsApp, a poster, a friend, a job app...); any answer is fine, never ask it twice',
 };
 
 /**

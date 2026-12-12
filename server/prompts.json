@@ -376,9 +376,9 @@
     "en": "{km} km"
   },
   "line_greet": {
-    "hi": "नमस्ते, मैं रिया, {company} के लिए कामयाब से बोल रही हूँ। यह कॉल रिकॉर्ड हो रही है। कामयाब आपसे कभी पैसे नहीं माँगता, एक रुपया भी नहीं। आप किस भाषा में बात करेंगे? मराठी के लिए 1, हिंदी के लिए 2, इंग्लिश के लिए 3 बोलिए।",
-    "mr": "नमस्कार, मी रिया. {company} साठी कामयाबकडून बोलतेय. हा कॉल रेकॉर्ड होतोय. कामयाब तुमच्याकडून कधीही एक रुपयाही मागत नाही. कोणत्या भाषेत बोलूया? मराठीसाठी 1, हिंदीसाठी 2, इंग्लिशसाठी 3 म्हणा.",
-    "en": "Hello, I am Riya, calling from Kaamyab for {company}. This call is recorded. Kaamyab never asks you for money, not a single rupee. Which language shall we speak? Say 1 for Marathi, 2 for Hindi, 3 for English."
+    "hi": "नमस्ते, मैं रिया, {company} के लिए कामयाब से। यह कॉल रिकॉर्ड हो रही है। कामयाब कभी पैसे नहीं माँगता, एक रुपया भी नहीं। किस भाषा में बात करें? मराठी 1, हिंदी 2, इंग्लिश 3।",
+    "mr": "नमस्कार, मी रिया, {company} साठी कामयाबकडून. हा कॉल रेकॉर्ड होतोय. कामयाब कधीही पैसे मागत नाही, एक रुपयाही नाही. कोणत्या भाषेत बोलूया? मराठी 1, हिंदी 2, इंग्लिश 3.",
+    "en": "Hello, I am Riya from Kaamyab, for {company}. This call is recorded. Kaamyab never asks for money, not a single rupee. Which language? Marathi 1, Hindi 2, English 3."
   },
   "language_simpler": {
     "hi": "मराठी, हिंदी या इंग्लिश? 1, 2 या 3 बोलिए।",
@@ -401,9 +401,9 @@
     "en": "{families}, or any work?"
   },
   "pick_list": {
-    "hi": "आपके लिए {count} नौकरियाँ हैं। {list} कौन सी चाहिए? नंबर बोलिए। इनमें से कोई नहीं चाहिए तो 'कोई नहीं' बोलिए।",
-    "mr": "तुमच्यासाठी {count} नोकऱ्या आहेत. {list} कोणती हवी? नंबर सांगा. यापैकी कोणतीच नको असेल तर 'कोणतीच नाही' म्हणा.",
-    "en": "There are {count} jobs for you. {list} Which one do you want? Say the number. If none of these, say 'none'."
+    "hi": "आपके लिए {count} नौकरियाँ हैं। {list} कौन सा नंबर चाहिए?",
+    "mr": "तुमच्यासाठी {count} नोकऱ्या आहेत. {list} कोणता नंबर हवा?",
+    "en": "There are {count} jobs for you. {list} Which number do you want?"
   },
   "pick_item": {
     "hi": "{n}: {area} में {role}, {payText}, {shiftName}।",
@@ -446,9 +446,9 @@
     "en": "Can you travel up to 10 kilometres? Yes or no."
   },
   "terms_ask": {
-    "hi": "मैं नौकरी की बातें पढ़ देती हूँ। तनख्वाह {payText}, {shift}, {days}{offText}{pfText}। इस नौकरी के लिए कोई फीस नहीं है। क्या यह ठीक है?",
-    "mr": "मी नोकरीची माहिती परत वाचते. पगार {payText}, {shift}, {days}{offText}{pfText}. या नोकरीसाठी कोणतीही फी नाही. हे चालेल का?",
-    "en": "Let me read the job back. Pay {payText}, {shift}, {days}{offText}{pfText}. There is no fee for this job. Is that okay?"
+    "hi": "नौकरी की बातें: तनख्वाह {payText}, {shift}, {days}{offText}{pfText}। इस नौकरी की कोई फीस नहीं। क्या यह ठीक है?",
+    "mr": "नोकरीची माहिती: पगार {payText}, {shift}, {days}{offText}{pfText}. या नोकरीसाठी कोणतीही फी नाही. हे चालेल का?",
+    "en": "The job: pay {payText}, {shift}, {days}{offText}{pfText}. No fee for this job. Is that okay?"
   },
   "terms_simpler": {
     "hi": "तनख्वाह {payText}, {shift}। यह ठीक है? हाँ या नहीं।",
@@ -561,14 +561,14 @@
     "en": "Okay, let me look at other jobs."
   },
   "nomatch_named": {
-    "hi": "अभी {wanted} की कोई नौकरी नहीं है, सिर्फ़ {families} की नौकरियाँ हैं। इनमें से चाहिए तो हाँ बोलिए, नहीं तो बताइए आप कौन सा काम चाहते हैं, ऐसी नौकरी आने पर हम कॉल करेंगे।",
-    "mr": "आत्ता {wanted}ची नोकरी नाही, फक्त {families}च्या नोकऱ्या आहेत. त्यातली हवी असेल तर हो म्हणा, नाहीतर तुम्हाला कोणतं काम हवं ते सांगा, अशी नोकरी आली की आम्ही कॉल करू.",
-    "en": "Right now we have no {wanted} jobs, only {families} jobs. Say yes if you want one of those. Otherwise tell me the work you want, and we will call you when such a job opens."
+    "hi": "अभी {wanted} की नौकरी नहीं है, सिर्फ़ {families} की हैं। इनमें से कोई चाहिए? नहीं तो ऐसी नौकरी आने पर हम कॉल करेंगे।",
+    "mr": "आत्ता {wanted}ची नोकरी नाही, फक्त {families}च्या आहेत. त्यातली हवी का? नाहीतर अशी नोकरी आली की आम्ही कॉल करू.",
+    "en": "We have no {wanted} jobs right now, only {families} jobs. Do you want one of those? If not, we will call you when one opens."
   },
   "nomatch_other": {
-    "hi": "अभी हमारे पास सिर्फ़ {families} की नौकरियाँ हैं। इनमें से चाहिए तो हाँ बोलिए, नहीं तो बताइए आप कौन सा काम चाहते हैं, ऐसी नौकरी आने पर हम कॉल करेंगे।",
-    "mr": "आत्ता आमच्याकडे फक्त {families}च्या नोकऱ्या आहेत. त्यातली हवी असेल तर हो म्हणा, नाहीतर तुम्हाला कोणतं काम हवं ते सांगा, अशी नोकरी आली की आम्ही कॉल करू.",
-    "en": "Right now we only have {families} jobs. Say yes if you want one of those. Otherwise tell me the work you want, and we will call you when such a job opens."
+    "hi": "अभी सिर्फ़ {families} की नौकरियाँ हैं। इनमें से कोई चाहिए? नहीं तो बताइए कौन सा काम चाहिए।",
+    "mr": "आत्ता फक्त {families}च्या नोकऱ्या आहेत. त्यातली हवी का? नाहीतर कोणतं काम हवं ते सांगा.",
+    "en": "Right now we only have {families} jobs. Do you want one of those? If not, tell me the work you want."
   },
   "prefer_simpler": {
     "hi": "{families} की नौकरी चाहिए तो हाँ बोलिए, नहीं तो अपना काम बताइए।",
@@ -741,9 +741,9 @@
     "en": ", no PF"
   },
   "gen_intro": {
-    "hi": "ठीक है। आपकी जानकारी नोट कर लेती हूँ, ताकि आपके लायक नौकरी आते ही हम कॉल करें। बस कुछ छोटे सवाल।",
-    "mr": "ठीक आहे. तुमची माहिती नोंदवून घेते, म्हणजे तुमच्यासाठी योग्य नोकरी आली की आम्ही कॉल करू. फक्त काही छोटे प्रश्न.",
-    "en": "Okay. Let me note your details so we can call you as soon as a job that suits you opens. Just a few short questions."
+    "hi": "ठीक है। आपकी जानकारी नोट कर लेती हूँ, नौकरी आते ही हम कॉल करेंगे।",
+    "mr": "ठीक आहे. तुमची माहिती नोंदवते, नोकरी आली की आम्ही कॉल करू.",
+    "en": "Okay. I will note your details so we can call you when a job opens."
   },
   "gen_work_ask": {
     "hi": "आप कौन सा काम चाहते हैं? जैसे सिक्योरिटी, हाउसकीपिंग, ड्राइवर, कुक या हेल्पर।",
@@ -774,5 +774,10 @@
     "hi": "ठीक है, हम आपको कॉल नहीं करेंगे। नौकरी चाहिए तो इसी नंबर पर फिर कॉल कीजिए। धन्यवाद।",
     "mr": "ठीक आहे, आम्ही तुम्हाला कॉल करणार नाही. नोकरी हवी असेल तर याच नंबरवर पुन्हा कॉल करा. धन्यवाद.",
     "en": "Okay, we will not call you. If you want work, call this number again. Thank you."
+  },
+  "heard_ask": {
+    "hi": "एक छोटा सा सवाल: यह नंबर आपको कहाँ से मिला? WhatsApp, पोस्टर, किसी दोस्त से, या कहीं और?",
+    "mr": "एक छोटा प्रश्न: हा नंबर तुम्हाला कुठून मिळाला? WhatsApp, पोस्टर, मित्राकडून, की दुसरीकडून?",
+    "en": "One quick question: where did you get this number? WhatsApp, a poster, a friend, or somewhere else?"
   }
 }

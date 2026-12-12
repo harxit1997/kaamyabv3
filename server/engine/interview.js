@@ -29,6 +29,7 @@ import {
   extractLanguage, extractRoles, extractJobNumber, extractPick, extractKm, extractName, wantsOptOut, WAREHOUSE_ROLES,
   extractJobChange,
   aboutQuestions,
+  extractHeard,
 } from './extract.js';
 import { ROLES, jobVars, joinText, roleName, shiftText, slotText, t, workDaysOf } from './i18n.js';
 
@@ -47,6 +48,7 @@ const OPT_IN_MUSTS = new Set(['read', 'police']);
 const MAX_KM = 10;
 const LOW_CONFIDENCE = 0.55;
 const AI_CONFIDENCE = 0.7; // a model's reading counts as "fairly sure", never as certain
+const MAX_QUESTION_ROUNDS = 1; // answer the worker's question, then go on (no "any other question?" loop)
 const MAX_ASIDES = 3; // worker questions / off-topic turns answered mid-step, per call
 const ASIDE_STEPS = new Set(['area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'q1', 'q2', 'q3', 'pay', 'join', 'other_roles', 'travel', 'terms', 'pool', 'offer', 'slot']);
 const SCRIPTED_TOPICS = new Set(['pay', 'timing', 'weekly_off', 'pf', 'work', 'location', 'documents', 'food', 'stay']); // answered from the job by prompts.json
@@ -54,11 +56,11 @@ const SCRIPTED_TOPICS = new Set(['pay', 'timing', 'weekly_off', 'pf', 'work', 'l
 const INTENT_OF = { ANSWER: 'answer', JOB_QUESTION: 'question', REPEAT_REQUEST: 'repeat', CLARIFICATION_NEEDED: 'unclear', HUMAN_REQUEST: 'human', OFF_TOPIC: 'offtopic', UNCLEAR: 'unclear', JOB_CHANGE: 'change' };
 const TOPIC_OF = { work: 'work', pay: 'pay', shift: 'timing', weekly_off: 'weekly_off', location: 'location', pf: 'pf', documents: 'documents', food: 'food', stay: 'stay', other: 'other' };
 const STEP_OF_SLOT = { area: 'area', shift_ok: 'shift', aadhaar: 'aadhaar', age: 'age', expected_pay: 'pay', joining_date: 'join', role_q1: 'q1', role_q2: 'q2', role_q3: 'q3' };
-const STEP_ORDER = ['language', 'name', 'consent', 'area', 'work', 'pick', 'prefer', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'readback', 'q1', 'q2', 'q3', 'pay', 'join', 'other_roles', 'travel', 'questions', 'terms', 'pool', 'slot'];
+const STEP_ORDER = ['language', 'name', 'consent', 'area', 'work', 'pick', 'prefer', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'readback', 'q1', 'q2', 'q3', 'pay', 'join', 'other_roles', 'travel', 'questions', 'terms', 'pool', 'heard', 'slot'];
 const COLLECT_STEPS = new Set(['consent', 'area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'q1', 'q2', 'q3', 'pay', 'join']);
 
 // Progress bar on the call screen has 9 segments.
-const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, prefer: 1, dates: 2, shift: 2, aadhaar: 2, age: 3, read: 3, police: 3, readback: 3, correct: 3, q1: 4, q2: 4, q3: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, terms_which: 7, terms_item: 7, pool: 8, offer: 8, slot: 8, end: 9, g_work: 2, g_exp: 3, g_aadhaar: 4, g_age: 5, g_pay: 6, g_join: 7 };
+const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, prefer: 1, dates: 2, shift: 2, aadhaar: 2, age: 3, read: 3, police: 3, readback: 3, correct: 3, q1: 4, q2: 4, q3: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, terms_which: 7, terms_item: 7, pool: 8, heard: 8, offer: 8, slot: 8, end: 9, g_work: 2, g_exp: 3, g_aadhaar: 4, g_age: 5, g_pay: 6, g_join: 7 };
 export const PROGRESS_STEPS = 9;
 
 // Which steps expect a yes/no answer (the UI shows quick-reply buttons for these).
@@ -83,9 +85,10 @@ const NO_WORD = { hi: 'नहीं', mr: 'नाही', en: 'No' };
  * flow: 'job' (an application or outbound call about one job), 'line' (a caller on the agency's
  * hiring line: no job yet, the call picks one) or 'invite' (a pool worker called about a new job).
  */
-export function createState({ job, lang, name, flow = 'job', presetJobId = null }) {
+export function createState({ job, lang, name, flow = 'job', presetJobId = null, askHeard = false }) {
   const line = flow === 'line' || !job;
   return {
+    askHeard, // a direct call to the hiring line: ask once where they heard about the number (analytics)
     lang: lang || 'mr',
     flow: line ? 'line' : flow,
     name: (name || '').trim().split(/\s+/)[0] || '',
@@ -221,6 +224,8 @@ export function promptFor(state, ctx) {
       return bot(state, `terms_line_${state.termsItem || 'pay'}`, both, { expect, kind: 'terms' });
     case 'pool':
       return bot(state, 'pool_ask', both, { expect });
+    case 'heard':
+      return bot(state, 'heard_ask', both, { expect: 'free' });
     case 'consent':
       if (state.flow === 'invite' && m === 'ask') return bot(state, 'invite_greet', both, { expect });
       return bot(state, m === 'ask' ? 'greet' : 'greet_simpler', both, { expect });
@@ -914,7 +919,10 @@ export function respond(state, input, ctx) {
   // ---- "repeat that, please"
   const payUnit = currentJob(s, ctx)?.pay_unit === 'day' ? 'day' : 'month';
   const aiRepeat = ai?.intent === 'repeat' && !rulesHeardAnswer(s, text, lang, payUnit);
-  if ((wantsRepeat(text) || aiRepeat) && !(s.step === 'questions' && extractTopics(text).length)) {
+  // At most 2 repeats per step; a third "what?" counts as an unclear answer, so the step moves on.
+  const repeatAsk = (wantsRepeat(text) || aiRepeat) && !(s.step === 'questions' && extractTopics(text).length);
+  if (repeatAsk) { s.repeatCount = s.repeatStep === s.step ? (s.repeatCount || 0) + 1 : 1; s.repeatStep = s.step; }
+  if (repeatAsk && s.repeatCount <= 2) {
     candidate.text_en = candidate.text_en || 'Could you repeat that?';
     if (s.mode === 'ask') s.mode = 'simpler';
     messages.push(promptFor(s, ctx));
@@ -1034,7 +1042,7 @@ export function respond(state, input, ctx) {
           break;
         }
       }
-      retryOr(true, () => {
+      retryOr(!!currentJob(s, ctx), () => {
         s.answers.area = { key: null, near: null, text };
         messages.push(bot(s, 'move_on', {}));
         nextAfterMust(s, ctx);
@@ -1225,7 +1233,7 @@ export function respond(state, input, ctx) {
       if (topics.length) {
         s.questionRounds += 1;
         const msg = topicReply(s, ctx, topics);
-        if (s.questionRounds < 2) {
+        if (s.questionRounds < MAX_QUESTION_ROUNDS) {
           messages.push(combine(msg, promptFor(s, ctx)));
           break;
         }
@@ -1242,7 +1250,7 @@ export function respond(state, input, ctx) {
           : bot(s, 'topic_other', v);
         if (input.agentReply?.text) s.answers.agentAnswers = [...(s.answers.agentAnswers || []), { q: text, a: input.agentReply.text_en || input.agentReply.text }];
         else missed = true;
-        if (s.questionRounds < 2) {
+        if (s.questionRounds < MAX_QUESTION_ROUNDS) {
           messages.push(combine(reply, promptFor(s, ctx)));
           break;
         }
@@ -1610,6 +1618,18 @@ export function respond(state, input, ctx) {
       const decided = extracted.value !== null && conf(extracted) >= LOW_CONFIDENCE;
       if (!decided && retryOr(false, () => {})) break;
       s.answers.pool = { consent: decided ? extracted.value : null, at, text };
+      if (s.askHeard && !s.answers.heard) {
+        goTo(s, 'heard');
+        messages.push(promptFor(s, ctx));
+        break;
+      }
+      toOutcome(s, ctx, messages);
+      break;
+    }
+
+    case 'heard': {
+      // Analytics only: asked once, any answer accepted, never re-asked.
+      s.answers.heard = { key: text ? extractHeard(text) : null, text };
       toOutcome(s, ctx, messages);
       break;
     }

@@ -606,3 +606,21 @@ export function extractName(text) {
   if (!kept.length || kept.join('').length < 2) return null;
   return kept.map((w) => (/^[a-z]/i.test(w) ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w)).join(' ');
 }
+
+// ------------------------------------------------------------------ where they heard about the number
+// Analytics only: never decides anything. Any answer is accepted; unknown words are "other".
+const HEARD = [
+  ['whatsapp', ['whatsapp', 'whats app', 'व्हाट्सएप', 'व्हाट्सऐप', 'वॉट्सअप', 'व्हॉट्सॲप', 'व्हाट्सअप', 'वॉट्सॲप', 'ग्रुप', 'group']],
+  ['facebook', ['facebook', 'फेसबुक', 'instagram', 'इंस्टाग्राम', 'youtube', 'यूट्यूब']],
+  ['poster', ['poster', 'पोस्टर', 'banner', 'बैनर', 'बॅनर', 'पर्चा', 'पत्रक', 'notice', 'नोटिस', 'board', 'बोर्ड', 'wall', 'दीवार', 'भिंत']],
+  ['friend', ['friend', 'दोस्त', 'मित्र', 'मित्राने', 'मित्रा', 'भाई', 'भाऊ', 'relative', 'रिश्तेदार', 'नातेवाईक', 'neighbour', 'पड़ोसी', 'शेजारी', 'someone told', 'किसी ने बताया', 'कोणीतरी सांगितलं', 'बताया', 'सांगितलं', 'सांगितले']],
+  ['portal', ['apna', 'अपना ऐप', 'job hai', 'जॉब है', 'naukri', 'नौकरी डॉट', 'indeed', 'workindia', 'quikr', 'olx', 'app', 'ऐप', 'ॲप', 'website', 'वेबसाइट']],
+  ['newspaper', ['newspaper', 'paper', 'अखबार', 'पेपर', 'वर्तमानपत्र', 'पेपरात']],
+  ['agency', ['office', 'ऑफिस', 'agency', 'एजेंसी', 'एजन्सी', 'supervisor', 'सुपरवाइज़र', 'सुपरवायझर']],
+];
+export const HEARD_KEYS = HEARD.map(([k]) => k);
+export function extractHeard(text = '') {
+  const t = ` ${normalize(text)} `;
+  for (const [key, words] of HEARD) if (words.some((w) => t.includes(normalize(w)))) return key;
+  return 'other';
+}

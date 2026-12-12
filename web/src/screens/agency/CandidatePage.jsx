@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, Check, ChevronLeft, Copy, HelpCircle, Lock, MessageCircle, Pause, Phone, PhoneCall, Play, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Check, ChevronDown, ChevronLeft, Copy, HelpCircle, Lock, MessageCircle, Pause, Phone, PhoneCall, Play, Sparkles, X } from 'lucide-react';
 import { api } from '../../api.js';
 import { Avatar, Waveform, fmtClock, fmtDuration, seedOf } from '../../components.jsx';
 import { createVoice } from '../../voice.js';
@@ -36,6 +36,7 @@ function Inner() {
   const [askReason, setAskReason] = useState(false);
   const [reason, setReason] = useState('');
   const [copied, setCopied] = useState(false);
+  const [showContact, setShowContact] = useState(false);
   const [replay, setReplay] = useState({ playing: false, index: -1, elapsed: 0 });
   // The clock moves every second while the replay plays, not only when a new line starts.
   useEffect(() => {
@@ -110,6 +111,7 @@ function Inner() {
       <Link to={backTo} onClick={goBack} className="back-pill" style={{ marginBottom: 16 }}><ChevronLeft size={18} /> {fromList ? t('Back') : cid ? t('Back to job') : t('Today')}</Link>
       <div className="sc-wrap">
         <div>
+          <article className="sc-card">
           <header className="sc-head">
             <Avatar initials={c.initials} seed={seedOf(c.name)} />
             <div>
@@ -118,84 +120,105 @@ function Inner() {
             </div>
             <div className="right">
               <span className="pill">{headPill}</span>
-              {c.slot && !c.placed && c.status !== 'not_fit' && <span className="when">{t('Interview {when}', { when: c.slotLabel })}</span>}
               {c.status === 'callback' && c.retryAt && <span className="when">{t('Kaamyab retries at {time}', { time: c.retryAt })}</span>}
             </div>
           </header>
 
-          <section className="contact-card" aria-label={t('Contact details')}>
-            <div><div className="k">{t('Mobile')}</div><div className="v">{c.locked ? <span className="hint-line"><Lock size={14} /> {t('After they say yes')}</span> : fmtPhone(c.phone)}</div></div>
-            <div><div className="k">{t('Called')}</div><div className="v">{c.calledAt || c.appliedAt ? new Date(c.calledAt || c.appliedAt).toLocaleString(adminLocale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '–'}</div></div>
-            <div><div className="k">{t('Came from')}</div><div className="v">{c.referrer ? t('Referred by {name}', { name: c.referrer }) : c.channel}</div></div>
-            {c.workerId && <div><div className="k">{t('History')}</div><div className="v"><Link className="link-accent" to={`/admin/workers/${c.workerId}`}>{t('See call history')}</Link></div></div>}
-            {!c.locked && c.phone && (
-              <div className="contact-actions">
-                <a className="btn btn-primary btn-sm" href={`tel:+91${c.phone}`}><Phone size={14} /> {t('Call')}</a>
-                <a className="btn btn-outline btn-sm" href={`https://wa.me/91${c.phone}`} target="_blank" rel="noreferrer"><MessageCircle size={14} /> WhatsApp</a>
-                <button className="btn btn-outline btn-sm" onClick={() => { navigator.clipboard?.writeText(c.phone); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
-                  <Copy size={14} /> {copied ? t('Copied') : t('Copy')}
-                </button>
+          <section className="sc-sec sc-contact" aria-label={t('Contact details')}>
+            <button type="button" className="sc-toggle" aria-expanded={showContact} onClick={() => setShowContact((v) => !v)}>
+              <span>{t('See contact info')}</span>
+              <span className="sc-toggle-peek">{c.locked ? t('Number after they say yes') : [fmtPhone(c.phone), c.referrer ? t('Referred by {name}', { name: c.referrer }) : c.channel].filter(Boolean).join(' · ')}</span>
+              <ChevronDown size={18} className={showContact ? 'flip' : ''} />
+            </button>
+            {showContact && (
+              <div className="sc-contact-body">
+                <div className="sc-facts">
+                  <div><div className="k">{t('Mobile')}</div><div className="v">{c.locked ? <span className="hint-line"><Lock size={14} /> {t('After they say yes')}</span> : fmtPhone(c.phone) || '–'}</div></div>
+                  <div><div className="k">{t('Called')}</div><div className="v">{c.calledAt || c.appliedAt ? new Date(c.calledAt || c.appliedAt).toLocaleString(adminLocale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '–'}</div></div>
+                  <div><div className="k">{t('Came from')}</div><div className="v">{c.referrer ? t('Referred by {name}', { name: c.referrer }) : c.channel}</div></div>
+                  {c.heardFrom && <div><div className="k">{t('Heard about the job')}</div><div className="v">{c.heardFrom}</div></div>}
+                  {c.workerId && <div><div className="k">{t('History')}</div><div className="v"><Link className="link-accent" to={`/admin/workers/${c.workerId}`}>{t('See call history')}</Link></div></div>}
+                </div>
+                {!c.locked && c.phone && (
+                  <div className="contact-actions">
+                    <a className="btn btn-primary btn-sm" href={`tel:+91${c.phone}`}><Phone size={14} /> {t('Call')}</a>
+                    <a className="btn btn-outline btn-sm" href={`https://wa.me/91${c.phone}`} target="_blank" rel="noreferrer"><MessageCircle size={14} /> WhatsApp</a>
+                    <button className="btn btn-outline btn-sm" onClick={() => { navigator.clipboard?.writeText(c.phone); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
+                      <Copy size={14} /> {copied ? t('Copied') : t('Copy')}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </section>
-          <div style={{ height: 16 }} />
 
-          {c.slot && !c.placed && c.status !== 'not_fit' && (
-            <div className="iv-line" style={{ marginTop: 0 }}>
-              <b>{t('Interview: {when}', { when: c.slotLabel })}</b>
-              <span>{c.decision === 'confirmed' ? t('Confirmed. After they join, mark them as joined.') : t('{name} picked this time on the call. Confirm it, or call them to change it.', { name: firstName })}</span>
-            </div>
-          )}
           {c.status === 'review' && sc.review?.length > 0 && (
-            <div className="banner" role="note"><AlertTriangle size={18} style={{ flex: 'none', marginTop: 1 }} /><span>{t('Needs a person: {reasons}.', { reasons: sc.review.join(' · ') })}</span></div>
+            <div className="sc-note warn" role="note"><AlertTriangle size={18} /><span>{t('Needs a person: {reasons}.', { reasons: sc.review.join(' · ') })}</span></div>
           )}
           {c.status === 'callback' && (
-            <div className="banner blue" role="note"><PhoneCall size={18} style={{ flex: 'none', marginTop: 1 }} /><span>{c.note || t('Call dropped')}. {c.retryAt ? t('Kaamyab will call again at {time}.', { time: c.retryAt }) : t('Kaamyab will call again.')}</span></div>
+            <div className="sc-note" role="note"><PhoneCall size={18} /><span>{c.note || t('Call dropped')}. {c.retryAt ? t('Kaamyab will call again at {time}.', { time: c.retryAt }) : t('Kaamyab will call again.')}</span></div>
           )}
           {c.status === 'rematched' && sc.rematch && (
-            <div className="banner blue" role="note"><HelpCircle size={18} style={{ flex: 'none', marginTop: 1 }} /><span>{t('Missed a must-have for this job, so Kaamyab offered the {job} job on the same call, and {name} said yes.', { job: sc.rematch.label, name: firstName })}</span></div>
+            <div className="sc-note" role="note"><HelpCircle size={18} /><span>{t('Missed a must-have for this job, so Kaamyab offered the {job} job on the same call, and {name} said yes.', { job: sc.rematch.label, name: firstName })}</span></div>
           )}
 
-          {pf && <p className="tab-help" style={{ marginTop: 0 }}>{t("This call did not reach the job's must-haves, so fit, intent and must-haves below are from their last call to Kaamyab.")}</p>}
-          <div className="score-pair" style={{ marginTop: 0 }}>
-            <div className="score"><div className="k">{t('Fit')}<span className="est">{t('estimate')}</span></div><div className="v">{fit?.pct ?? '–'}{fit?.pct !== null && fit?.pct !== undefined ? '%' : ''}</div><div className="s">{fit ? t('{met} of {total} must-haves met', { met: fit.met, total: fit.total }) : c.job ? t('Not reached on the call') : t('No job picked')}</div></div>
-            <div className="score"><div className="k">{t('Intent')}<span className="est">{t('estimate')}</span></div><div className="v">{pf ? pf.intent ?? '–' : c.intent?.pct ?? '–'}{(pf ? pf.intent !== null : c.intent) ? '%' : ''}</div><div className="s">{(pf ? pf.intentWhy : intentWhy) || t('Not reached on the call')}</div></div>
-          </div>
+          <section className="sc-sec sc-scores">
+            <div className="sc-score">
+              <div className="k">{t('Fit')}<span className="est">{t('estimate')}</span></div>
+              <div className="v">{fit?.pct ?? '–'}{fit?.pct !== null && fit?.pct !== undefined ? '%' : ''}</div>
+              <div className="s">{fit ? t('{met} of {total} must-haves met', { met: fit.met, total: fit.total }) : c.job ? t('Not reached on the call') : t('No job picked')}</div>
+            </div>
+            <div className="sc-score">
+              <div className="k">{t('Intent')}<span className="est">{t('estimate')}</span></div>
+              <div className="v">{pf ? pf.intent ?? '–' : c.intent?.pct ?? '–'}{(pf ? pf.intent !== null : c.intent) ? '%' : ''}</div>
+              <div className="s">{(pf ? pf.intentWhy : intentWhy) || t('Not reached on the call')}</div>
+            </div>
+            {c.slot && !c.placed && c.status !== 'not_fit' && (
+              <div className="sc-iv">
+                <div className="k"><CalendarClock size={15} /> {c.decision === 'confirmed' ? t('Interview confirmed') : t('Interview scheduled')}</div>
+                <div className="v">{c.slotLabel}</div>
+                <div className="s">{c.decision === 'confirmed' ? t('After they join, mark them as joined.') : t('{name} picked this time on the call. Confirm it, or call them to change it.', { name: firstName })}</div>
+              </div>
+            )}
+          </section>
 
+          {pf && <p className="sc-sec tab-help" style={{ margin: 0 }}>{t("This call did not reach the job's must-haves, so fit, intent and must-haves below are from their last call to Kaamyab.")}</p>}
           {must.length > 0 && (
-            <div className="tiles" style={{ marginTop: 0 }}>
-              {must.map((m) => (
-                <div key={m.key} className={`tile ${m.pass === false ? 'fail' : m.pass === null ? 'unknown' : ''}`}>
-                  <div className="tile-label">
-                    {m.pass === true ? <Check size={15} strokeWidth={3} /> : m.pass === false ? <X size={15} strokeWidth={3} /> : <HelpCircle size={15} />}
-                    {m.label}
-                  </div>
-                  <div className="tile-value">{m.evidence}</div>
-                  {m.detail && <div className="tile-detail">{m.detail}</div>}
+            <section className="sc-sec">
+              <h3 className="sc-h">{t('Must-haves')}</h3>
+              <ul className="sc-must">
+                {must.map((m) => (
+                  <li key={m.key} className={m.pass === false ? 'fail' : m.pass === null ? 'unknown' : 'ok'}>
+                    <span className="ic">{m.pass === true ? <Check size={15} strokeWidth={3} /> : m.pass === false ? <X size={15} strokeWidth={3} /> : <HelpCircle size={15} />}</span>
+                    <span className="lbl">{m.label}</span>
+                    <span className="ans">{m.evidence}{m.detail && <span className="det">{m.detail}</span>}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {(sc.answers || []).length > 0 && (
+            <section className="sc-sec">
+              <h3 className="sc-h">{t('Their answers')}</h3>
+              {(sc.answers || []).map((a) => (
+                <div className="sc-answer" key={a.label}>
+                  <div className="q">{a.label}{a.unclear && <span className="pill review" style={{ fontSize: 11, padding: '2px 8px', marginLeft: 8 }}>{t('Unclear')}</span>}</div>
+                  <p>{a.text_en || a.text}</p>
+                  {showGloss && a.text_en && <p className="orig" lang={c.lang}>{a.text}</p>}
                 </div>
               ))}
-            </div>
+            </section>
           )}
 
-          <div className="card">
-            {(sc.answers || []).map((a) => (
-              <div className="card-sec" key={a.label}>
-                <h4>{a.label}{a.unclear && <span className="pill review" style={{ fontSize: 11, padding: '2px 8px', marginLeft: 8 }}>{t('Unclear')}</span>}</h4>
-                <p>{a.text_en || a.text}</p>
-                {showGloss && a.text_en && <p className="orig" lang={c.lang}>{a.text}</p>}
-              </div>
-            ))}
-            <div className="card-sec facts">
-              <div><div className="k">{t('Expected pay')}</div><div className="v">{sc.pay ? t('{pay} a month', { pay: inr(sc.pay) }) : t('Not said')}</div></div>
-              <div><div className="k">{t('Can join')}</div><div className="v">{sc.join || t('Not said')}</div></div>
-              <div><div className="k">{t('Asked about')}</div><div className="v">{[...(sc.asked || []).filter((a) => a !== 'Other'), ...(sc.otherQuestions || []).map((q) => q.text_en || q.text || q)].join(', ') || t('Nothing')}</div></div>
-            </div>
-            <div className="card-sec facts">
-              <div><div className="k">{t('Read-back')}</div><div className="v">{c.terms ? (c.terms.ok ? t('Confirmed at {time}', { time: clock(c.terms.at) }) : t('Did not accept')) : t('Not reached')}</div></div>
-              <div><div className="k">{t('Other jobs')}</div><div className="v">{c.pool ? (c.pool.consent ? t('Can be called') : t('Does not want calls')) : t('Not asked')}</div></div>
-              <div><div className="k">{t('Summary')}</div><div className="v" style={{ fontWeight: 500 }}>{c.summary || '–'}</div></div>
-            </div>
-          </div>
+          <section className="sc-sec sc-facts">
+            <div><div className="k">{t('Expected pay')}</div><div className="v">{sc.pay ? t('{pay} a month', { pay: inr(sc.pay) }) : t('Not said')}</div></div>
+            <div><div className="k">{t('Can join')}</div><div className="v">{sc.join || t('Not said')}</div></div>
+            <div><div className="k">{t('Asked about')}</div><div className="v">{[...(sc.asked || []).filter((a) => a !== 'Other'), ...(sc.otherQuestions || []).map((q) => q.text_en || q.text || q)].join(', ') || t('Nothing')}</div></div>
+            <div><div className="k">{t('Read-back')}</div><div className="v">{c.terms ? (c.terms.ok ? t('Confirmed at {time}', { time: clock(c.terms.at) }) : t('Did not accept')) : t('Not reached')}</div></div>
+            <div><div className="k">{t('Other jobs')}</div><div className="v">{c.pool ? (c.pool.consent ? t('Can be called') : t('Does not want calls')) : t('Not asked')}</div></div>
+          </section>
+          </article>
 
           <ErrorBox error={error} />
           {!c.locked && <div className="actions">

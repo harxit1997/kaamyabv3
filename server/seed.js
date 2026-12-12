@@ -47,12 +47,29 @@ const atIST = (anchor, [daysAgo, hhmm]) => {
 };
 
 /** Plays one call's scripted answers through the engine. `auto` answers the v3 steps for old scripts. */
+// Where seeded direct callers say they got the number, by kind of work, so the channel analytics read true to life.
+const HEARD_SAY = {
+  whatsapp: { hi: ['WhatsApp ग्रुप पर', 'On a WhatsApp group'], mr: ['WhatsApp ग्रुपवर', 'On a WhatsApp group'], en: ['WhatsApp group', 'WhatsApp group'] },
+  poster: { hi: ['गेट पर पोस्टर देखा', 'Saw a poster at the gate'], mr: ['गेटवर पोस्टर पाहिलं', 'Saw a poster at the gate'], en: ['a poster', 'a poster'] },
+  friend: { hi: ['दोस्त ने बताया', 'A friend told me'], mr: ['मित्राने सांगितलं', 'A friend told me'], en: ['a friend told me', 'a friend told me'] },
+};
+const HEARD_BY_ROLE = { security_guard: ['whatsapp', 'whatsapp', 'friend'], picker: ['poster', 'poster', 'friend'], packer: ['poster', 'friend'], housekeeping: ['friend', 'friend', 'whatsapp'], waiter: ['friend', 'whatsapp'], banquet_server: ['whatsapp', 'friend'] };
+let heardTurn = 0;
+function heardLine(c) {
+  const job = c.state?.jobId ? store.getJob(c.state.jobId) : null;
+  const list = HEARD_BY_ROLE[job?.role_key] || ['friend', 'whatsapp', 'poster'];
+  const key = list[heardTurn++ % list.length];
+  return HEARD_SAY[key][c.state?.lang] || HEARD_SAY[key].en;
+}
+
 async function play(id, script, startAt, { auto = null } = {}) {
   let t = startAt + 14000; // the greeting takes ~14 s
   const queue = [...script];
   for (let guard = 0; guard < 80; guard++) {
-    const step = store.getCandidate(id).state?.step;
-    const line = (auto && autoAnswer(step, auto)) || queue.shift();
+    const cand = store.getCandidate(id);
+    const step = cand.state?.step;
+    // "Where did you get this number?" (direct calls only): answered here, so no script needs it.
+    const line = step === 'heard' ? heardLine(cand) : (auto && autoAnswer(step, auto)) || queue.shift();
     if (!line) break;
     const input = Array.isArray(line) ? { text: line[0], text_en: line[1], confidence: 0.9, at: t } : { ...line, at: t };
     t += input.silence ? 6500 : 3000 + Math.min(9000, (input.text?.length || 10) * 90);

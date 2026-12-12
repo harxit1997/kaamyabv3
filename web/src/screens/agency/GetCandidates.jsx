@@ -89,6 +89,26 @@ function Inner() {
               </tbody>
             </table>
           </section>
+
+          {d.byRole?.length > 0 && (
+            <section className="card" style={{ marginTop: 16 }}>
+              <div className="card-head"><h2>{t('Best places to share, by kind of work')}</h2><span className="meta">{t('Your callers, last 90 days')}</span></div>
+              <p className="card-sub" style={{ margin: '0 20px 12px' }}>{t('Kaamyab asks every caller where they got the number, so you know where each kind of worker looks for jobs.')}</p>
+              <table className="tbl">
+                <thead><tr><th>{t('Work')}</th><th>{t('Most callers heard on')}</th><th>{t('Next')}</th><th className="r">{t('Calls')}</th></tr></thead>
+                <tbody>
+                  {d.byRole.map((r) => (
+                    <tr key={r.role} className={r.role === d.role ? 'row-hl' : ''}>
+                      <td><b>{r.label}</b>{r.role === d.role && <span className="pill" style={{ marginLeft: 8, fontSize: 11 }}>{t('This job')}</span>}</td>
+                      <td><b>{r.sources[0].label}</b> <span className="mono muted">{r.sources[0].pct}%</span></td>
+                      <td>{r.sources[1] ? <>{r.sources[1].label} <span className="mono muted">{r.sources[1].pct}%</span></> : '–'}</td>
+                      <td className="r mono">{r.calls}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
         </>
       )}
     </>

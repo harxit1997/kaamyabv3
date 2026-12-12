@@ -40,18 +40,55 @@ export function agencyInfo(agencyId) {
   return { id: a.id, slug: a.slug, name: a.name, city: a.city, hiringNumber: a.hiring_number, recruiter: a.recruiter, mobile: a.mobile, roles: a.roles || [], languages: a.languages || ['mr', 'hi', 'en'], leadPack: a.lead_pack || { size: 200, price: 1000 }, referralBonus: a.referral_bonus || 0 };
 }
 
+// Where a caller heard about the job: their own answer on a direct call ("Where did you get this number?"),
+// or the link they came through. Kaamyab's own calls (network, past callers) are not a source.
+const SOURCE_LABEL = {
+  whatsapp: 'WhatsApp', poster: 'Poster or banner', friend: 'Friend or relative', portal: 'Job portal or app', facebook: 'Facebook or Instagram',
+  newspaper: 'Newspaper', agency: 'Agency office', other: 'Somewhere else', unknown: 'Not known',
+};
+export function sourceOf(c) {
+  if (c.channel === 'network' || c.channel === 'pool_invite') return null;
+  if (c.channel === 'referral') return 'friend';
+  if (c.channel === 'whatsapp_link') return 'whatsapp';
+  if (c.channel === 'portal') return 'portal';
+  // A missed call, call-me request or the worker app says how they reached us, not where they saw the job.
+  return c.state?.answers?.heard?.key || 'unknown';
+}
+const sourceLabel = (k) => tx(SOURCE_LABEL[k] || SOURCE_LABEL.other);
+
+/**
+ * The best places to share a job, by kind of work: for each role, where this agency's callers in the
+ * last 90 days heard about the job, most first. Callers whose source is not known are left out.
+ */
+export function channelsByRole(agencyId, now = Date.now()) {
+  const byRole = {};
+  for (const j of agencyJobs(agencyId)) {
+    for (const c of store.listCandidatesForJob(j.id)) {
+      if (!c.called_at || now - c.applied_at > 90 * DAY) continue;
+      const src = sourceOf(c);
+      if (!src || src === 'unknown') continue;
+      const r = (byRole[j.role_key] ||= { role: j.role_key, label: roleName(j.role_key, reqLang()), calls: 0, sources: {} });
+      r.calls += 1;
+      r.sources[src] = (r.sources[src] || 0) + 1;
+    }
+  }
+  return Object.values(byRole)
+    .map((r) => ({ ...r, sources: Object.entries(r.sources).sort((a, b) => b[1] - a[1]).map(([key, n]) => ({ key, label: sourceLabel(key), calls: n, pct: Math.round((n / r.calls) * 100) })) }))
+    .sort((a, b) => b.calls - a.calls);
+}
+
 /** Per job and source: calls, shortlisted and joined in the last 7 days, from real calls only, so the numbers match the job's applications. */
 function sourcesFor(agencyId, jobId, now) {
   const out = {};
-  const add = (ch, calls, sl, joined) => {
-    const k = ch || 'inbound_call';
-    out[k] ||= { key: k, label: CHANNEL[k] ? tx(CHANNEL[k]) : k, calls: 0, shortlisted: 0, joined: 0 };
+  const add = (k, calls, sl, joined) => {
+    if (!k) return;
+    out[k] ||= { key: k, label: sourceLabel(k), calls: 0, shortlisted: 0, joined: 0 };
     out[k].calls += calls; out[k].shortlisted += sl; out[k].joined += joined;
   };
   const placed = new Set(store.db.prepare('SELECT candidate_id FROM placements WHERE job_id = ?').all(jobId).map((r) => r.candidate_id));
   for (const c of store.listCandidatesForJob(jobId)) {
     if (now - c.applied_at > 7 * DAY || !c.called_at) continue;
-    add(c.channel, 1, SHORTLISTED.has(c.status) ? 1 : 0, placed.has(c.id) ? 1 : 0);
+    add(sourceOf(c), 1, SHORTLISTED.has(c.status) ? 1 : 0, placed.has(c.id) ? 1 : 0);
   }
   return Object.values(out).sort((a, b) => b.calls - a.calls);
 }
@@ -324,6 +361,8 @@ export function shareKit(agencyId, jobId, now = Date.now(), baseUrl = '') {
     softLeads: { own: leads.own.length, network: leads.network.length },
     sources: src,
     totalCalls: src.reduce((n, s) => n + s.calls, 0),
+    byRole: channelsByRole(agencyId, now),
+    role: j.role_key,
     shortlisted,
   };
 }
@@ -505,6 +544,7 @@ export function scorecard(agencyId, id, { recordings = false } = {}) {
     area: area ? areaName(area, reqLang()) : null,
     km: area && j ? distanceKm(AREA_BY_KEY[area], AREA_BY_KEY[j.area_key]) : null,
     channel: chanOne(c.channel),
+    heardFrom: c.state?.answers?.heard ? sourceLabel(c.state.answers.heard.key || 'other') : null,
     referrer: ref?.name || null,
     job: j ? { id: j.id, number: j.number, label: label(j), slots: (j.slots || []).map((s) => ({ value: s, label: slotText(s, reqLang()) })) } : null,
     fit: sc.fit && reqLang() !== 'en' ? { ...sc.fit, items: (sc.fit.items || []).map((i) => ({ ...i, label: tx(i.label) })) } : sc.fit || null,

@@ -325,10 +325,10 @@ area and the work come in one sentence, Riya asks for the work again.
 | Expected monthly pay? | "Solah hazaar" |
 | When can you join? | "Kal se" |
 | Would you also do housekeeping, warehouse or waiter work? | "Haan, housekeeping bhi kar lunga" |
-| Any questions? | "Hafte mein chhutti milegi?" Riya: one day off every week. |
-| Any other question? | "Nahi, bas" |
+| Any questions? | "Hafte mein chhutti milegi?" Riya answers (one day off every week) and goes straight on. |
 | Read-back: 16,000 a month, night shift, 26 days, one day off a week, PF, no fee. Okay? | "Haan, theek hai" |
 | Can we call you about other jobs? | "Haan" |
+| One quick question: where did you get this number? | "WhatsApp group pe dekha" |
 | Interview Monday 11 am, or Tuesday 11 am? | "Monday wala" |
 | Confirmed, Monday 11 am at Silver Oak Society, Wakad. Bring Aadhaar. | Hang up. |
 
@@ -358,27 +358,33 @@ the summary, fit 100% and intent 100%.
 
 ### 8. Scorecard (45 s)
 
-Screen: navy header with name, job, language, where they live and the call length; "Shortlisted ·
-4 of 4 must-haves" and the interview time. On the right, the call as a white panel with an orange
-border: play button and the transcript in Hindi with English under each line.
+Screen: one card. Navy header with name, job, language, where they live and the call length, and
+"Shortlisted · 4 of 4 must-haves". Under it a closed "See contact info" line, then Fit, Intent and the
+interview time side by side, then the must-haves as a list, then their answers. On the right, the call
+as a white panel with an orange border.
 
-**[Point at the header and the interview banner.]**
-"Everything the recruiter needs on one page. Amit picked Monday, 11 am on the call."
+**[Click See contact info.]**
+"The number, when he called, and where he heard about the job: a WhatsApp group. Call, WhatsApp or
+copy the number from here, and his full history with us."
 
-**[Point at Fit and Intent.]**
-"Fit: four of four must-haves met. Intent: six of six signals, and here is why: he accepted the pay,
-shift and days, can join this week, asked a question, stayed to the end and is open to other work.
-Both scores are worked out by our engine from his answers, not by the AI."
+**[Point at Fit, Intent and the interview.]**
+"Fit: four of four must-haves met. Intent: six of six signals: he accepted the pay, shift and days,
+can join this week, asked a question, stayed to the end and is open to other work. Both are worked out
+by our engine from his answers, not by the AI. And the interview he booked on the call: Monday, 11 am."
 
-**[Point at the four requirement tiles.]**
-"Each requirement with the evidence: lives in Wakad, about 1 km away; night shift confirmed on the
-read-back; has Aadhaar; 32."
+**[Point at the must-haves list.]**
+"Why he fits, one line each: lives in Wakad, about 1 km away; night shift confirmed on the read-back;
+has Aadhaar; 32."
 
-**[Point at Past experience and Added question.]**
+**[Point at Their answers.]**
 "His answers to the screening questions, including the one we added, in his words and in English."
 
 **[Point at the transcript, press play for a few seconds.]**
 "And the full call, in Hindi with English, for anyone who wants to check."
+
+Optional, 15 s: Back to job, then Share job, scroll to "Best places to share, by kind of work".
+"Because every caller is asked where they got the number, the agency learns where each kind of worker
+looks: guards and waiters on WhatsApp groups, warehouse pickers from posters at the gate."
 
 Stop here. Next: Confirm interview, or the shop flow.
 
@@ -396,6 +402,18 @@ Stop here. Next: Confirm interview, or the shop flow.
 - Share job: removed "A missed call gets a call back" (the hiring line does not call back missed calls).
 - Scorecard copy: "Came from" uses singular words ("Called the hiring line"); "AI understood: true"
   now reads "AI understood: Yes"; summaries are cut at a whole word.
+
+- Scorecard is one card: contact info folds away (number, when they called, came from, heard about
+  the job, call history, then Call, WhatsApp, Copy); Fit, Intent and the interview sit in one row;
+  must-haves are a list.
+- The call asks direct callers one new question after "can we call you about other jobs": where did
+  you get this number. Asked once, any answer is accepted, never re-asked; skipped for job-link,
+  WhatsApp-link and referral callers, whose source is already known. Share job shows the result per
+  kind of work ("Best places to share, by kind of work").
+- To keep the call the same length: "Any other question?" is gone (the worker's question is answered
+  and the call moves on); the greeting, job list, job read-back and no-match lines are shorter; "what?"
+  re-asks a question at most twice; the worker can ask at most 3 side questions; with no job picked, the
+  area question no longer falls back to a yes/no about a distance.
 
 Still open:
 - The first line of a hiring-line call is in Marathi in the browser stand-in while the transcript

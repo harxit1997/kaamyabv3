@@ -239,4 +239,10 @@ export default {
   'Delete': { hi: 'हटाएँ', mr: 'काढा' },
   'Delete this question?': { hi: 'यह सवाल हटाएँ?', mr: 'हा प्रश्न काढायचा?' },
   'will no longer be offered for new jobs. Jobs already posted with it keep asking it.': { hi: 'अब नई नौकरियों के लिए नहीं दिखेगा। जिन नौकरियों में यह पहले से है, उनकी कॉल में यह पूछा जाता रहेगा।', mr: 'आता नवीन नोकऱ्यांसाठी दिसणार नाही. ज्या नोकऱ्यांमध्ये हा आधीच आहे, त्यांच्या कॉलमध्ये तो विचारला जात राहील.' },
+  'Best places to share, by kind of work': { hi: 'किस काम के लिए कहाँ शेयर करें', mr: 'कोणत्या कामासाठी कुठे शेअर करावं' },
+  'Your callers, last 90 days': { hi: 'आपके कॉलर, पिछले 90 दिन', mr: 'तुमचे कॉलर, मागील 90 दिवस' },
+  'Kaamyab asks every caller where they got the number, so you know where each kind of worker looks for jobs.': { hi: 'Kaamyab हर कॉल करने वाले से पूछता है कि उन्हें नंबर कहाँ से मिला, ताकि आपको पता रहे कि हर तरह के कामगार नौकरी कहाँ ढूँढते हैं।', mr: 'Kaamyab प्रत्येक कॉल करणाऱ्याला विचारतो की नंबर कुठून मिळाला, म्हणजे प्रत्येक प्रकारचे कामगार नोकरी कुठे शोधतात हे तुम्हाला कळतं.' },
+  'Most callers heard on': { hi: 'ज़्यादातर ने यहाँ सुना', mr: 'बहुतेकांनी इथे ऐकलं' },
+  'Next': { hi: 'उसके बाद', mr: 'त्यानंतर' },
+  'This job': { hi: 'यह नौकरी', mr: 'ही नोकरी' },
 };

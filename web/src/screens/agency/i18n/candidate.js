@@ -148,4 +148,12 @@ export default {
   'No lead requests for this job yet.': { hi: 'इस नौकरी के लिए अभी कोई लीड नहीं माँगी गई।', mr: 'या नोकरीसाठी अजून कोणतीही लीड मागवलेली नाही.' },
   'Workers who said yes now appear in Candidates for job {num} with their full scorecard': { hi: 'जिन कामगारों ने हाँ कहा, वे अब नौकरी {num} के उम्मीदवारों में पूरे स्कोरकार्ड के साथ दिखते हैं', mr: 'ज्या कामगारांनी होकार दिला, ते आता नोकरी {num} च्या उमेदवारांमध्ये पूर्ण स्कोरकार्डसह दिसतात' },
   'Open candidates': { hi: 'उम्मीदवार देखें', mr: 'उमेदवार पहा' },
+  'See contact info': { hi: 'संपर्क जानकारी देखें', mr: 'संपर्क माहिती पहा' },
+  'Number after they say yes': { hi: 'हाँ कहने के बाद नंबर', mr: 'होकार दिल्यानंतर नंबर' },
+  'Heard about the job': { hi: 'नौकरी के बारे में कहाँ सुना', mr: 'नोकरीबद्दल कुठे ऐकलं' },
+  'Interview confirmed': { hi: 'इंटरव्यू पक्का', mr: 'मुलाखत निश्चित' },
+  'Interview scheduled': { hi: 'इंटरव्यू तय', mr: 'मुलाखत ठरली' },
+  'After they join, mark them as joined.': { hi: 'जॉइन करने के बाद, जॉइन हुआ मार्क करें।', mr: 'रुजू झाल्यावर, रुजू झाले असे मार्क करा.' },
+  'Must-haves': { hi: 'ज़रूरी शर्तें', mr: 'आवश्यक अटी' },
+  'Their answers': { hi: 'उनके जवाब', mr: 'त्यांची उत्तरे' },
 };

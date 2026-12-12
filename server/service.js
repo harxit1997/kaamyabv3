@@ -383,12 +383,12 @@ async function respondWithAgent(c, input, ctx, agent) {
       for (const ans of Object.values(r.state.answers)) if (ans && typeof ans === 'object' && ans.text === a.value) { ans.text = input.text; ans.agentValue = a.value; }
       return r;
     }
-    if (a?.type === 'question') {
-      // Answer, then ask the same question again. The retry ladder does not move.
+    if (a?.type === 'question' && (state.asides || 0) < 3) {
+      // Answer, then ask the same question again. Counts as an aside (3 per call), so it cannot loop.
       const prompt = promptFor(state, ctx);
       const msg = { ...prompt, key: 'agent_answer', text: `${a.reply} ${prompt.text}`, text_en: `${a.reply_en} ${prompt.text_en}`, progress: progressOf(state), agent: { type: 'answer' } };
       const candidate = { ...first.candidate, text_en: input.text_en ?? null, extracted: null, agent: { type: 'question' } };
-      return { state: { ...state, silences: 0 }, candidate, messages: [msg], done: false, missed: false };
+      return { state: { ...state, silences: 0, asides: (state.asides || 0) + 1 }, candidate, messages: [msg], done: false, missed: false };
     }
   } catch {
     /* the agent is optional; fall through to the rules' own retry */
@@ -538,7 +538,7 @@ export function startLineCall({ agencyId = 'quickstaff', lang = null, phone = ''
   store.insertCandidate({
     id, name: callerName || 'Caller', phone: String(phone || '').replace(/\D/g, '').slice(-10), lang: hint,
     job_id: presetOk?.id || '', status: 'calling', applied_at: now,
-    state: createState({ job: null, lang: hint, name: callerName, flow: 'line', presetJobId: presetOk?.id || null }),
+    state: createState({ job: null, lang: hint, name: callerName, flow: 'line', presetJobId: presetOk?.id || null, askHeard: !referrer && channel === 'inbound_call' }),
     agency_id: agencyId, channel: referrer ? 'referral' : channel, referred_by: referrer?.id || null, worker_id: known?.id || null,
   });
   return id;

@@ -120,8 +120,8 @@ test('a switch late in the call keeps what is about the worker (Aadhaar, age, pa
 test('no such job: says which kinds are open; "yes" takes one of those', () => {
   const { s, last } = play([...TO_LIST.slice(0, 3), 'डिलीवरी का काम']);
   assert.equal(s.step, 'prefer');
-  assert.match(last.text, /डिलीवरी की कोई नौकरी नहीं/);
-  assert.match(last.text_en, /no delivery jobs, only security, housekeeping, warehouse and waiter jobs/);
+  assert.match(last.text, /डिलीवरी की नौकरी नहीं/);
+  assert.match(last.text_en, /no delivery jobs right now, only security, housekeeping, warehouse and waiter jobs/);
   const yes = play(['हाँ'], { from: s }).s;
   assert.equal(yes.step, 'pick');
   assert.ok(yes.picks.length >= 1);

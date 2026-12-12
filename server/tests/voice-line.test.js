@@ -18,7 +18,7 @@ process.env.SARVAM_VA_WEBHOOK_SIGNING_SECRET = 'sign-secret';
 const req = (headers = {}, query = {}, rawBody = '') => ({ get: (k) => headers[k.toLowerCase()], query, rawBody });
 
 const SCRIPT = ['मराठी', 'संतोष पवार', 'पिंपरी', 'सिक्युरिटी', '214', 'हो चालेल', 'हो आहे', 'चौतीस', 'हो बरोबर',
-  'त्याला थांबवून सुपरवायझरला फोन करेन', 'दोन वर्षं सोसायटीत', 'सोळा हजार', 'सोमवारपासून', 'हो', 'नाही', 'हो', 'हो', 'हो'];
+  'त्याला थांबवून सुपरवायझरला फोन करेन', 'दोन वर्षं सोसायटीत', 'सोळा हजार', 'सोमवारपासून', 'हो', 'नाही', 'हो', 'हो', 'WhatsApp ग्रुपवर', 'हो'];
 
 test('tool key: missing or wrong key is refused, the right one passes', () => {
   assert.throws(() => checkToolKey(req()), (e) => e.status === 401);

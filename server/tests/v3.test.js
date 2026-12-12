@@ -30,7 +30,7 @@ async function lineCall(answers, { lang = 'mr', phone = newPhone(), jobId = null
 }
 
 const GUARD_214 = ['मराठी', 'संतोष पवार', 'पिंपरी', 'सिक्युरिटी', '214', 'हो चालेल', 'हो आहे', 'चौतीस', 'हो बरोबर',
-  'त्याला थांबवून सुपरवायझरला फोन करेन', 'दोन वर्षं सोसायटीत', 'सोळा हजार', 'सोमवारपासून', 'हो', 'नाही', 'हो', 'हो', 'हो'];
+  'त्याला थांबवून सुपरवायझरला फोन करेन', 'दोन वर्षं सोसायटीत', 'सोळा हजार', 'सोमवारपासून', 'हो', 'नाही', 'हो', 'हो', 'WhatsApp ग्रुपवर', 'हो'];
 
 // ------------------------------------------------------------------ the call
 
@@ -41,11 +41,11 @@ test('line call: the greeting gives the agent name, agency, recording and the no
   assert.match(first.text, /रिया/);
   assert.match(first.text, /QuickStaff/);
   assert.match(first.text, /रेकॉर्ड/);
-  assert.match(first.text_en, /never asks you for money, not a single rupee/);
+  assert.match(first.text_en, /never asks for money, not a single rupee/);
 });
 
 test('line call: a caller who never says a job number lands on the right job', async () => {
-  const c = await lineCall(['हिंदी', 'रवि कुमार', 'थेरगांव', 'सिक्योरिटी', 'पहला', 'हाँ', 'हाँ है', 'अट्ठाईस', 'हाँ', 'उसे रोकूँगा और सुपरवाइज़र को बताऊँगा', 'तीन साल मॉल में', 'सोलह हज़ार', 'कल से', 'हाँ', 'नहीं', 'हाँ', 'हाँ', 'हाँ']);
+  const c = await lineCall(['हिंदी', 'रवि कुमार', 'थेरगांव', 'सिक्योरिटी', 'पहला', 'हाँ', 'हाँ है', 'अट्ठाईस', 'हाँ', 'उसे रोकूँगा और सुपरवाइज़र को बताऊँगा', 'तीन साल मॉल में', 'सोलह हज़ार', 'कल से', 'हाँ', 'नहीं', 'हाँ', 'हाँ', 'पोस्टर पर देखा', 'हाँ']);
   assert.equal(c.job_id, 'job-214', 'Thergaon + security -> nearest guard job is 214 (Wakad)');
   assert.equal(c.status, 'fit');
   assert.equal(c.lang, 'hi');
@@ -88,13 +88,13 @@ test('terms read-back: pay, shift, days and "no fee" are read word for word, and
   const c = await lineCall(GUARD_214, { now: 1_800_000_000_000 });
   const turns = store.listTurns(c.id);
   const terms = turns.find((t) => t.step === 'terms' && t.speaker === 'bot');
-  assert.match(terms.text_en, /Pay 16,500 rupees a month/);
+  assert.match(terms.text_en, /pay 16,500 rupees a month/);
   assert.match(terms.text_en, /8 PM to 8 AM|8 pm to 8 am|night/i);
   assert.match(terms.text_en, /26 days a month/);
-  assert.match(terms.text_en, /no fee for this job/);
+  assert.match(terms.text_en, /no fee for this job/i);
   assert.equal(c.state.answers.terms.ok, true);
   assert.ok(c.state.answers.terms.at > 1_800_000_000_000);
-  assert.ok(turns.some((t) => /never asks you for money/.test(t.text_en || '')), 'transcript keeps the no-money line');
+  assert.ok(turns.some((t) => /never asks for money/.test(t.text_en || '')), 'transcript keeps the no-money line');
 });
 
 test('terms read-back: a "no" re-asks only the line they name; a second "no" goes to review', async () => {
@@ -392,4 +392,50 @@ test('the presenter demo worker comes only from DEMO_WORKER_PHONE, and is added 
   assert.equal(w.status, 'available');
   assert.ok(w.consent);
   delete process.env.DEMO_WORKER_PHONE;
+});
+
+// ------------------------------------------------------------------ call length and where callers heard about the job
+
+test('a direct call asks once where they got the number; any answer is accepted and never re-asked', async () => {
+  const c = await lineCall(GUARD_214.slice(0, -2).concat(['उम्म्म']), { phone: '9822077001' });
+  assert.equal(c.state.answers.heard.key, 'other', 'an unclear answer is "somewhere else"');
+  assert.equal(c.state.step, 'slot', 'straight on to the interview slot');
+  const w = await lineCall(GUARD_214, { phone: '9822077002' });
+  assert.equal(w.state.answers.heard.key, 'whatsapp');
+  assert.equal(w.status, 'fit');
+});
+
+test('a call from a job link or a referral is not asked where they heard: the source is known', async () => {
+  const id = startLineCall({ agencyId: 'quickstaff', lang: 'mr', phone: '9822077003', channel: 'whatsapp_link' });
+  assert.equal(store.getCandidate(id).state.askHeard, false);
+  const d = startLineCall({ agencyId: 'quickstaff', lang: 'mr', phone: '9822077004', channel: 'inbound_call' });
+  assert.equal(store.getCandidate(d).state.askHeard, true);
+});
+
+test('where they heard: the words map to a source', async () => {
+  const { extractHeard } = await import('../engine/extract.js');
+  assert.equal(extractHeard('WhatsApp ग्रुप पर देखा'), 'whatsapp');
+  assert.equal(extractHeard('गेट पर पोस्टर लगा था'), 'poster');
+  assert.equal(extractHeard('मित्राने सांगितलं'), 'friend');
+  assert.equal(extractHeard('apna app pe'), 'portal');
+  assert.equal(extractHeard('पता नहीं'), 'other');
+});
+
+test('a worker question is answered once, then the call moves on (no "any other question?")', async () => {
+  const c = await lineCall(GUARD_214.slice(0, 14).concat(['PF कापतात का?']), { phone: '9822077005' });
+  assert.equal(c.state.step, 'terms', 'after one answer: the job read-back');
+});
+
+test('"what?" re-asks at most twice, then the step moves on', async () => {
+  const c = await lineCall(['मराठी', 'काय?', 'काय?', 'काय?', 'काय?', 'काय?'], { phone: '9822077006' });
+  assert.notEqual(c.state.step, 'name', 'not stuck on the name question');
+});
+
+test('best places to share, by kind of work: from callers\' answers and links, newest 90 days', () => {
+  const rows = agency.channelsByRole('quickstaff');
+  const guard = rows.find((r) => r.role === 'security_guard');
+  assert.ok(guard && guard.calls > 0);
+  assert.equal(guard.sources[0].key, 'whatsapp');
+  assert.ok(guard.sources.every((s) => s.key !== 'unknown'), 'unknown sources are left out');
+  assert.equal(guard.sources.reduce((n, s) => n + s.calls, 0), guard.calls);
 });

@@ -36,14 +36,14 @@ export const LINE_CALLS = [
     script: [['मराठी', 'Marathi'], ['संतोष पवार', 'Santosh Pawar'], ['पिंपरी, वाकड जवळ', 'Pimpri, near Wakad'], ['सिक्युरिटी', 'Security'], ['एक', 'One'],
       ['हो, आधी रात्रपाळी केली आहे', 'Yes, I have done nights before'], ['हो आहे, घेऊन येईन', 'Yes, I have it and will bring it'], ['चौतीस', 'Thirty-four'], ['हो बरोबर', 'Yes, correct'],
       ['दोन वर्षं पिंपरीत हाउसिंग सोसायटीत', 'Two years at a housing society in Pimpri'],
-      ['सोळा हजार', 'Sixteen thousand'], ['सोमवारपासून', 'From Monday'], ['नाही, फक्त सिक्युरिटी', 'No, only security'], ['PF कापतात का?', 'Is PF deducted?'], ['नाही, एवढंच', "No, that's all"], yes.mr, yes.mr, ['हो, सोमवार चालेल', 'Yes, Monday works']],
+      ['सोळा हजार', 'Sixteen thousand'], ['सोमवारपासून', 'From Monday'], ['नाही, फक्त सिक्युरिटी', 'No, only security'], ['PF कापतात का?', 'Is PF deducted?'], yes.mr, yes.mr, ['हो, सोमवार चालेल', 'Yes, Monday works']],
   },
   {
     phone: '9850011202', lang: 'hi', channel: 'whatsapp_link', hoursAgo: 16,
     script: [['हिंदी', 'Hindi'], ['रवि कुमार', 'Ravi Kumar'], ['थेरगांव', 'Thergaon'], ['सिक्योरिटी गार्ड', 'Security guard'], ['पहला', 'The first'],
       ['हाँ, रात की ड्यूटी चलेगी', 'Yes, night duty is fine'], ['हाँ है', 'Yes, I have it'], ['अट्ठाईस साल', 'Twenty-eight'], ['हाँ सही है', "Yes, that's right"],
       ['तीन साल मॉल में गार्ड था', 'Three years as a guard at a mall'],
-      ['सोलह हज़ार पाँच सौ', 'Sixteen thousand five hundred'], ['कल से', 'From tomorrow'], ['हाँ, हाउसकीपिंग भी चलेगा', 'Yes, housekeeping too'], ['वर्दी मिलेगी?', 'Will I get a uniform?'], ['नहीं बस', "No, that's it"], yes.hi, yes.hi, ['मंगलवार', 'Tuesday']],
+      ['सोलह हज़ार पाँच सौ', 'Sixteen thousand five hundred'], ['कल से', 'From tomorrow'], ['हाँ, हाउसकीपिंग भी चलेगा', 'Yes, housekeeping too'], ['वर्दी मिलेगी?', 'Will I get a uniform?'], yes.hi, yes.hi, ['मंगलवार', 'Tuesday']],
   },
   {
     phone: '9850011203', lang: 'hi', channel: 'missed_call', hoursAgo: 20,
@@ -91,7 +91,7 @@ function lineCall(o) {
   const w = WORDS[o.lang];
   const script = [w.lang, o.name, o.area, o.work, o.pick,
     ...(o.dates ? [w.yes] : []), w.yes, w.yes, o.age, ...(o.police ? [w.yes] : []), w.ok,
-    ...o.answers, o.pay, o.join, o.other || w.no, ...(o.ask ? [o.ask, w.no] : [w.no]), w.yes, w.yes, w.yes];
+    ...o.answers, o.pay, o.join, o.other || w.no, ...(o.ask ? [o.ask] : [w.no]), w.yes, w.yes, w.yes];
   return { phone: o.phone, lang: o.lang, channel: o.channel, at: o.at, script: o.stop ? [...script.slice(0, o.stop), ...Array(4).fill({ silence: true })] : script };
 }
 // A caller who wants work the agency has no job for: the general profile, then consent for other jobs.
