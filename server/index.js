@@ -668,7 +668,8 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 const dist = join(root, 'web', 'dist');
 if (existsSync(dist)) {
   app.use(express.static(dist, { index: false, maxAge: '1h' }));
-  app.get('*', (req, res) => res.sendFile(join(dist, 'index.html')));
+  // The page itself is never cached, so a new build shows on the next load (its assets are hashed).
+  app.get('*', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(join(dist, 'index.html')));
 } else {
   app.get('*', (req, res) => res.status(200).type('html').send(
     '<!doctype html><meta charset="utf-8"><title>Kaamyab</title><body style="font-family:sans-serif;padding:40px">' +
