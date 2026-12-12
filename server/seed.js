@@ -12,6 +12,7 @@ import { JOBS, CANDIDATES } from './seed-data.js';
 import { AGENCIES, V3_JOBS, LINE_CALLS, MORE_CALLS, POOL_WORKERS, PLACEMENTS, LINE_STATS, DEMO_SHOP, SHOP_CALLED } from './seed-v3.js';
 import * as confirmCalls from './confirm-calls.js';
 import * as billing from './billing.js';
+import { ROLES } from './engine/i18n.js';
 import { createShop, shopCalls } from './shop.js';
 import { answerCall, applyToJob, startLineCall, submitTurn } from './service.js';
 
@@ -73,10 +74,17 @@ async function play(id, script, startAt, { auto = null } = {}) {
  * comes from the environment (DEMO_WORKER_PHONE) and is never written in the repo. Added on any start
  * of the demo database once the variable is set; an existing worker with that number is left alone.
  */
+export const demoPhone = () => {
+  const d = String(process.env.DEMO_WORKER_PHONE || '').replace(/\D/g, '').slice(-10);
+  return d.length === 10 ? d : null;
+};
+/** Every kind of work a worker can be called about: the demo worker is open to all of them. */
+export const ALL_ROLES = () => Object.keys(ROLES).filter((k) => !k.startsWith('_') && !ROLES[k].hidden);
+
 export function addDemoWorker(now = Date.now()) {
-  const demoPhone = String(process.env.DEMO_WORKER_PHONE || '').replace(/\D/g, '').slice(-10);
-  if (demoPhone.length !== 10 || !net.getAgency('quickstaff') || net.workerByPhone(demoPhone)) return false;
-  net.insertWorker({ name: process.env.DEMO_WORKER_NAME || 'Rahul Shinde', phone: demoPhone, lang: 'hi', area_key: 'koregaonpark', roles: ['waiter'], experience_years: 3, age: 26, aadhaar: 1, night_ok: 1, expected_pay: 15000, join_key: 'today', travel_km: 8, consent: 1, status: 'available', intent_pct: 83, intent: 'Wants waiter work, can join today', last_active_at: now - 2 * D, first_agency_id: 'securserve', consent_at: now - 2 * D, source: 'inbound_call' }, now - 3 * D);
+  const phone = demoPhone();
+  if (!phone || !net.getAgency('quickstaff') || net.workerByPhone(phone)) return false;
+  net.insertWorker({ name: process.env.DEMO_WORKER_NAME || 'Rahul Shinde', phone, lang: 'hi', area_key: 'koregaonpark', roles: ALL_ROLES(), experience_years: 3, age: 26, aadhaar: 1, night_ok: 1, expected_pay: 15000, join_key: 'today', travel_km: 8, consent: 1, status: 'available', intent_pct: 83, intent: 'Open to any work, can join today', last_active_at: now - 2 * D, first_agency_id: 'securserve', consent_at: now - 2 * D, source: 'inbound_call' }, now - 3 * D);
   return true;
 }
 
@@ -84,9 +92,9 @@ export function topUpDemo({ quiet = false } = {}) {
   if (!net.getAgency('quickstaff')) return 0;
   let added = 0;
   const now = Date.now();
-  for (const w of POOL_WORKERS.filter((x) => x.trade_info)) {
+  for (const w of POOL_WORKERS.filter((x) => x.trade_info || x.topup)) {
     if (net.workerByPhone(w.phone)) continue;
-    const { daysAgo, first, ...row } = w;
+    const { daysAgo, first, topup, ...row } = w;
     const at = now - daysAgo * D;
     net.insertWorker({ ...row, last_active_at: at, first_agency_id: first, consent_at: row.consent ? at : null }, at - D);
     added++;
@@ -111,7 +119,7 @@ export async function seedIfEmpty({ quiet = false } = {}) {
 
   // Worker profiles already in the network (they first called SecurServe or QuickStaff).
   for (const w of POOL_WORKERS) {
-    const { daysAgo: _d, first, ...row } = w;
+    const { daysAgo: _d, first, topup: _t, ...row } = w;
     net.insertWorker({ ...row, first_agency_id: first, consent_at: row.consent ? row.last_active_at : null }, row.last_active_at - D);
   }
 

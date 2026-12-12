@@ -653,6 +653,7 @@ shopApi.post('/confirm-calls/:id/start', wrap((req, res) => res.json(runConfirm(
 shopApi.post('/confirm-calls/:id/turn', wrap((req, res) => res.json(runConfirm(req.shop.id, req.params.id, req.body, false))));
 shopApi.get('/plan', wrap((req, res) => res.json(shops.shopPlan(req.shop.id))));
 shopApi.post('/contacts', wrap((req, res) => { billing.buyContacts(req.shop.id, String(req.body?.plan || '')); res.json(shops.shopPlan(req.shop.id)); }));
+shopApi.post('/demo-reset', wrap((req, res) => { const r = shops.resetDemoWorker(req.shop.id); res.json({ ...shops.shopPlan(req.shop.id), reset: r }); }));
 app.use('/api/shop', shopApi);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

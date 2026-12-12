@@ -144,6 +144,15 @@ function ShopPlanInner() {
     setBusy(key); setError('');
     try { setD(await api.post('/shop/contacts', { plan: key })); } catch (e) { setError(e.message); } finally { setBusy(''); }
   };
+  const [resetNote, setResetNote] = useState('');
+  const resetDemo = async () => {
+    setBusy('demo'); setError(''); setResetNote('');
+    try {
+      const r = await api.post('/shop/demo-reset', {});
+      setD(r);
+      setResetNote(t('{name} is back on Kaamyab leads, open to every kind of work. Earlier call results are kept.', { name: r.reset.name }));
+    } catch (e) { setError(e.message); } finally { setBusy(''); }
+  };
   const c = d?.contacts;
   return (
     <>
@@ -183,6 +192,15 @@ function ShopPlanInner() {
             ))}
           </div>
           <p className="card-sub">{t('No payment is taken in the app yet. Buying contacts records it; we will send the invoice.')}</p>
+        </section>
+      )}
+      {d?.demoWorker && (
+        <section className="card card-pad" style={{ marginTop: 24, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 320px' }}>
+            <h2 style={{ fontSize: 18, margin: '0 0 4px' }}>{t('Demo worker')}</h2>
+            <p className="card-sub" style={{ margin: 0 }}>{resetNote || t('Put {name} back on Kaamyab leads, open to every kind of work, so Kaamyab can call them again. Earlier call results are kept.', { name: d.demoWorker })}</p>
+          </div>
+          <button className="btn btn-outline" disabled={!!busy} onClick={resetDemo}>{busy === 'demo' ? t('Saving') : t('Reset demo worker')}</button>
         </section>
       )}
     </>

@@ -105,3 +105,34 @@ test('call results: every worker called for the shop, with the offer; one call i
   assert.ok(one.offer.pay && one.worker.roles.length);
   assert.throws(() => shops.callResult('quickstaff', waiting.id), (e) => e.status === 404);
 });
+
+test('demo reset: the presenter worker is back on leads for every role, earlier results stay, and they can be called again', () => {
+  const s = shops.createShop({ phone: '9811100077', name: 'Demo Kirana', areaKey: 'kalyaninagar' });
+  buyContacts(s.id, 'c10');
+  assert.equal(shops.shopPlan(s.id).demoWorker, null, 'no button without DEMO_WORKER_PHONE');
+  assert.throws(() => shops.resetDemoWorker(s.id), (e) => e.status === 404);
+  process.env.DEMO_WORKER_PHONE = '+91 90000 66666';
+  process.env.DEMO_WORKER_NAME = 'Demo Presenter';
+  try {
+    shops.resetDemoWorker(s.id);
+    const w = net.workerByPhone('9000066666');
+    const helpers = () => shops.shopLeads(s.id).workers.filter((x) => x.tradeKeys.includes('shop_helper'));
+    const row = () => helpers().find((x) => x.id === w.id);
+    assert.ok(row() && !row().asked, 'on leads as a shop helper, not called yet');
+    assert.ok(helpers().length >= 2, 'at least one other shop helper to call alongside');
+    const terms = { role_key: 'shop_helper', pay: 12000, pay_unit: 'month', shift_start: '09:00', shift_end: '18:00' };
+    shops.shopCalls(s.id, { needed: 'today', groups: [{ ...terms, workerIds: [w.id] }] });
+    assert.ok(row().asked, 'called: off the to-call list');
+    const before = shops.callResults(s.id).calls.length;
+    // The same terms again would reuse the same request; the reset closes it.
+    shops.resetDemoWorker(s.id);
+    assert.ok(!row().asked, 'back on the to-call list');
+    assert.equal(shops.callResults(s.id).calls.length, before, 'earlier call results are kept');
+    const r = shops.shopCalls(s.id, { needed: 'today', groups: [{ ...terms, workerIds: [w.id] }] });
+    assert.equal(r.requested, 1, 'called again on a new request');
+    assert.equal(shops.callResults(s.id).calls.length, before + 1);
+  } finally {
+    delete process.env.DEMO_WORKER_PHONE;
+    delete process.env.DEMO_WORKER_NAME;
+  }
+});

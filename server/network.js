@@ -230,7 +230,8 @@ export function tradeLeads(agencyId, { trade = null, kind = 'all', now = Date.no
   const trades = Object.entries(ROLES).filter(([, r]) => kind === 'all' || !!r.trade === (kind === 'skilled')).map(([k]) => k);
   // A shop has no posted jobs: it can call anyone, and says the pay and timing when it asks (server/shop.js).
   const jobs = shop ? [] : store.listJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId && j.status === 'open' && !j.private);
-  const asked = latestCalls(agencyId);
+  // A shop's request that is closed (the demo reset closes it) no longer counts as asked.
+  const asked = latestCalls(agencyId, null, { openOnly: shop });
   const rows = [];
   for (const w of listWorkers()) {
     const mine = (w.roles || []).filter((r) => trades.includes(r));
@@ -320,10 +321,11 @@ export function softLeads(agencyId, jobId, now = Date.now()) {
 const CALL_AGAIN = new Set(['no_answer']);
 
 /** This agency's latest Kaamyab call per worker (about one job, or any job), with how many times it asked. */
-function latestCalls(agencyId, jobId = null) {
-  const rows = jobId
+function latestCalls(agencyId, jobId = null, { openOnly = false } = {}) {
+  let rows = jobId
     ? db.prepare('SELECT * FROM lead_requests WHERE agency_id = ? AND job_id = ? ORDER BY created_at').all(agencyId, jobId)
     : db.prepare('SELECT * FROM lead_requests WHERE agency_id = ? ORDER BY created_at').all(agencyId);
+  if (openOnly) rows = rows.filter((r) => store.getJob(r.job_id)?.status === 'open');
   const m = new Map();
   for (const r of rows) {
     // Where the availability call is (ringing, on the call, or why it did not go through), while it runs.

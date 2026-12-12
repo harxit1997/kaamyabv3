@@ -18,6 +18,7 @@ import { createJob, httpError, jobSummary } from './service.js';
 import * as store from './db.js';
 import { callForLead } from './confirm-calls.js';
 import { reqLang } from './admin-lang.js';
+import { addDemoWorker, demoPhone, ALL_ROLES } from './seed.js';
 
 export const NEEDED = {
   today: { en: 'Needed from today', hi: 'आज से चाहिए', mr: 'आजपासून हवे' },
@@ -175,10 +176,37 @@ export function callResult(shopId, leadRequestId) {
   };
 }
 
+// ------------------------------------------------------------------ demo reset
+
+/**
+ * Demo only (DEMO_WORKER_PHONE set): puts the presenter's own worker back on the shop's Kaamyab leads,
+ * open to every kind of work and not called yet, so the shop flow can be shown again. The shop's
+ * requests that called them are closed: their call results stay, and everyone on them can be called again.
+ */
+export function resetDemoWorker(shopId, now = Date.now()) {
+  const shop = net.getAgency(shopId);
+  if (!isShop(shop)) throw httpError(404, 'Shop not found');
+  const phone = demoPhone();
+  if (!phone) throw httpError(404, 'No demo worker is set up');
+  addDemoWorker(now);
+  const w = net.workerByPhone(phone);
+  if (!w) throw httpError(404, 'No demo worker is set up');
+  net.updateWorker(w.id, { status: 'available', consent: true, consent_at: now, last_active_at: now, availability: null, roles: ALL_ROLES(), join_key: 'today' });
+  const jobIds = store.db.prepare('SELECT DISTINCT job_id FROM lead_requests WHERE agency_id = ? AND worker_id = ?').all(shopId, w.id).map((r) => r.job_id);
+  let closed = 0;
+  for (const id of jobIds) {
+    const j = store.getJob(id);
+    if (j?.private && j.agency_id === shopId && j.status === 'open') { store.setJobStatus(id, 'closed'); closed += 1; }
+  }
+  return { name: w.name, closed };
+}
+
+export const demoWorkerName = () => (demoPhone() ? process.env.DEMO_WORKER_NAME || 'Demo worker' : null);
+
 /** The shop's Plans page: contacts, and what this period's yeses cost. */
 export function shopPlan(shopId, now = Date.now()) {
   const c = billing.contactsView(shopId, now);
   const monthAgo = now - billing.CONTACT_DAYS * billing.DAY;
   const yes = net.billingEvents(shopId, 'lead_unlocked').filter((e) => e.at >= monthAgo).length;
-  return { contacts: c, yes: { count: yes, fee: billing.YES_FEE, total: yes * billing.YES_FEE, days: billing.CONTACT_DAYS } };
+  return { contacts: c, yes: { count: yes, fee: billing.YES_FEE, total: yes * billing.YES_FEE, days: billing.CONTACT_DAYS }, demoWorker: demoWorkerName() };
 }
