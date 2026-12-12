@@ -67,14 +67,10 @@ function Inner() {
               </div>
             </section>
             <section className="card card-pad tint share-leads">
-              <h2><Layers size={18} strokeWidth={1.6} /> {t('Workers who already called')}</h2>
-              <div className="share-leads-n"><span className="mono">{d.softLeads.own + d.softLeads.network}</span> {t('fit this job')}</div>
-              <ul>
-                <li><b className="mono">{d.softLeads.own}</b> {t('called you before')}</li>
-                <li><b className="mono">{d.softLeads.network}</b> {t('called other agencies')}</li>
-              </ul>
-              <p className="card-sub">{t('Kaamyab calls the ones you pick. You get a number only after they say yes.')}</p>
-              <Link className="btn btn-white btn-block" to={`/admin/jobs/network?job=${id}`}>{t('Pick who to call')}</Link>
+              <h2><Layers size={18} strokeWidth={1.6} /> {t('Hire from the Kaamyab network')}</h2>
+              <p className="share-leads-lead">{t('More than 2 lakh workers across India have already called Kaamyab looking for work.')}</p>
+              <p className="card-sub">{t('Pick the ones near your job. Kaamyab calls each of them, and you get their number only when they say yes.')}</p>
+              <Link className="btn btn-primary btn-block" to={`/admin/jobs/network?job=${id}`}>{d.job.area ? t('Pick workers near {area}', { area: d.job.area }) : t('Pick workers in your area')}</Link>
             </section>
           </div>
 

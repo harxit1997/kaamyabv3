@@ -341,7 +341,7 @@ export function shareKit(agencyId, jobId, now = Date.now(), baseUrl = '') {
   const src = sourcesFor(agencyId, jobId, now);
   const shortlisted = candidatesForJob(agencyId, jobId).counts.shortlisted;
   return {
-    job: { id: j.id, number: j.number, label: label(j), client: j.client, status: j.status },
+    job: { id: j.id, number: j.number, label: label(j), area: areaName(j.area_key, reqLang()), client: j.client, status: j.status },
     hiringNumber: a.hiringNumber, link,
     whatsapp: texts,
     portals: [{ name: tx('Apna listing'), added: true }, { name: tx('Job Hai listing'), added: false }],

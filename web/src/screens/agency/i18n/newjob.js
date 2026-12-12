@@ -260,4 +260,8 @@ export default {
   'Pick who to call': { hi: 'किसे कॉल करें, चुनें', mr: 'कोणाला कॉल करायचा ते निवडा' },
   'Where callers heard about this job': { hi: 'कॉल करने वालों ने इस नौकरी के बारे में कहाँ सुना', mr: 'कॉल करणाऱ्यांनी या नोकरीबद्दल कुठे ऐकलं' },
   'Heard on': { hi: 'कहाँ सुना', mr: 'कुठे ऐकलं' },
+  'More than 2 lakh workers across India have already called Kaamyab looking for work.': { hi: 'भारत भर में 2 लाख से ज़्यादा कामगार काम के लिए पहले ही Kaamyab को कॉल कर चुके हैं।', mr: 'भारतभरातील 2 लाखांहून अधिक कामगारांनी कामासाठी आधीच Kaamyab ला कॉल केला आहे.' },
+  'Pick the ones near your job. Kaamyab calls each of them, and you get their number only when they say yes.': { hi: 'अपनी नौकरी के पास वालों को चुनें। Kaamyab हर एक को कॉल करता है, और हाँ कहने पर ही आपको उनका नंबर मिलता है।', mr: 'तुमच्या नोकरीजवळचे निवडा. Kaamyab प्रत्येकाला कॉल करतो, आणि ते हो म्हणाल्यावरच तुम्हाला त्यांचा नंबर मिळतो.' },
+  'Pick workers near {area}': { hi: '{area} के पास कामगार चुनें', mr: '{area} जवळचे कामगार निवडा' },
+  'Pick workers in your area': { hi: 'अपने इलाके के कामगार चुनें', mr: 'तुमच्या भागातील कामगार निवडा' },
 };

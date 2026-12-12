@@ -776,3 +776,4 @@
 .share-leads .card-sub { margin: 0; font-size: 13px; line-height: 1.5; }
 .share-leads .btn { margin-top: auto; }
 @media (max-width: 900px) { .share-line, .share-row { grid-template-columns: 1fr; } .share-line-actions { flex-direction: row; flex-wrap: wrap; } }
+.share-leads-lead { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.45; color: var(--ink); }
