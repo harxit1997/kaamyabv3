@@ -258,4 +258,6 @@ export default {
   'called other agencies': { hi: 'दूसरी एजेंसियों को कॉल किया', mr: 'इतर एजन्सींना कॉल केला' },
   'Kaamyab calls the ones you pick. You get a number only after they say yes.': { hi: 'आप जिन्हें चुनें, Kaamyab उन्हें कॉल करता है। नंबर तभी मिलता है जब वे हाँ कहें।', mr: 'तुम्ही निवडलेल्यांना Kaamyab कॉल करतो. ते हो म्हणाल्यावरच नंबर मिळतो.' },
   'Pick who to call': { hi: 'किसे कॉल करें, चुनें', mr: 'कोणाला कॉल करायचा ते निवडा' },
+  'Where callers heard about this job': { hi: 'कॉल करने वालों ने इस नौकरी के बारे में कहाँ सुना', mr: 'कॉल करणाऱ्यांनी या नोकरीबद्दल कुठे ऐकलं' },
+  'Heard on': { hi: 'कहाँ सुना', mr: 'कुठे ऐकलं' },
 };

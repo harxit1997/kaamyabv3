@@ -59,7 +59,7 @@ function Inner() {
               <tbody>
                 {rows.filter((r) => !status || r.status === status).map((r) => (
                   <tr key={r.id} className="click" onClick={() => open(r)}>
-                    <td><span className="strong">{r.name}</span><div className="sub">{[r.language, r.area, r.channel].filter(Boolean).join(' · ')}</div></td>
+                    <td><span className="strong">{r.name}</span><div className="sub">{[r.language, r.area].filter(Boolean).join(' · ')}</div></td>
                     <td>
                       {r.job ? <><span className="num-tag" style={{ marginRight: 10 }}>{r.job.number}</span>{r.job.label}</> : <span className="card-sub" style={{ margin: 0 }}>{t('No job picked')}</span>}
                       {r.wanted && <div className="sub">{t('Wants {work} work', { work: r.wanted.split(', ').map((w) => (ROLE[w] ? t(ROLE[w]) : w)).join(', ')[t.lang === 'en' ? 'toLowerCase' : 'toString']() })}</div>}

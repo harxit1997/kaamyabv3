@@ -33,7 +33,7 @@ test('job names, shift and pay follow the admin language; status and term keys d
     assert.match(c.job.label, DEV);
     assert.match(c.job.shift, DEV);
     assert.deepEqual(Object.keys(c.tabs).sort(), ['callback', 'joined', 'new', 'not_fit', 'review', 'shortlisted']);
-    const r = Object.values(c.tabs).flat().find((x) => x.channel);
+    const r = Object.values(c.tabs).flat().find((x) => !x.placement);
     assert.ok(r, 'a seeded caller for job 214');
     assert.ok(['fit', 'rematched', 'review', 'callback', 'calling', 'on_call', 'not_fit', undefined].includes(r.status));
     if (r.language) assert.match(r.language, lang === 'hi' ? /हिंदी|मराठी|अंग्रेज़ी/ : /हिंदी|मराठी|इंग्रजी/);
@@ -72,7 +72,8 @@ test('Today, All callers, plan and soft leads in Marathi; enum fields stay Engli
   const callers = withLang('mr', () => agency.allCallers(AG));
   const ok = new Set(['Shortlisted', 'Needs review', 'Call back', 'Calling', 'On the call', 'Not fit', 'Joined']);
   for (const r of callers) assert.ok(ok.has(r.status) || !DEV.test(r.status), `status stays English: ${r.status}`);
-  assert.ok(callers.some((r) => DEV.test(r.channel)));
+  assert.ok(callers.some((r) => DEV.test(r.area || '')));
+  assert.ok(callers.every((r) => !('channel' in r)), 'no "came from": the hiring line is the only way in');
 
   assert.equal(withLang('mr', () => planView(AG)).pack.key, planView(AG).pack.key);
 

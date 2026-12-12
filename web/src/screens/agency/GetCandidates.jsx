@@ -79,9 +79,9 @@ function Inner() {
           </div>
 
           <section className="card">
-            <div className="card-head"><h2>{t('Where callers came from')}</h2><span className="meta">{t(d.totalCalls === 1 ? 'Job {n} · last 7 days · 1 call' : 'Job {n} · last 7 days · {calls} calls', { n: d.job.number, calls: d.totalCalls })}</span></div>
+            <div className="card-head"><h2>{t('Where callers heard about this job')}</h2><span className="meta">{t(d.totalCalls === 1 ? 'Job {n} · last 7 days · 1 call' : 'Job {n} · last 7 days · {calls} calls', { n: d.job.number, calls: d.totalCalls })}</span></div>
             <table className="tbl">
-              <thead><tr><th>{t('Source')}</th><th style={{ width: '50%' }}>{t('Calls')}</th><th className="r">{t('Shortlisted')}</th><th className="r">{t('Joined')}</th></tr></thead>
+              <thead><tr><th>{t('Heard on')}</th><th style={{ width: '50%' }}>{t('Calls')}</th><th className="r">{t('Shortlisted')}</th><th className="r">{t('Joined')}</th></tr></thead>
               <tbody>
                 {d.sources.map((s, i) => (
                   <tr key={s.key}>

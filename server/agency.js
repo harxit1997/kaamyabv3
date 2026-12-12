@@ -11,17 +11,8 @@ import { reqLang } from './admin-lang.js';
 import { tx, txStored, langName } from './admin-text.js';
 
 const DAY = 86400000;
-const CHANNEL = {
-  referral: 'Worker referrals', whatsapp_link: 'WhatsApp groups', missed_call: 'Missed calls', portal: 'Job portals',
-  network: 'Kaamyab leads', inbound_call: 'Called the line', pool_invite: 'Your own pool', app: 'Job link', call_me: 'Asked for a call',
-};
-const SHORT = { referral: 'Referrals', whatsapp_link: 'WhatsApp', missed_call: 'Missed calls', portal: 'Job portals', network: 'Kaamyab leads', inbound_call: 'Direct calls', pool_invite: 'Own pool', app: 'Job link', call_me: 'Call me' };
 const SHORTLISTED = new Set(['fit', 'rematched']);
 const label = (j) => (j ? `${roleName(j.role_key, reqLang())} · ${areaName(j.area_key, reqLang())}` : '');
-const chan = (key, fallback = 'Direct call') => (SHORT[key] ? tx(SHORT[key]) : fallback ? tx(fallback) : '');
-// One caller's source (scorecard, worker rows): singular words.
-const ONE = { referral: 'Referral', whatsapp_link: 'WhatsApp', missed_call: 'Missed call', portal: 'Job portal', network: 'Kaamyab lead', inbound_call: 'Called the hiring line', pool_invite: 'Own pool', app: 'Job link', call_me: 'Asked for a call' };
-const chanOne = (key, fallback = 'Direct call') => (ONE[key] ? tx(ONE[key]) : fallback ? tx(fallback) : '');
 
 export const agencyJobs = (agencyId) => allJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId);
 const agencyCands = (agencyId) => {
@@ -40,18 +31,14 @@ export function agencyInfo(agencyId) {
   return { id: a.id, slug: a.slug, name: a.name, city: a.city, hiringNumber: a.hiring_number, recruiter: a.recruiter, mobile: a.mobile, roles: a.roles || [], languages: a.languages || ['mr', 'hi', 'en'], leadPack: a.lead_pack || { size: 200, price: 1000 }, referralBonus: a.referral_bonus || 0 };
 }
 
-// Where a caller heard about the job: their own answer on a direct call ("Where did you get this number?"),
-// or the link they came through. Kaamyab's own calls (network, past callers) are not a source.
+// Where a caller heard about the job: their own answer on the call ("Where did you get this number?").
+// Every caller reaches us on the hiring line; Kaamyab's own calls (network, past callers) are not a source.
 const SOURCE_LABEL = {
   whatsapp: 'WhatsApp', poster: 'Poster or banner', friend: 'Friend or relative', portal: 'Job portal or app', facebook: 'Facebook or Instagram',
   newspaper: 'Newspaper', agency: 'Agency office', other: 'Somewhere else', unknown: 'Not known',
 };
 export function sourceOf(c) {
-  if (c.channel === 'network' || c.channel === 'pool_invite') return null;
-  if (c.channel === 'referral') return 'friend';
-  if (c.channel === 'whatsapp_link') return 'whatsapp';
-  if (c.channel === 'portal') return 'portal';
-  // A missed call, call-me request or the worker app says how they reached us, not where they saw the job.
+  if (c.channel === 'network' || c.channel === 'pool_invite') return null; // Kaamyab called them
   return c.state?.answers?.heard?.key || 'unknown';
 }
 const sourceLabel = (k) => tx(SOURCE_LABEL[k] || SOURCE_LABEL.other);
@@ -248,7 +235,7 @@ export function allCallers(agencyId, { q = '' } = {}) {
       const wanted = c.state?.answers?.wantedWork?.roles || [];
       return {
         id: c.id, name: c.name, language: langName(c.lang),
-        area: area ? areaName(area, reqLang()) : null, at: c.called_at, channel: chan(c.channel),
+        area: area ? areaName(area, reqLang()) : null, at: c.called_at,
         job: j ? { id: j.id, number: j.number, label: label(j) } : null,
         status: placed.has(c.id) ? 'Joined' : STATUS[c.status] || c.status,
         wanted: wanted.length ? wanted.join(', ') : null,
@@ -436,12 +423,10 @@ export function candidatesForJob(agencyId, jobId) {
   const seenAt = j.seen_at || 0;
   const cands = store.listCandidatesForJob(jobId).filter((c) => c.lead_request_id ? !['calling', 'on_call'].includes(c.status) && c.state?.endReason !== 'declined' : true);
   const row = (c) => {
-    const ref = c.referred_by ? net.getWorker(c.referred_by) : null;
     const area = c.state?.answers?.area?.key;
     return {
       id: c.id, name: c.name, initials: c.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase(),
       language: langName(c.lang) || undefined, area: area ? areaName(area, reqLang()) : null,
-      channel: chanOne(c.channel), channelKey: c.channel, referrer: ref ? ref.name : null,
       at: c.called_at || c.applied_at, status: c.status, decision: c.decision,
       fit: c.fit_pct ?? c.scorecard?.fit?.pct ?? null, intent: c.intent_pct ?? c.scorecard?.intent?.pct ?? null,
       summary: c.summary || '',
@@ -470,7 +455,7 @@ export function candidatesForJob(agencyId, jobId) {
     }
     const w = net.getWorker(p.worker_id);
     const area = w?.area_key;
-    byTab.joined.push({ id: p.id, placement: true, name: w?.name || tx('Worker'), initials: (w?.name || 'W').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase(), language: langName(w?.lang), area: area ? areaName(area, reqLang()) : null, channel: chan(p.source, ''), at: p.joined_at, joinedAt: p.joined_at, fit: null, intent: null, summary: '' });
+    byTab.joined.push({ id: p.id, placement: true, name: w?.name || tx('Worker'), initials: (w?.name || 'W').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase(), language: langName(w?.lang), area: area ? areaName(area, reqLang()) : null, at: p.joined_at, joinedAt: p.joined_at, fit: null, intent: null, summary: '' });
   }
   for (const k of Object.keys(byTab)) counts[k] = byTab[k].length;
   counts.new = rows.filter((r) => r.isNew).length;
@@ -516,7 +501,6 @@ export function scorecard(agencyId, id, { recordings = false } = {}) {
   const j = findJob(c.rematch_job_id || c.job_id);
   if (j && (j.agency_id || 'quickstaff') !== agencyId) throw httpError(404, 'Candidate not found');
   const sc = c.scorecard || {};
-  const ref = c.referred_by ? net.getWorker(c.referred_by) : null;
   const area = c.state?.answers?.area?.key;
   const labels = j ? MUST_LABEL(j) : {};
   const must = (sc.must || []).map((m) => ({ key: m.key, label: labels[m.key] || m.label || m.key, pass: m.pass ?? null, evidence: (m.value && m.value !== 'Unclear' ? m.value : m.detail && m.detail !== 'Unclear' ? m.detail : null) || tx('Not answered'), detail: m.value && m.value !== 'Unclear' && m.detail !== 'Unclear' ? m.detail || null : null }));
@@ -543,9 +527,7 @@ export function scorecard(agencyId, id, { recordings = false } = {}) {
     workerId: c.worker_id || net.workerByPhone(c.phone)?.id || null,
     area: area ? areaName(area, reqLang()) : null,
     km: area && j ? distanceKm(AREA_BY_KEY[area], AREA_BY_KEY[j.area_key]) : null,
-    channel: chanOne(c.channel),
     heardFrom: c.state?.answers?.heard ? sourceLabel(c.state.answers.heard.key || 'other') : null,
-    referrer: ref?.name || null,
     job: j ? { id: j.id, number: j.number, label: label(j), slots: (j.slots || []).map((s) => ({ value: s, label: slotText(s, reqLang()) })) } : null,
     fit: sc.fit && reqLang() !== 'en' ? { ...sc.fit, items: (sc.fit.items || []).map((i) => ({ ...i, label: tx(i.label) })) } : sc.fit || null,
     intent: sc.intent && reqLang() !== 'en' ? { ...sc.intent, signals: (sc.intent.signals || []).map((x) => ({ ...x, label: tx(x.label), why: txStored(x.why) })) } : sc.intent || null,
@@ -580,6 +562,6 @@ export function requestCall(slug, number, { phone, lang = 'mr', ref = null, chan
   const p = String(phone || '').replace(/\D/g, '').slice(-10);
   if (!/^[6-9]\d{9}$/.test(p)) throw httpError(400, 'Enter a 10-digit mobile number');
   const a = net.getAgencyBySlug(slug);
-  const id = startLineCall({ agencyId: a.id, lang, phone: p, jobId: info.job.id, channel: ref ? 'referral' : channel, ref }, now);
+  const id = startLineCall({ agencyId: a.id, lang, phone: p, jobId: info.job.id }, now);
   return { id, job: info.job };
 }

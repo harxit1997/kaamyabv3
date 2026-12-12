@@ -241,9 +241,6 @@ export async function seedIfEmpty({ quiet = false } = {}) {
     const calls = Math.round(n * 0.47);
     insertStat.run('quickstaff', null, 'today', hour, 'all', calls, Math.round(calls * 0.82), 0, 0);
   });
-  for (const [jobId, chans] of Object.entries(LINE_STATS.byJob)) {
-    for (const [channel, [calls, shortlisted, joined]] of Object.entries(chans)) insertStat.run('quickstaff', jobId, '7d', -1, channel, calls, Math.round(calls * 0.82), shortlisted, joined);
-  }
 
   if (!quiet) console.log(`Seeded ${AGENCIES.length} agencies, ${JOBS.length + V3_JOBS.length} jobs, ${CANDIDATES.length + LINE_CALLS.length} calls and ${POOL_WORKERS.length} network workers (demo data).`);
   return true;

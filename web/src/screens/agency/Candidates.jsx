@@ -137,7 +137,7 @@ function Inner() {
               const sub = r.placement || cur === 'joined' ? t('Joined {date}', { date: new Date(r.joinedAt).toLocaleDateString(adminLocale(), { day: 'numeric', month: 'short' }) })
                 : r.status === 'callback' && r.retryAt ? `${r.note || t('Call dropped')} · ${t('retry at {time}', { time: r.retryAt })}`
                   : r.slotLabel && ['fit', 'rematched'].includes(r.status) ? t('Interview {when}', { when: r.slotLabel })
-                    : [r.area, r.referrer ? t('Referred by {name}', { name: r.referrer }) : r.channel, ago(r.at)].filter(Boolean).join(' · ');
+                    : [r.area, ago(r.at)].filter(Boolean).join(' · ');
               const clickable = !r.placement;
               return (
                 <div key={r.id} role="listitem" tabIndex={clickable ? 0 : -1} className={`crow ${clickable ? 'clickable' : ''}`}

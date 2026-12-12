@@ -524,8 +524,11 @@ export function finalize(id, state, now = Date.now()) {
 /**
  * A call to an agency's hiring line: in the browser (demo), from a job's link page, or a real
  * inbound phone call. The call picks the job unless a job number came with it.
+ * The hiring line is the only way in, so no "came from" is stored: every call is `inbound_call`, and
+ * the caller is asked once where they heard about the number. (`channel` and `ref` are accepted from
+ * older clients and ignored.)
  */
-export function startLineCall({ agencyId = 'quickstaff', lang = null, phone = '', name = '', jobId = null, channel = 'inbound_call', ref = null }, now = Date.now()) {
+export function startLineCall({ agencyId = 'quickstaff', lang = null, phone = '', name = '', jobId = null }, now = Date.now()) {
   const agency = net.getAgency(agencyId);
   if (!agency) throw httpError(404, 'Agency not found');
   const known = phone ? net.workerByPhone(phone) : null;
@@ -533,13 +536,12 @@ export function startLineCall({ agencyId = 'quickstaff', lang = null, phone = ''
   const presetOk = preset && preset.status === 'open' && (preset.agency_id || 'quickstaff') === agencyId ? preset : null;
   const hint = ['hi', 'mr', 'en'].includes(lang) ? lang : known?.lang || agency.languages?.[0] || 'mr';
   const callerName = String(name || known?.name || '').trim().slice(0, 60);
-  const referrer = ref ? net.workerByReferral(ref) : null;
   const id = randomUUID().slice(0, 8);
   store.insertCandidate({
     id, name: callerName || 'Caller', phone: String(phone || '').replace(/\D/g, '').slice(-10), lang: hint,
     job_id: presetOk?.id || '', status: 'calling', applied_at: now,
-    state: createState({ job: null, lang: hint, name: callerName, flow: 'line', presetJobId: presetOk?.id || null, askHeard: !referrer && channel === 'inbound_call' }),
-    agency_id: agencyId, channel: referrer ? 'referral' : channel, referred_by: referrer?.id || null, worker_id: known?.id || null,
+    state: createState({ job: null, lang: hint, name: callerName, flow: 'line', presetJobId: presetOk?.id || null, askHeard: true }),
+    agency_id: agencyId, channel: 'inbound_call', referred_by: null, worker_id: known?.id || null,
   });
   return id;
 }

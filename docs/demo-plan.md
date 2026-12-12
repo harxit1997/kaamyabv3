@@ -402,20 +402,23 @@ Stop here. Next: Confirm interview, or the shop flow.
   interview place is "Silver Oak Society, Wakad" and "Is there a weekly off?" has a clear answer.
 - Jobs: default sort is Latest call.
 - Share job: removed "A missed call gets a call back" (the hiring line does not call back missed calls).
-- Scorecard copy: "Came from" uses singular words ("Called the hiring line"); "AI understood: true"
+- Scorecard copy: "AI understood: true"
   now reads "AI understood: Yes"; summaries are cut at a whole word.
 
-- Scorecard is one card: contact info folds away (number, when they called, came from, heard about
+- Scorecard is one card: contact info folds away (number, when they called, heard about
   the job, call history, then Call, WhatsApp, Copy); Fit, Intent and the interview sit in one row;
   must-haves are a list.
-- The call asks direct callers one new question after "can we call you about other jobs": where did
-  you get this number. Asked once, any answer is accepted, never re-asked; skipped for job-link,
-  WhatsApp-link and referral callers, whose source is already known. Share job shows the result per
+- The call asks every caller one new question after "can we call you about other jobs": where did
+  you get this number. Asked once, any answer is accepted, never re-asked. Share job shows the result per
   kind of work ("Best places to share, by kind of work").
 - To keep the call the same length: "Any other question?" is gone (the worker's question is answered
   and the call moves on); the greeting, job list, job read-back and no-match lines are shorter; "what?"
   re-asks a question at most twice; the worker can ask at most 3 side questions; with no job picked, the
   area question no longer falls back to a yes/no about a distance.
+
+- No "came from": the hiring line is the only way to reach Kaamyab, so every call is stored the same
+  way, nothing shows a channel or a referrer, and every caller is asked where they heard about the
+  number. Share job's table is now "Where callers heard about this job".
 
 Still open:
 - The first line of a hiring-line call is in Marathi in the browser stand-in while the transcript

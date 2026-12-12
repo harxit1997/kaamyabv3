@@ -302,15 +302,12 @@ test('joining sets the worker to placed in the same step, and removes them from 
   assert.equal(typeof inBefore, 'boolean');
 });
 
-test('day-7 check-in: still working -> referral bonus due; left -> available again', async () => {
-  const referrer = net.workerByPhone('9850011290');
-  const c = await lineCall(GUARD_214, { phone: '9822041798', ref: referrer.referral_code, now: Date.now() - 8 * D });
-  assert.equal(c.referred_by, referrer.id);
+test('day-7 check-in: still working stays working; left -> available again', async () => {
+  const c = await lineCall(GUARD_214, { phone: '9822041798', now: Date.now() - 8 * D });
   const p = net.markJoined('quickstaff', c.id, Date.now() - 8 * D);
   assert.equal(net.day7State(p), 'due');
   net.recordCheckIn('quickstaff', p.id, { stillWorking: true });
   assert.equal(net.day7State(net.getPlacement(p.id)), 'working');
-  assert.equal(store.db.prepare("SELECT amount FROM billing_events WHERE kind = 'referral_bonus_due' AND ref = ?").get(p.id).amount, 500);
 
   const c2 = await lineCall(GUARD_214, { phone: '9822041797' });
   const p2 = net.markJoined('quickstaff', c2.id, Date.now() - 8 * D);
@@ -405,11 +402,14 @@ test('a direct call asks once where they got the number; any answer is accepted 
   assert.equal(w.status, 'fit');
 });
 
-test('a call from a job link or a referral is not asked where they heard: the source is known', async () => {
-  const id = startLineCall({ agencyId: 'quickstaff', lang: 'mr', phone: '9822077003', channel: 'whatsapp_link' });
-  assert.equal(store.getCandidate(id).state.askHeard, false);
-  const d = startLineCall({ agencyId: 'quickstaff', lang: 'mr', phone: '9822077004', channel: 'inbound_call' });
-  assert.equal(store.getCandidate(d).state.askHeard, true);
+test('every hiring-line call is stored the same way: no "came from", and the caller is asked where they heard', async () => {
+  for (const channel of ['whatsapp_link', 'referral', 'inbound_call']) {
+    const id = startLineCall({ agencyId: 'quickstaff', lang: 'mr', phone: newPhone(), channel, ref: 'X' });
+    const c = store.getCandidate(id);
+    assert.equal(c.channel, 'inbound_call');
+    assert.equal(c.referred_by, null);
+    assert.equal(c.state.askHeard, true);
+  }
 });
 
 test('where they heard: the words map to a source', async () => {
