@@ -30,28 +30,26 @@ const SINCE = [[0, 'Any time'], [7, 'Last 7 days'], [30, 'Last 30 days'], [90, '
 const DAY = 24 * 60 * 60 * 1000;
 const byFit = (list) => [...list].sort((a, b) => b.fit - a.fit || b.intent - a.intent);
 
-/** "How this works" as three step cards (Hire from the network, Kaamyab leads). A step with `go` is a
- * button, with `to` a link, with neither a plain card. */
+/** "How this works" as three steps on one line, laid out like the Today screen's: who does each step
+ * (Kaamyab's step in navy), this job's live count, and a link. The step the agency is on is marked. */
 function StepCards({ steps, on }) {
   const t = useT();
   return (
-    <section className="steps" aria-label={t('How this works')}>
-      {steps.map((s) => {
-        const body = (
-          <>
-            <span className="step-n">{s.n}</span>
-            <h3>{s.title}</h3>
-            <p>{s.text}</p>
-            <div className="step-stat">{s.stat}</div>
-            {s.link && <span className="step-link">{s.link} <ArrowRight size={15} /></span>}
-          </>
-        );
-        const cls = `step-card ${on === s.n ? 'on' : ''}`;
-        const cur = on === s.n ? 'step' : undefined;
-        if (s.to) return <Link key={s.n} className={cls} to={s.to} aria-current={cur}>{body}</Link>;
-        if (s.go) return <button key={s.n} type="button" className={cls} onClick={s.go} aria-current={cur}>{body}</button>;
-        return <div key={s.n} className={`${cls} static`}>{body}</div>;
-      })}
+    <section className="guide card card-pad lead-flow" aria-label={t('How this works')}>
+      <ol className="flow flow-3">
+        {steps.map((s) => {
+          const go = s.to ? <Link className="step-link" to={s.to}>{s.link} <ArrowRight size={15} /></Link>
+            : s.go ? <button type="button" className="step-link" onClick={s.go}>{s.link} <ArrowRight size={15} /></button> : null;
+          return (
+            <li key={s.n} className={`${s.ours ? 'ours' : ''} ${on === s.n ? 'now' : ''}`} aria-current={on === s.n ? 'step' : undefined}>
+              <div className="flow-node"><span className="n">{s.n}</span><span className="who">{s.who}</span></div>
+              <b>{s.title}</b>
+              <p>{s.text}</p>
+              <div className="flow-live"><span className="mono">{s.stat}</span>{s.link && go}</div>
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }
@@ -134,7 +132,7 @@ function SoftLeadsInner({ shop = false }) {
       <div className="ag-head">
         <div>
           <h1>{t('Kaamyab leads')}</h1>
-          <p>{shop ? t('Workers who already called Kaamyab and said they want work. Pick who you like, tell Kaamyab the pay and timing, and Kaamyab calls them. You get their number when they say yes.') : t('Workers who already called Kaamyab and said they want work. Kaamyab calls the ones you pick; you get their number when they say yes.')}</p>
+          <p>{shop ? t('Workers near you who called Kaamyab and are looking for work now.') : t('Workers who called Kaamyab and are looking for work now, from your past callers and the Kaamyab network.')}</p>
         </div>
       </div>
       {/* One list: skilled and unskilled workers together, picked by role. */}
@@ -248,10 +246,11 @@ export function ForJob({ jobId: wanted, onPick }) {
   const onStep = !d ? 1 : nYes ? 3 : allCalled ? 2 : 1;
   const showTab = (k) => { setTab(k); setFocus(null); document.querySelector('.list-tools')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const num = job?.number || '';
+  const you = t('You');
   const STEPS = [
-    { n: 1, title: t('Pick workers'), text: t('Tick the workers who fit job {num}, best fit first. You see their area, fit and intent, not their number.', { num }), stat: nToCall === null ? '–' : t('{n} to call', { n: nToCall }), link: t('See who to call'), go: () => showTab('tocall') },
-    { n: 2, title: t('Kaamyab calls them'), text: t("Kaamyab calls each one about job {num} and asks this job's questions, up to 3 tries in 48 hours. A worker from the Kaamyab network uses 1 contact.", { num }), stat: d ? t('{n} called', { n: allCalled }) : '–', link: t('See results'), go: () => showTab('called') },
-    { n: 3, title: t('Yes means a new applicant'), text: t("Everyone who says yes joins the job's applications with their number and the full call. Each yes from the Kaamyab network costs {fee}; your own past callers are free.", { fee: rupees(d?.contacts?.yesFee || 499) }), stat: nYes === null ? '–' : t('{n} said yes', { n: nYes }), link: t('Open applications'), to: jobId ? `/admin/jobs/${jobId}/candidates` : null },
+    { n: 1, who: you, title: t('Pick workers'), text: t('Best fit for job {num} first. Tick the ones you want called.', { num }), stat: nToCall === null ? '–' : t('{n} to call', { n: nToCall }), link: t('See who to call'), go: () => showTab('tocall') },
+    { n: 2, who: 'Kaamyab', ours: true, title: t('Kaamyab calls them'), text: t("Asks job {num}'s questions, up to 3 tries. Each network worker uses 1 contact.", { num }), stat: d ? t('{n} called', { n: allCalled }) : '–', link: t('See results'), go: () => showTab('called') },
+    { n: 3, who: you, title: t('Yes means a new applicant'), text: t('They join the job with their number and the call. {fee} per yes from the network.', { fee: rupees(d?.contacts?.yesFee || 499) }), stat: nYes === null ? '–' : t('{n} said yes', { n: nYes }), link: t('Open applications'), to: jobId ? `/admin/jobs/${jobId}/candidates` : null },
   ];
 
   return (
@@ -263,12 +262,6 @@ export function ForJob({ jobId: wanted, onPick }) {
       {summary && summary.length > 0 && (
         <>
           <StepCards steps={STEPS} on={onStep} />
-          {d && (
-            <p className="steps-rules">
-              {[t('Only workers who agreed to be called about other jobs, and who checked in during the last 6 months.'),
-                d.hiddenPlaced ? t('Anyone in a job right now is never shown ({n} hidden today).', { n: d.hiddenPlaced }) : t('Anyone in a job right now is never shown.')].join(' · ')}
-            </p>
-          )}
           {d && <ContactsLeft c={d.contacts} />}
           <div className="lead-bar">
             <div className="fld">
@@ -508,10 +501,11 @@ function Trades({ kind = 'skilled', shop = false }) {
   const skills = f ? (f.skills || '').split(/,\s*|;\s*/).filter((s) => s && !/own tools/i.test(s)) : [];
   const nYes = (d?.workers || []).filter((w) => w.call?.status === 'accepted').length;
   const nCalled = (d?.workers || []).filter((w) => w.call).length;
+  const you = t('You');
   const STEPS = [
-    { n: 1, title: t('Find a worker'), text: skilled ? t('Pick a trade, then click a worker to see their skills, past work and pay. Their full name and number stay hidden.') : t('Pick a kind of work, then click a worker to see their past work, pay and when they can start. Their full name and number stay hidden.'), stat: t(toCall.length === 1 ? '1 worker' : '{n} workers', { n: toCall.length }), link: t('See who to call'), go: () => showTab('tocall') },
-    { n: 2, title: t('Kaamyab calls them'), text: shop ? t('Tell Kaamyab the pay and timing. Kaamyab calls them, says what you offer and asks if they want it. Each worker called uses 1 contact.') : skilled ? t('Kaamyab calls them about your open job for that trade and asks its questions. A worker from the Kaamyab network uses 1 contact.') : t('Kaamyab calls them about your open job for that work and asks its questions. A worker from the Kaamyab network uses 1 contact.'), stat: t('{n} called', { n: nCalled }), link: t('See results'), ...(shop ? { to: '/shop/calls' } : { go: () => showTab('called') }) },
-    { n: 3, title: t('Pay only for a yes'), text: shop ? t('If they say yes, you get their full name, number and a short summary of the call. Each yes costs {fee}.', { fee }) : t('If they say yes, you get their full name, number and the call recording. Each yes from the Kaamyab network costs {fee}; your own past callers are free.', { fee }), stat: t('{n} said yes', { n: nYes }) + ` · ${t('{fee} per yes', { fee })}` },
+    { n: 1, who: you, title: t('Pick workers'), text: t('Choose the work, open a worker to see their experience, pay and start date.'), stat: t(toCall.length === 1 ? '1 worker' : '{n} workers', { n: toCall.length }), link: t('See who to call'), go: () => showTab('tocall') },
+    { n: 2, who: 'Kaamyab', ours: true, title: t('Kaamyab calls them'), text: shop ? t('Kaamyab tells them your pay and timing and asks if they want the work. 1 contact per worker.') : t('Kaamyab offers them your open job for that work. 1 contact per network worker.'), stat: t('{n} called', { n: nCalled }), link: t('See results'), ...(shop ? { to: '/shop/calls' } : { go: () => showTab('called') }) },
+    { n: 3, who: you, title: t('Pay only for a yes'), text: shop ? t('You get their name and number when they say yes. {fee} per yes.', { fee }) : t('You get their name, number and the call when they say yes. {fee} per yes from the network.', { fee }), stat: t('{n} said yes', { n: nYes }) },
   ];
 
   return (
@@ -522,10 +516,6 @@ function Trades({ kind = 'skilled', shop = false }) {
       {d && (
         <>
           <StepCards steps={STEPS} on={nYes ? 3 : nCalled ? 2 : 1} />
-          <p className="steps-rules">
-            {[t('Phone checked: they called Kaamyab from their own number.'),
-              t('Skills, past work and documents are what they told Kaamyab. Meet them, see their work and check their Aadhaar before they start.')].join(' · ')}
-          </p>
           <ContactsLeft c={d.contacts} to={buyAt} />
           <div className="lead-bar">
             <div className="fld inline">
