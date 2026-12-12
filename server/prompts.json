@@ -446,9 +446,9 @@
     "en": "Can you travel up to 10 kilometres? Yes or no."
   },
   "terms_ask": {
-    "hi": "नौकरी की बातें: तनख्वाह {payText}, {shift}, {days}{offText}{pfText}। इस नौकरी की कोई फीस नहीं। क्या यह ठीक है?",
-    "mr": "नोकरीची माहिती: पगार {payText}, {shift}, {days}{offText}{pfText}. या नोकरीसाठी कोणतीही फी नाही. हे चालेल का?",
-    "en": "The job: pay {payText}, {shift}, {days}{offText}{pfText}. No fee for this job. Is that okay?"
+    "hi": "तो एक बार पक्का कर लेते हैं: तनख्वाह {payText}, {shift}, {days}{offText}{pfText}। और इस नौकरी के लिए आपको कोई फीस नहीं देनी है। ठीक है?",
+    "mr": "एकदा पक्कं करूया: पगार {payText}, {shift}, {days}{offText}{pfText}. आणि या नोकरीसाठी तुम्हाला कोणतीही फी द्यायची नाही. चालेल का?",
+    "en": "So to confirm: the pay is {payText}, {shift}, {days}{offText}{pfText}. And there is no fee for this job. Is that okay?"
   },
   "terms_simpler": {
     "hi": "तनख्वाह {payText}, {shift}। यह ठीक है? हाँ या नहीं।",

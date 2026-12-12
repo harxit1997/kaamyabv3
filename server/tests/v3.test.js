@@ -88,7 +88,7 @@ test('terms read-back: pay, shift, days and "no fee" are read word for word, and
   const c = await lineCall(GUARD_214, { now: 1_800_000_000_000 });
   const turns = store.listTurns(c.id);
   const terms = turns.find((t) => t.step === 'terms' && t.speaker === 'bot');
-  assert.match(terms.text_en, /pay 16,500 rupees a month/);
+  assert.match(terms.text_en, /pay is 16,500 rupees a month/);
   assert.match(terms.text_en, /8 PM to 8 AM|8 pm to 8 am|night/i);
   assert.match(terms.text_en, /26 days a month/);
   assert.match(terms.text_en, /no fee for this job/i);
