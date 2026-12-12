@@ -159,8 +159,8 @@ export default {
   // ---- Admin login
   'Recruiter login': { hi: 'रिक्रूटर लॉग इन', mr: 'रिक्रूटर लॉग इन' },
   'What Kaamyab does': { hi: 'कामयाब क्या करता है', mr: 'कामयाब काय करते' },
-  'One phone number that interviews every caller.': { hi: 'एक फ़ोन नंबर, जो हर कॉल करने वाले का इंटरव्यू लेता है।', mr: 'एक फोन नंबर, जो प्रत्येक कॉल करणाऱ्याची मुलाखत घेतो.' },
-  'In Hindi, Marathi or English. Day or night. You meet only the people who fit.': { hi: 'हिंदी, मराठी या इंग्लिश में। दिन हो या रात। आप सिर्फ़ उनसे मिलते हैं जो फ़िट हैं।', mr: 'हिंदी, मराठी किंवा इंग्रजीत. दिवस असो वा रात्र. तुम्ही फक्त योग्य लोकांना भेटता.' },
+  'A hiring line that never sleeps, with your next hire already waiting.': { hi: 'एक हायरिंग लाइन जो कभी नहीं सोती, और आपका अगला कर्मचारी पहले से तैयार।', mr: 'कधीही न झोपणारी हायरिंग लाइन, आणि तुमचा पुढचा कर्मचारी आधीच तयार.' },
+  'Screens job seekers 24x7 in their language, and the Kaamyab network fills your urgent jobs fast.': { hi: 'नौकरी ढूँढने वालों से 24x7 उनकी भाषा में बात करके जाँच करती है, और कामयाब नेटवर्क आपकी जल्दी वाली नौकरियाँ तेज़ी से भरता है।', mr: 'नोकरी शोधणाऱ्यांशी 24x7 त्यांच्या भाषेत बोलून तपासणी करते, आणि कामयाब नेटवर्क तुमच्या तातडीच्या नोकऱ्या पटकन भरते.' },
   'Share one hiring number': { hi: 'एक हायरिंग नंबर शेयर करें', mr: 'एक हायरिंग नंबर शेअर करा' },
   'Kaamyab interviews every caller': { hi: 'कामयाब हर कॉल करने वाले का इंटरव्यू लेता है', mr: 'कामयाब प्रत्येक कॉल करणाऱ्याची मुलाखत घेते' },
   'Meet the shortlist': { hi: 'शॉर्टलिस्ट से मिलें', mr: 'शॉर्टलिस्टला भेटा' },

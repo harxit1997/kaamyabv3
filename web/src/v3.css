@@ -900,3 +900,36 @@ div.flash > .live-ev { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .pill-live .dot, .live-status.st-live .dot { animation: none; } }
 @media (max-width: 1280px) { .live { grid-template-columns: minmax(0, 1fr) 300px; } }
 @media (max-width: 900px) { .live { grid-template-columns: 1fr; } }
+
+/* Login panel: the animated wordmark on a faint drafting grid */
+.login-pitch { position: relative; overflow: hidden; }
+.login-pitch > :not(.bm-grid) { position: relative; }
+.bm-grid { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--on-dark-muted); opacity: 0.07; animation: bm-fade 0.8s var(--ease) both; }
+.bm { display: inline-flex; align-items: baseline; font-size: 40px; font-weight: 700; letter-spacing: -0.035em; line-height: 1; }
+/* The first letter: K, blue collar and क stacked in one slot. The slot takes the
+   width of the form on show, so each sits flush against "aamyab". */
+.bm-slot { display: inline-grid; justify-items: start; align-items: baseline; width: var(--w-k, auto); animation: bm-rise 0.5s var(--ease) 0.6s both, bm-slot 8s var(--ease) 2.6s infinite; }
+.bm-f { grid-area: 1 / 1; }
+.bm-f-k, .bm-f-ka { display: inline-block; white-space: nowrap; }
+.bm-f-ka { font-family: var(--deva); font-weight: 700; letter-spacing: 0; opacity: 0; }
+.bm-f-collar { width: calc(var(--w-k, 0.6em) * 1.25); height: 0.72em; opacity: 0; overflow: visible; }
+.bm-band { fill: var(--collar); }
+.bm-hole { fill: none; stroke: currentColor; stroke-width: 1.3; }
+.bm-f { transform-origin: 30% 60%; }
+.bm-f-k { animation: bm-form-k 8s var(--ease) 2.6s infinite; }
+.bm-f-collar { animation: bm-form-collar 8s var(--ease) 2.6s infinite; }
+.bm-f-ka { animation: bm-form-ka 8s var(--ease) 2.6s infinite; }
+.bm-rest span { display: inline-block; animation: bm-rise 0.5s var(--ease) both; animation-delay: calc(0.7s + var(--i) * 0.06s); }
+.bm-dot { width: 0.2em; height: 0.2em; border-radius: 50%; background: var(--accent); margin-left: 0.07em; animation: bm-drop 0.55s var(--ease) 1.2s both; }
+.login-pitch .lp-body { animation: bm-rise 0.6s var(--ease) 1.1s both; }
+@keyframes bm-fade { from { opacity: 0; } }
+@keyframes bm-rise { from { opacity: 0; transform: translateY(0.4em); } }
+@keyframes bm-drop { 0% { opacity: 0; transform: translateY(-1.2em) scale(0.6); } 60% { opacity: 1; transform: translateY(0) scale(1.15); } 100% { transform: none; } }
+@keyframes bm-slot { 0%, 30% { width: var(--w-k); } 36%, 61% { width: calc(var(--w-k) * 1.25); } 67%, 92% { width: var(--w-ka); } 100% { width: var(--w-k); } }
+@keyframes bm-form-k { 0%, 30% { opacity: 1; transform: none; } 35%, 93% { opacity: 0; transform: scale(0.6) rotate(-8deg); } 100% { opacity: 1; transform: none; } }
+@keyframes bm-form-collar { 0%, 30% { opacity: 0; transform: scale(0.6) rotate(8deg); } 36%, 61% { opacity: 1; transform: none; } 66%, 100% { opacity: 0; transform: scale(0.6) rotate(-8deg); } }
+@keyframes bm-form-ka { 0%, 61% { opacity: 0; transform: scale(0.6) rotate(8deg); } 67%, 92% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: scale(0.6) rotate(-8deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .bm-grid, .bm-slot, .bm-f, .bm-rest span, .bm-dot, .login-pitch .lp-body { animation: none; }
+}
+@media (max-width: 860px) { .bm { font-size: 30px; } }

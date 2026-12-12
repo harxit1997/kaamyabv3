@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { Logo } from '../components.jsx';
 import { AdminLangProvider, LangSwitch, useT } from './agency/lang.jsx';
+import BrandMark, { BrandGrid } from './BrandMark.jsx';
 
 /** Recruiter (admin) login: email + password, with the language switch on top. */
 export default function AdminLogin() {
@@ -40,10 +41,11 @@ function AdminLoginInner() {
   return (
     <div className="admin-login split">
       <section className="login-pitch" aria-label={t('What Kaamyab does')}>
-        <div className="lp-brand">kaamyab</div>
+        <BrandGrid />
+        <div className="lp-brand"><BrandMark /></div>
         <div className="lp-body">
-          <h2>{t('One phone number that interviews every caller.')}</h2>
-          <p>{t('In Hindi, Marathi or English. Day or night. You meet only the people who fit.')}</p>
+          <h2>{t('A hiring line that never sleeps, with your next hire already waiting.')}</h2>
+          <p>{t('Screens job seekers 24x7 in their language, and the Kaamyab network fills your urgent jobs fast.')}</p>
         </div>
         <div className="lp-foot">{t('For staffing agencies and shops in Pune')}</div>
       </section>
