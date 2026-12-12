@@ -644,6 +644,12 @@ export function checkSpoken(reply, sc) {
   const allowedBanned = new Set(bannedAll(base));
   const banned = bannedAll(text).filter((b) => !allowedBanned.has(b));
   if (banned.length) issues.push(`banned wording (${banned[0]})`);
+  // Claims of something done or a state of the jobs that the engine line does not make: "नाम ठीक
+  // कर लिया" when nothing was changed, "अभी कोई opening नहीं है" when jobs were just read out.
+  const NO_JOBS = /(कोई|koi)\s*(भी\s*)?(opening|ओपनिंग|vacancy|वेकेंसी|जगह खाली)\s*(नहीं|नाही)|(opening|ओपनिंग|vacancy|वेकेंसी)\s*(नहीं|नाही)|no (job )?openings?|no vacanc|कोई नौकरी नहीं|नौकरी नहीं है|नोकरी नाही|no jobs? (right now|now|available)/i;
+  const DONE = /सेव|\bsav(e|ed)\b|ठीक कर (लिया|दिया|ली|दी)|बदल (दिया|लिया|दी)|अपडेट|\bupdat|\bcorrect(ed)?\b|नोट कर (लिया|ली|लेती)|\bnoted\b|लिहून घेत|दुरुस्त|बदलल/i;
+  if (NO_JOBS.test(text) && !NO_JOBS.test(base)) issues.push('says there are no jobs');
+  if (DONE.test(text) && !DONE.test(base)) issues.push('claims something was done');
   // Asked "are you a robot / a person?": the line must say plainly that Riya is automated.
   if (/robot|रोबोट|रोबॉट|\bbot\b|कंप्यूटर|computer|मशीन|machine|\bai\b|असली|real person|इंसान हो|इंसान हैं|माणूस आहात/i.test(sc.transcript)
     && !/ऑटोमेटेड|ऑटोमॅटिक|ऑटोमेटिक|automated|स्वचालित|एआई|\bAI\b|कंप्यूटर|computer|असिस्टंट|असिस्टेंट|assistant/i.test(text)) issues.push('not honest about being automated');

@@ -91,9 +91,15 @@ export function updateWorker(id, patch) {
   return getWorker(id);
 }
 function referralCodeFor(id) {
+  // The low digits of the hash: similar ids ("w_9610000001", "w_9610000002") must not share a code.
+  // A code already taken gets the next one, so a new worker is never refused for a clash.
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return `K${h.toString(36).toUpperCase().padStart(5, '0').slice(0, 5)}`;
+  for (let i = 0; i < 50; i++) {
+    const code = `K${((h + i * 7919) >>> 0).toString(36).toUpperCase().padStart(5, '0').slice(-5)}`;
+    if (!db.prepare('SELECT 1 FROM workers WHERE referral_code = ?').get(code)) return code;
+  }
+  return `K${randomUUID().slice(0, 6).toUpperCase()}`;
 }
 
 /** "Sandeep K." */

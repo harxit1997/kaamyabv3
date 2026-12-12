@@ -66,7 +66,7 @@ export function answerSpec(step, mode, job) {
     case 'join':
       return { kind: 'join', hint: `one of: "today", "tomorrow", "next week", or a weekday name (${DAYS.join(', ')})`, valid: (v) => ['today', 'tomorrow', 'next week', ...DAYS].includes(v) };
     case 'slot': {
-      const days = (job.slots || []).map((s) => DAY_OF[s.split(' ')[0]]).filter(Boolean);
+      const days = (job?.slots || []).map((s) => DAY_OF[s.split(' ')[0]]).filter(Boolean);
       return { kind: 'slot', hint: `"yes" (the slot just offered works), "no" (it does not), or the weekday of the slot they picked: ${days.join(', ')}`, valid: (v) => v === 'yes' || v === 'no' || days.includes(v) };
     }
     default:
@@ -75,6 +75,7 @@ export function answerSpec(step, mode, job) {
 }
 
 function factsOf(job) {
+  if (!job) return {}; // no job picked yet: nothing to answer from
   return {
     role: job.roleEn || job.role,
     area: job.areaEn || job.area,

@@ -119,13 +119,16 @@ same call Riya offers the other open jobs near him. The agency did nothing."
 
 - **Try to break it:** let them call and say anything: "wrong number", "busy, call later", "are you a
   robot?", "I live in Mumbai", "give me 18,000", "khana milega?". Each ends politely or is answered from
-  the job. 26 such callers are tested on every change (`npm run eval:calls`).
+  the job. They can also change an earlier answer ("mera naam Harshit hai", "main Hadapsar mein rehta hoon") or ask
+  about a job in the list ("banquet wala batao"). 30 such callers are tested on every change (`npm run eval:calls`).
+- **A caller who wants none of the jobs:** Callers, "Wanted other work" (also a card on Today): what they want,
+  their experience, area and pay. A caller who picked a job opens under that job. Other agencies can find them in the Kaamyab network; this agency's own leads never show them.
 - **Guardrails:** "Every line Riya speaks is checked against the job record before the caller hears it.
   Asked for 18,000, the AI once said 'haan, 18,000…'. The check caught it and the engine's own line was
   spoken instead. A question the job does not answer is always 'I will ask the agency'."
 - **If the AI is slow or down:** that turn runs on the rules and templates; the caller does not notice.
   With no key at all, the whole call runs in the browser.
-- **Tests:** 270 unit tests, one for every decision (must-haves, fit, intent, outcome, billing).
+- **Tests:** 289 unit tests, one for every decision (must-haves, fit, intent, outcome, billing).
 - **Where to share:** Share job shows, for each channel, how many callers and what share were
   shortlisted.
 

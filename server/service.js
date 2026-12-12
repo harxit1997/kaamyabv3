@@ -354,6 +354,8 @@ export function declineCall(id, now = Date.now()) {
 
 /** The job facts the AI agent may use (always English, plus the raw interview slots). */
 function agentJob(job) {
+  // No job picked (the general profile): the agent reads the answer without job facts.
+  if (!job) return null;
   return { ...jobSummary(job, 'en'), slots: job.slots || [], slotsEn: (job.slots || []).map((s) => slotText(s, 'en')) };
 }
 
@@ -509,7 +511,8 @@ export async function submitTurn(id, input, { now = Date.now(), translate = null
   if (result.state.flow === 'line') {
     const lineJob = lineJobId(c, result.state);
     if (lineJob !== c.job_id) patch.job_id = lineJob;
-    if (result.state.answers?.name?.value && (!c.name || c.name === 'Caller')) patch.name = result.state.answers.name.value;
+    // A name said later in the call ("मेरा नाम हर्षित है") replaces the one heard first.
+    if (result.state.answers?.name?.value && (!c.name || c.name === 'Caller' || (result.state.answers.name.changed && c.name !== result.state.answers.name.value))) patch.name = result.state.answers.name.value;
     if (result.state.lang !== c.lang) patch.lang = result.state.lang;
   }
   store.updateCandidate(id, patch);

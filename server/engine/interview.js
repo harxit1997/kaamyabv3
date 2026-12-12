@@ -27,7 +27,7 @@ import {
   extractAge, extractArea, extractChoice, extractCorrectionTarget, extractJoinDate, extractPay,
   extractTopics, extractYesNo, wantsHuman, wantsLater, wantsRepeat, wrongNumber, outsidePune, normalize, DAY_WORDS,
   extractLanguage, extractRoles, extractJobNumber, extractPick, extractKm, extractName, wantsOptOut, WAREHOUSE_ROLES,
-  extractJobChange,
+  extractJobChange, changedName, changedArea, changedAge, asksAbout,
   aboutQuestions,
   extractHeard,
 } from './extract.js';
@@ -204,8 +204,10 @@ export function promptFor(state, ctx) {
       return bot(state, m === 'ask' ? 'aadhaar_ask' : 'aadhaar_simpler', both, { expect: 'yesno' });
     case 'g_age':
       return bot(state, m === 'ask' ? 'age_ask' : 'age_simpler', both, { expect: 'free' });
-    case 'g_pay':
-      return bot(state, m === 'ask' ? 'pay_ask' : 'pay_simpler', both, { expect: 'free' });
+    case 'g_pay': {
+      const day = generalPayUnit(state) === 'day';
+      return bot(state, m === 'ask' ? (day ? 'pay_ask_day' : 'pay_ask') : (day ? 'pay_simpler_day' : 'pay_simpler'), both, { expect: 'free' });
+    }
     case 'g_join':
       return bot(state, m === 'ask' ? 'join_ask' : 'join_simpler', both, { expect: 'free' });
     case 'pick':
@@ -748,6 +750,14 @@ function startGeneral(s, messages) {
   goTo(s, nextGeneral(s));
 }
 
+/** Day-paid work (banquet, events) is asked per day in the general profile too. */
+function generalPayUnit(s) {
+  // The role words they said ("बैंक्वेट सर्वर"), before they are grouped into families.
+  const said = extractRoles(s.answers.wantedWork?.text || '').filter((r) => r !== 'any');
+  const roles = said.length ? said : s.answers.wantedWork?.roles?.length ? s.answers.wantedWork.roles : (s.answers.work?.roles || []).filter((r) => r !== 'any');
+  return roles.length && roles.every((r) => ROLES[r]?.defaults?.pay_unit === 'day') ? 'day' : 'month';
+}
+
 const GENERAL_STEPS = ['g_work', 'g_exp', 'g_aadhaar', 'g_age', 'g_pay', 'g_join'];
 /** The next general-profile question not answered yet (pool consent when all are done). */
 function nextGeneral(s) {
@@ -823,6 +833,55 @@ function jobChangeOf(s, ctx, text, ai) {
 }
 
 /** The hiring-line caller picked a job: the rest of the interview is about it. */
+/**
+ * The caller changes an earlier answer. Returns { ack, en } after changing it, or null. Only a clear
+ * statement counts, and never at the step that asks it (there it is the answer). A must-have changed
+ * after the read-back is checked again; a new fail goes to review, since the caller already said yes.
+ */
+function applyChange(s, ctx, text, lang, input) {
+  const job = currentJob(s, ctx);
+  const ackVars = (key, v) => bot(s, key, { ...v, __en: v });
+  const name = s.step !== 'name' ? changedName(text) : null;
+  if (name && name !== s.name) {
+    s.name = name;
+    s.answers.name = { ...(s.answers.name || {}), value: name, local: name, text, changed: true };
+    return { ack: bot(s, 'change_name', { name, __en: { name } }), en: `My name is ${name}.` };
+  }
+  const area = !['area', 'g_area'].includes(s.step) ? changedArea(text) : null;
+  if (area && area !== s.answers.area?.key) {
+    s.answers.area = { key: area, near: null, text, km: job ? distanceKm(AREA_BY_KEY[area], AREA_BY_KEY[job.area_key]) : null, changed: true };
+    // Still choosing a job: read the jobs again, nearest to the new area first.
+    if (['pick', 'prefer', 'work'].includes(s.step) && !s.general) startPick(s, ctx, s.answers.work?.roles || ['any'], [], {});
+    recheck(s, ctx, 'area');
+    const v = (l) => ({ area: areaName(area, l) });
+    return { ack: bot(s, 'change_area', { ...v(lang), __en: v('en') }), en: `I live in ${areaName(area, 'en')}.` };
+  }
+  const age = !['age', 'g_age'].includes(s.step) ? changedAge(text, lang) : null;
+  if (age && age !== s.answers.age?.value) {
+    s.answers.age = { value: age, adult: age >= 18, text, changed: true };
+    recheck(s, ctx, 'age');
+    return { ack: ackVars('change_age', { age }), en: `My age is ${age}.` };
+  }
+  return null;
+}
+
+/** After a must-have changed past the read-back: a new fail sends the call to review. */
+function recheck(s, ctx, what) {
+  const job = currentJob(s, ctx);
+  if (!job || !s.answers.readbackConfirmed) return;
+  const { failed } = evaluateMustHaves(s, job);
+  if (failed.some((f) => !s.failed.includes(f))) addReview(s, `Changed the ${what} after the read-back`);
+}
+
+/** "Tell me about the banquet one": reads that job from the record and asks if they want it. */
+function aboutJob(s, ctx, job, messages) {
+  s.aboutJob = job.id;
+  const duties = (l) => ROLES[job.role_key]?.description?.[l] || ROLES[job.role_key]?.description?.en || '';
+  const when = (l) => (job.start_date ? t('pick_about_dates', l, jobVars(job, l, ctx.agency)) : '');
+  const v = (l) => ({ ...jobVars(job, l, ctx.agency), duties: duties(l), when: when(l) });
+  messages.push(bot(s, 'pick_about', { ...v(s.lang), __en: v('en') }, { expect: 'yesno' }));
+}
+
 function chooseJob(s, ctx, jobId, messages) {
   const job = ctx.jobs.find((j) => j.id === jobId);
   s.jobId = jobId;
@@ -939,8 +998,21 @@ export function respond(state, input, ctx) {
     return { state: s, candidate, messages, done: true };
   }
 
+  // ---- going back: the caller changes an earlier answer ("मेरा नाम हर्षित है", "मैं हडपसर में रहता
+  // हूँ", "उम्र अट्ठाईस है") at a later step. The answer is changed, said back in one line, and the
+  // question they were on is asked again. Never taken as the answer to the current question.
+  // The read-back and terms have their own "fix one item" flow.
+  if (text && !input.action && !['language', 'end', 'readback', 'correct', 'terms', 'terms_which', 'terms_item'].includes(s.step)) {
+    const changed = applyChange(s, ctx, text, lang, input);
+    if (changed) {
+      candidate.text_en = candidate.text_en || changed.en;
+      messages.push(combine(changed.ack, promptFor(s, ctx)));
+      return { state: s, candidate, messages, done: false };
+    }
+  }
+
   // ---- "repeat that, please"
-  const payUnit = currentJob(s, ctx)?.pay_unit === 'day' ? 'day' : 'month';
+  const payUnit = (currentJob(s, ctx)?.pay_unit || (s.general ? generalPayUnit(s) : 'month')) === 'day' ? 'day' : 'month';
   const aiRepeat = ai?.intent === 'repeat' && !rulesHeardAnswer(s, text, lang, payUnit);
   // At most 2 repeats per step; a third "what?" counts as an unclear answer, so the step moves on.
   const repeatAsk = (wantsRepeat(text) || aiRepeat) && !(s.step === 'questions' && extractTopics(text).length);
@@ -1357,7 +1429,9 @@ export function respond(state, input, ctx) {
       }
       const roles = extractRoles(text);
       // Work we have no name for ("driver", "cook"): note their words, never ask the same again.
-      if (!roles.length && extractYesNo(text).value === null && normalize(text).replace(/ /g, '').length >= 3 && sttConf >= 0.5) {
+      // ("मैं सॉफ्टवेयर इंजीनियर हूँ" is work they name, not a yes: only a clear yes word counts here.)
+      const clearYes = extractYesNo(text);
+      if (!roles.length && !(clearYes.value !== null && clearYes.confidence >= 0.88) && normalize(text).replace(/ /g, '').length >= 3 && sttConf >= 0.5) {
         s.answers.wantedWork = { roles: [], text, at: input.at ?? Date.now() };
         extracted = { value: text, confidence: 0.7 };
         const open = openJobs(s, ctx);
@@ -1383,6 +1457,37 @@ export function respond(state, input, ctx) {
 
     case 'pick': {
       const jobs = s.picks.map((id) => ctx.jobs.find((j) => j.id === id)).filter(Boolean);
+      // A question about one of the jobs read out ("बैंक्वेट वाले का बताइए"): read that job, then ask.
+      const named = (() => {
+        const idx = extractPick(text, jobs.length);
+        if (idx !== null) return jobs[idx];
+        const roles = extractRoles(text).filter((r) => r !== 'any');
+        const area = extractArea(text).value;
+        const hits = jobs.filter((j) => (roles.length && (roles.includes(j.role_key) || roles.map(familyOf).includes(familyOf(j.role_key)))) || (area && j.area_key === area));
+        return hits.length === 1 ? hits[0] : null;
+      })();
+      if (asksAbout(text) && (named || s.aboutJob)) {
+        aboutJob(s, ctx, named || ctx.jobs.find((j) => j.id === s.aboutJob), messages);
+        extracted = { value: `asked about job ${(named || {}).number || ''}`.trim(), confidence: 0.9 };
+        break;
+      }
+      // The answer to "do you want this job?" after hearing it.
+      if (s.aboutJob && !named && extractJobNumber(text) === null) {
+        const yn = yesNo();
+        if (yn.value === true && conf(yn) >= LOW_CONFIDENCE) {
+          const id = s.aboutJob; s.aboutJob = null;
+          chooseJob(s, ctx, id, messages);
+          extracted = { value: `job ${ctx.jobs.find((j) => j.id === id)?.number}`, confidence: 0.9 };
+          break;
+        }
+        if (yn.value === false && conf(yn) >= LOW_CONFIDENCE) {
+          // Not that one: the list again (other jobs are still open to them).
+          s.aboutJob = null;
+          messages.push(pickMessage(s, ctx));
+          extracted = { value: 'not that job', confidence: 0.9 };
+          break;
+        }
+      }
       const num = extractJobNumber(text);
       const byNumber = num ? ctx.jobs.find((j) => String(j.number) === num && j.status === 'open') : null;
       let picked = byNumber?.id || null;

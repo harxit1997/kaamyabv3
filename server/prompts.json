@@ -340,6 +340,31 @@
     "mr": "सध्या या सगळ्या नोकऱ्या पुण्यात आहेत. तुम्ही पुण्यात कोणत्या भागात राहता, किंवा कुठे राहून काम करू शकता?",
     "en": "Right now all these jobs are in Pune. Which area of Pune do you live in, or where could you stay for work?"
   },
+  "pick_about": {
+    "hi": "{area} में {role} की नौकरी, नंबर {num}। काम यह है: {duties} तनख्वाह {payText}, {shift}।{when} क्या यह नौकरी चाहिए?",
+    "mr": "{area} मध्ये {role} ची नोकरी, नंबर {num}. काम असं आहे: {duties} पगार {payText}, {shift}.{when} ही नोकरी हवी आहे का?",
+    "en": "{role} in {area}, job number {num}. The work: {duties} Pay {payText}, {shift}.{when} Do you want this job?"
+  },
+  "pick_about_dates": {
+    "hi": " यह काम {dates} के लिए है।",
+    "mr": " हे काम {dates} साठी आहे.",
+    "en": " The work is for {dates}."
+  },
+  "change_name": {
+    "hi": "माफ़ कीजिए, {name} जी।",
+    "mr": "माफ करा, {name}.",
+    "en": "Sorry about that, {name}."
+  },
+  "change_area": {
+    "hi": "ठीक है, आप {area} में रहते हैं।",
+    "mr": "ठीक आहे, तुम्ही {area} मध्ये राहता.",
+    "en": "Okay, you live in {area}."
+  },
+  "change_age": {
+    "hi": "ठीक है, उम्र {age} साल।",
+    "mr": "ठीक आहे, वय {age} वर्षे.",
+    "en": "Okay, age {age}."
+  },
   "later_end": {
     "hi": "ठीक है, कोई बात नहीं। हम आपको थोड़ी देर बाद फिर कॉल करेंगे। धन्यवाद।",
     "mr": "ठीक आहे, काही हरकत नाही. आम्ही तुम्हाला थोड्या वेळाने पुन्हा कॉल करू. धन्यवाद.",

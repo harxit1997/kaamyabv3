@@ -59,10 +59,10 @@ function ShellInner({ children }) {
     ['/admin/today', Home, t('Today')],
     ['/admin/jobs/new', SquarePlus, t('Post a job'), posting],
     ['/admin/jobs', Briefcase, t('Jobs'), pathname.startsWith('/admin/jobs') && !posting],
+    // Everyone who called the line; a caller with no job opens at /admin/candidates/:id, under Callers.
+    ...(FEATURES.allCallers ? [['/admin/callers', Users, t('Callers'), pathname.startsWith('/admin/callers') || pathname.startsWith('/admin/candidates/')]] : []),
     ['/admin/leads', Network, t('Kaamyab leads')],
     ['/admin/live', Activity, t('Live engine')],
-    // Hidden for now: set FEATURES.allCallers in web/src/features.js (see docs/hidden-features.md).
-    ...(FEATURES.allCallers ? [['/admin/callers', Users, t('All callers')]] : []),
     ['/admin/plan', Wallet, t('Plan')],
   ];
   return (

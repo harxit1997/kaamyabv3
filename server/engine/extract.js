@@ -448,7 +448,7 @@ const ROLE_WORDS = [
   { key: 'warehouse', words: ['गोडाऊन', 'गोदाऊन', 'गोडावून', 'warehouse', 'godown', 'godam', 'picker', 'packer', 'packing', 'loader', 'loading', 'helper', 'वेयरहाउस', 'वेअरहाउस', 'वेअरहाऊस', 'गोदाम', 'गोडाउन', 'पिकर', 'पैकर', 'पॅकर', 'पैकिंग', 'पॅकिंग', 'लोडर', 'लोडिंग', 'हेल्पर', 'factory', 'फैक्ट्री', 'फॅक्टरी', 'कारखाना'] },
   { key: 'delivery_rider', words: ['delivery', 'rider', 'bike', 'डिलीवरी', 'डिलिव्हरी', 'राइडर', 'रायडर'] },
   { key: 'waiter', words: ['waiter', 'steward', 'hotel', 'restaurant', 'cafe', 'वेटर', 'होटल', 'हॉटेल', 'रेस्टोरेंट', 'रेस्टॉरंट', 'कैफे', 'कॅफे'] },
-  { key: 'banquet_server', words: ['banquet', 'catering', 'caterer', 'server', 'serving', 'बैंक्वेट', 'बँक्वेट', 'कैटरिंग', 'केटरिंग', 'सर्वर', 'सर्व्हर', 'वाढप'] },
+  { key: 'banquet_server', words: ['banquets', 'बैंक्वेट्स', 'बँक्वेट्स', 'banquet', 'catering', 'caterer', 'server', 'serving', 'बैंक्वेट', 'बँक्वेट', 'कैटरिंग', 'केटरिंग', 'सर्वर', 'सर्व्हर', 'वाढप'] },
   { key: 'kitchen_helper', words: ['kitchen', 'bartan', 'किचन', 'रसोई', 'बर्तन', 'भांडी'] },
   { key: 'cook', words: ['खाना बनाने', 'खाना पकाने', 'जेवण बनवण', 'स्वैपाक', 'cooking', 'cook', 'chef', 'khana banana', 'rasoiya', 'कुक', 'शेफ', 'रसोइया', 'खाना बनाना', 'स्वयंपाक', 'आचारी'] },
   { key: 'shop_helper', words: ['shop', 'dukan', 'store', 'दुकान', 'शॉप', 'स्टोर'] },
@@ -569,9 +569,9 @@ export function extractJobNumber(text) {
 }
 
 const ORDINALS = [
-  ['1', 'one', 'first', 'ek', 'pehla', 'pehli', 'pahla', 'pahila', 'pahili', 'एक', 'पहला', 'पहली', 'पहिला', 'पहिली', 'पहिल्या'],
-  ['2', 'two', 'second', 'do', 'don', 'doosra', 'dusra', 'doosri', 'dusri', 'दो', 'दोन', 'दूसरा', 'दूसरी', 'दुसरा', 'दुसरी', 'दुसऱ्या'],
-  ['3', 'three', 'third', 'teen', 'teesra', 'tisra', 'teesri', 'tisri', 'तीन', 'तीसरा', 'तीसरी', 'तिसरा', 'तिसरी', 'तिसऱ्या'],
+  ['1', 'one', 'first', 'ek', 'pehla', 'pehli', 'pahla', 'pahila', 'pahili', 'एक', 'पहला', 'पहली', 'पहिला', 'पहिली', 'पहिल्या', 'पहले वाले', 'पहले वाला', 'पहले वाली', 'pehle wale', 'pehle wala', 'pehle wali'],
+  ['2', 'two', 'second', 'do', 'don', 'doosra', 'dusra', 'doosri', 'dusri', 'दो', 'दोन', 'दूसरा', 'दूसरी', 'दुसरा', 'दुसरी', 'दुसऱ्या', 'दूसरे वाले', 'दूसरे वाला', 'दूसरे वाली', 'dusre wale', 'doosre wale', 'dusre wala'],
+  ['3', 'three', 'third', 'teen', 'teesra', 'tisra', 'teesri', 'tisri', 'तीन', 'तीसरा', 'तीसरी', 'तिसरा', 'तिसरी', 'तिसऱ्या', 'तीसरे वाले', 'तीसरे वाला', 'तीसरे वाली', 'teesre wale', 'tisre wale', 'teesre wala'],
 ];
 /** Index (0-based) of a numbered option among `count` read-out options, or null. */
 export function extractPick(text, count) {
@@ -616,6 +616,40 @@ const WRONG_NUMBER = [/wrong number/, /galat number/, /गलत नंबर/, 
 export function wrongNumber(text) {
   const norm = normalize(text);
   return WRONG_NUMBER.some((re) => re.test(norm));
+}
+
+// ------------------------------------------------------------------ going back to an earlier answer
+// The caller changes something they said before ("मेरा नाम हर्षित है", "नहीं, मैं हडपसर में रहता हूँ",
+// "उम्र बत्तीस नहीं, अट्ठाईस है"), at any step. Only clear statements count: a possessive "my name",
+// a "I live in" verb, an "age" word with a number.
+const MY_NAME = /(?:मेरा|मेरी|mera|meri|माझं|माझे|माझा|माझ|my)\s+(?:नाम|naam|nam|नाव|nav|naav|name)\s+(?:है\s+|is\s+|आहे\s+)?([^\s,।.!?]+)/i;
+const LIVE_IN = /रहता|रहती|रहते|rehta|rehti|rahta|rahti|rehte|राहतो|राहते|राहत|rahto|rahate|i live|live in|staying|stay in/i;
+const AGE_WORD = /उम्र|उमर|umar|umr|उम्र|वय|\bage\b|साल का हूँ|साल की हूँ|वर्षांचा|वर्षांची/i;
+const NEGATION = /नहीं|नही|नाही|nahi|nahin|not|no\b/i;
+/** A name the caller says to correct theirs, or null. */
+export function changedName(text) {
+  const m = String(text || '').normalize('NFC').match(MY_NAME);
+  if (!m) return null;
+  const n = extractName(m[1]);
+  return n && !/^(क्या|kya|काय|what)$/i.test(n) ? n.split(' ')[0] : null;
+}
+/** A Pune area the caller says they live in, or null. */
+export function changedArea(text) {
+  if (!LIVE_IN.test(text)) return null;
+  const a = extractArea(text);
+  return a.value && a.confidence >= 0.6 ? a.value : null;
+}
+/** An age the caller says, correcting it ("बत्तीस नहीं, अट्ठाईस है" -> 28), or null. */
+export function changedAge(text, lang) {
+  if (!AGE_WORD.test(text)) return null;
+  const nums = extractNumbers(text, lang).filter((n) => n >= 14 && n <= 80);
+  if (!nums.length) return null;
+  return NEGATION.test(text) ? nums[nums.length - 1] : nums.length === 1 ? nums[0] : null;
+}
+/** "Tell me about that job", "what is the work in it": a request to hear a job, not a pick. */
+const ABOUT = /बताइए|बताइये|बताओ|बताना|बता दो|समझाइए|समझाओ|जानकारी|डिटेल|detail|explain|tell me|batao|bataiye|samjhao|सांगा|सांगाल|माहिती|क्या करना|क्या काम|kya karna|काय करायचं|what (is|do|would)/i;
+export function asksAbout(text) {
+  return ABOUT.test(String(text || '')) || /\?|क्या\s*$/.test(String(text || '').trim());
 }
 
 /** "Stop calling me": the worker opts out of every future call. */

@@ -6,7 +6,7 @@ When you hide a new feature, add a switch to `features.js` and a row here.
 
 | Feature | Switch | Hidden on | What it does | Code |
 |---|---|---|---|---|
-| All callers | `allCallers` | 10 Dec 2026 | A menu item listing every call across jobs, including callers with no matching job. While hidden, `/admin/callers` still opens if typed in, and scorecards of callers with no job go back to Today. | `web/src/screens/agency/AllCallers.jsx`, `allCallers()` in `server/agency.js`, menu in `Shell.jsx` |
+| Callers (switched back on 12 Dec 2026) | `allCallers` (now `true`) | 10 Dec 2026 | The Callers menu item: every call to the hiring line with the "Listed job?" flag and filters. Set the switch to `false` to hide it again; `/admin/callers` still opens if typed in. | `web/src/screens/agency/AllCallers.jsx`, `allCallers()` in `server/agency.js`, menu in `Shell.jsx` |
 | Type Hindi or Marathi in English letters | `typeInHindiMarathi` | 10 Dec 2026 | On Post a job, a "Type in: English · हिंदी · मराठी" bar. With Hindi or Marathi picked, each word typed in English letters becomes Devanagari on space ("suraksha" → सुरक्षा) in Client, Interview at and Paste a listing. Needs the Sarvam key; without it the bar says so. Typing with a Hindi or Marathi keyboard works either way. | `web/src/screens/agency/TranslitField.jsx`, `POST /api/admin/transliterate` in `server/index.js`, `transliterate()` in `server/providers/sarvam.js` |
 
 ## Removed (not behind a switch)

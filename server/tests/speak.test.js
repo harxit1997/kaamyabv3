@@ -109,3 +109,11 @@ test('the caller\'s pay ask is never repeated back as if agreed', () => {
   assert.ok(checkSpoken('हाँ, 18,000 तो थोड़ा ज़्यादा है। तनख्वाह 16,500 रुपये महीना है। ठीक है?', s).some((i) => i.startsWith('number not in')));
   assert.deepEqual(checkSpoken('इस नौकरी में तनख्वाह 16,500 रुपये महीना ही है। ठीक है?', s), []);
 });
+
+test('a line may not claim something was done, or that there are no jobs, unless the engine said so', () => {
+  const s = sc('अभी हमारे पास सिक्योरिटी और बैंक्वेट सर्वर की नौकरियाँ हैं। आप कौन सा काम चाहते हैं?', 'मेरा नाम हर्षित है', { state: { ...state, step: 'work' } });
+  assert.ok(checkSpoken('हर्षित जी, नाम ठीक कर लिया। सिक्योरिटी और बैंक्वेट सर्वर की नौकरियाँ हैं। कौन सा काम चाहिए?', s).includes('claims something was done'));
+  const g = sc('ठीक है। आपकी जानकारी नोट कर लेती हूँ, नौकरी आते ही हम कॉल करेंगे। आप कौन सा काम चाहते हैं?', 'बैंक्वेट वाला बताइए');
+  assert.ok(checkSpoken('अभी नौकरी का कोई opening नहीं है, पर आते ही कॉल आ जाएगा। आप कौन सा काम चाहते हैं?', g).includes('says there are no jobs'));
+  assert.deepEqual(checkSpoken('ठीक है, आपकी जानकारी नोट कर लेती हूँ। नौकरी आते ही हम कॉल करेंगे। तो आप कौन सा काम चाहते हैं?', g), []);
+});

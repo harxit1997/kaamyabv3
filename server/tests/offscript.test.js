@@ -86,3 +86,72 @@ test('the model can never turn a question back, or words without a no, into a "n
   assert.equal(checkSlot({ name: 'aadhaar', value: 'no', confidence: 0.9, evidence: 'नहीं है' }, 'नहीं है', 'hi').value?.has, false);
   assert.equal(checkSlot({ name: 'shift_ok', value: 'no', confidence: 0.9, evidence: 'रात वाली' }, 'रात वाली', 'hi').value, undefined);
 });
+
+// ---- going back: the two live calls of 12 Dec
+test('a name corrected later in the call replaces the first one, and is not taken as the work', async () => {
+  const { c, views } = await call(['हिंदी', 'हर्षद।', 'हेंजेवाड़ी।', 'मेरा नाम हर्षित है, हर्षित।']);
+  assert.equal(c.name, 'हर्षित');
+  assert.equal(views[3].step, 'work', 'asks the work again');
+  assert.equal(c.state.answers.wantedWork, undefined);
+});
+
+test('work we have no job for ("मैं सॉफ्टवेयर इंजीनियर हूँ") is saved in their words, not read as a yes', async () => {
+  const { c } = await call(['हिंदी', 'हर्षित', 'हिंजवडी', 'मैं सॉफ्टवेयर इंजीनियर हूँ']);
+  assert.match(c.state.answers.wantedWork?.text || '', /सॉफ्टवेयर/);
+});
+
+test('asking about a job in the list reads that job and asks if they want it; a yes picks it', async () => {
+  const { c, views } = await call(['हिंदी', 'हर्षित', 'वाकड', 'कोई भी काम', 'बैंक्वेट्स वाले का अच्छे से बताइए क्या करना होगा उसमें।', 'हाँ, वो चाहिए']);
+  assert.match(views[4].newMessages[0].text_en, /Banquet server in Wakad, job number 221\. The work: .*Do you want this job\?/);
+  assert.equal(views[4].step, 'pick');
+  assert.ok(!c.state.noJob, 'never dropped to the general questions');
+  assert.equal(c.state.jobId, 'job-221');
+});
+
+test('after hearing a job, "no" reads the list again instead of ending the job search', async () => {
+  const { views } = await call(['हिंदी', 'हर्षित', 'वाकड', 'कोई भी काम', 'पहले वाले में क्या करना है?', 'नहीं, ये नहीं']);
+  assert.equal(views[5].step, 'pick');
+  assert.match(views[5].newMessages[0].text_en, /1:/);
+});
+
+test('a new area said while choosing a job reads the jobs again for that area', async () => {
+  const { c, views } = await call(['हिंदी', 'अमित', 'वाकड', 'सिक्योरिटी गार्ड', 'नहीं, मैं हडपसर में रहता हूँ']);
+  assert.equal(c.state.answers.area.key, 'hadapsar');
+  assert.match(views[4].newMessages[0].text_en, /you live in Hadapsar/i);
+  assert.equal(views[4].step, 'pick');
+});
+
+test('an age corrected later is changed, and the question they were on is asked again', async () => {
+  const { c, views } = await call([...TO_AADHAAR, 'हाँ, है', 'बत्तीस साल', 'हाँ, सब ठीक है', 'मेरी उम्र बत्तीस नहीं, अट्ठाईस है']);
+  assert.equal(c.state.answers.age.value, 28);
+  assert.equal(views[views.length - 1].step, views[views.length - 2].step, 'same question again');
+});
+
+// ---- callers who wanted none of the open jobs, on the agency's screens and in the network
+test('a caller who wants none of the jobs is listed for the agency, with what they told us', async () => {
+  const agency = await import('../agency.js');
+  const net = await import('../network.js');
+  const { c } = await call(['हिंदी', 'राहुल', 'वाकड', 'कुक का काम चाहिए', 'नहीं', 'पाँच साल होटल में कुक था', 'हाँ', 'तीस', 'अठारह हज़ार', 'कल से', 'हाँ', 'पोस्टर पे']);
+  assert.equal(c.state.general, true);
+  const rows = agency.otherWorkCallers('quickstaff');
+  const row = rows.find((r) => r.id === c.id);
+  assert.ok(row, 'listed under Want other work');
+  assert.ok(row.experience && row.aadhaar === true && row.age === 30, JSON.stringify(row));
+  assert.equal(agency.today('quickstaff').otherWorkCount, rows.length);
+  // Callers view: flagged "no" for a listed job, with their profile; a job caller is flagged "yes".
+  const all = agency.allCallers('quickstaff');
+  const mine = all.find((r) => r.id === c.id);
+  assert.equal(mine.listed, false);
+  assert.equal(mine.status, 'Wanted other work');
+  assert.ok(mine.profile?.experience);
+  assert.ok(all.some((r) => r.listed === true && r.job));
+  assert.ok(!all.some((r) => r.id && store.getCandidate(r.id)?.lead_request_id), 'only calls to the hiring line');
+  const sc = agency.scorecard('quickstaff', c.id);
+  assert.ok(sc.general, 'their page shows the profile, not fit and intent');
+  // In the network: other agencies and shops can find them, never this agency's own leads.
+  const w = net.workerByPhone(c.phone);
+  assert.ok(w?.roles?.includes('cook'), JSON.stringify(w?.roles));
+  assert.ok(!net.tradeLeads('quickstaff').workers.some((l) => l.id === w.id), 'not in its own Kaamyab leads');
+  assert.ok(net.tradeLeads('securserve').workers.some((l) => l.id === w.id), 'another agency sees them');
+  assert.ok(net.tradeLeads('securserve', { shop: true }).workers.some((l) => l.id === w.id), 'a shop sees them');
+});

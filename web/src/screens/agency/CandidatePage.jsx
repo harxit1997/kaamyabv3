@@ -16,6 +16,30 @@ import { adminLocale, useT } from './lang.jsx';
 const LEAD = { calling: 'Calling now', declined: 'Not interested in this job', no_answer: 'No answer', placed: 'Already working' };
 const STATUS = { fit: 'Shortlisted', rematched: 'Shortlisted (other job)', review: 'Needs review', callback: 'Call back', calling: 'Calling', on_call: 'On the call', not_fit: 'Not fit' };
 
+/** A caller who picked none of the open jobs: what they want and what they told us, in place of fit and intent. */
+function GeneralProfile({ g }) {
+  const t = useT();
+  const said = (v) => v || t('Not said');
+  const yesNo = (v) => (v === true ? t('Yes') : v === false ? t('No') : t('Not said'));
+  const pay = g.pay ? (g.pay.unit === 'day' ? t('{pay} a day', { pay: inr(g.pay.value) }) : t('{pay} a month', { pay: inr(g.pay.value) })) : t('Not said');
+  return (
+    <section className="sc-sec">
+      <h3 className="sc-h">{t('Wanted other work')}</h3>
+      <p className="tab-help" style={{ margin: '0 0 12px' }}>{t('None of your open jobs fit. Post a job for this work to call them back.')}</p>
+      <div className="sc-facts" style={{ padding: 0, border: 0 }}>
+        <div><div className="k">{t('Wants')}</div><div className="v">{said(g.wanted)}</div></div>
+        <div><div className="k">{t('Experience')}</div><div className="v">{said(g.experience)}</div></div>
+        <div><div className="k">{t('Lives in')}</div><div className="v">{said(g.area)}</div></div>
+        <div><div className="k">{t('Aadhaar')}</div><div className="v">{yesNo(g.aadhaar)}</div></div>
+        <div><div className="k">{t('Age')}</div><div className="v">{g.age || t('Not said')}</div></div>
+        <div><div className="k">{t('Expected pay')}</div><div className="v">{pay}</div></div>
+        <div><div className="k">{t('Can join')}</div><div className="v">{said(g.join)}</div></div>
+        <div><div className="k">{t('Other jobs')}</div><div className="v">{g.moreCalls === true ? t('Can be called') : g.moreCalls === false ? t('Does not want calls') : t('Not asked')}</div></div>
+      </div>
+    </section>
+  );
+}
+
 export default function CandidatePage() {
   return <Shell><Inner /></Shell>;
 }
@@ -24,7 +48,7 @@ function Inner() {
   const t = useT();
   const { id: jobId, cid, id: plainId } = useParams();
   const id = cid || plainId;
-  const backTo = cid ? `/admin/jobs/${jobId}/candidates` : '/admin/today'; // All callers is hidden from the menu for now
+  const backTo = cid ? `/admin/jobs/${jobId}/candidates` : '/admin/callers'; // a caller with no job: back to Callers
   const navigate = useNavigate();
   // Back to the list it was opened from (the job's candidates or its calls); opened directly, to backTo.
   const fromList = window.history.state?.idx > 0;
@@ -75,7 +99,8 @@ function Inner() {
     : c.turns || [];
   const showGloss = c.lang !== 'en';
   const duration = c.duration || c.phoneCall?.duration || 0;
-  const label = c.placed ? t('Joined') : c.locked && LEAD[c.lead?.status] ? t(LEAD[c.lead.status]) : STATUS[c.status] ? t(STATUS[c.status]) : c.status;
+  // A caller who wanted none of the jobs finished their call: not "Not fit" for anything.
+  const label = c.placed ? t('Joined') : c.general && c.status === 'not_fit' ? t('Wanted other work') : c.locked && LEAD[c.lead?.status] ? t(LEAD[c.lead.status]) : STATUS[c.status] ? t(STATUS[c.status]) : c.status;
   // Before this call gives a fit, the fit, intent and must-haves come from their last call.
   const pf = c.profile;
   const fit = pf ? pf.fit : c.fit;
@@ -170,7 +195,9 @@ function Inner() {
             </section>
           )}
 
-          <section className="sc-sec sc-scores">
+          {c.general && <GeneralProfile g={c.general} />}
+
+          {!c.general && <section className="sc-sec sc-scores">
             <div className="sc-score">
               <div className="k">{t('Fit')}<span className="est">{t('estimate')}</span></div>
               <div className="v">{fit?.pct ?? '–'}{fit?.pct !== null && fit?.pct !== undefined ? '%' : ''}</div>
@@ -190,7 +217,7 @@ function Inner() {
                 </>
               ) : <div className="s">{(pf && pf.intentWhy) || t('Not reached on the call')}</div>}
             </div>
-          </section>
+          </section>}
 
           {pf && <p className="sc-sec tab-help" style={{ margin: 0 }}>{t("This call did not reach the job's must-haves, so fit, intent and must-haves below are from their last call to Kaamyab.")}</p>}
           {must.length > 0 && (
@@ -220,13 +247,13 @@ function Inner() {
             </section>
           )}
 
-          <section className="sc-sec sc-facts">
+          {!c.general && <section className="sc-sec sc-facts">
             <div><div className="k">{t('Expected pay')}</div><div className="v">{sc.pay ? t('{pay} a month', { pay: inr(sc.pay) }) : t('Not said')}</div></div>
             <div><div className="k">{t('Can join')}</div><div className="v">{sc.join || t('Not said')}</div></div>
             <div><div className="k">{t('Asked about')}</div><div className="v">{[...(sc.asked || []).filter((a) => a !== 'Other'), ...(sc.otherQuestions || []).map((q) => q.text_en || q.text || q)].join(', ') || t('Nothing')}</div></div>
             <div><div className="k">{t('Read-back')}</div><div className="v">{c.terms ? (c.terms.ok ? t('Confirmed at {time}', { time: clock(c.terms.at) }) : t('Did not accept')) : t('Not reached')}</div></div>
             <div><div className="k">{t('Other jobs')}</div><div className="v">{c.pool ? (c.pool.consent ? t('Can be called') : t('Does not want calls')) : t('Not asked')}</div></div>
-          </section>
+          </section>}
           </article>
 
           <ErrorBox error={error} />
@@ -235,7 +262,7 @@ function Inner() {
               <>
                 {canBook && c.decision !== 'confirmed' && <button className="btn btn-black btn-lg" disabled={busy} onClick={() => act('confirm')}>{t('Confirm interview')}</button>}
                 {c.decision === 'confirmed' && <button className="btn btn-black btn-lg" disabled={busy} onClick={() => act('joined')}><Check size={18} /> {t('Mark as joined')}</button>}
-                {c.decision !== 'not_fit' && c.status !== 'not_fit' && <button className="btn btn-outline btn-lg" disabled={busy} onClick={() => setAskReason((v) => !v)}>{t('Mark not fit')}</button>}
+                {!c.general && c.decision !== 'not_fit' && c.status !== 'not_fit' && <button className="btn btn-outline btn-lg" disabled={busy} onClick={() => setAskReason((v) => !v)}>{t('Mark not fit')}</button>}
               </>
             )}
           </div>}

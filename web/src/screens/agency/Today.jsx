@@ -4,6 +4,7 @@ import { api } from '../../api.js';
 import { Check, Copy } from 'lucide-react';
 import Shell, { ErrorBox, Loading, ago, useAgency } from './Shell.jsx';
 import { adminLocale, useT } from './lang.jsx';
+import { OtherWorkTable } from './OtherWork.jsx';
 
 const when = (ms) => {
   const d = new Date(ms);
@@ -109,7 +110,6 @@ function HiringLine({ stats }) {
   );
 }
 
-const ROLE = { security: 'Security', housekeeping: 'Housekeeping', warehouse: 'Warehouse', delivery: 'Delivery' };
 
 export default function Today() {
   return <Shell><TodayInner /></Shell>;
@@ -240,15 +240,16 @@ function TodayInner() {
               <div style={{ fontSize: 30, fontWeight: 600, margin: '10px 0 4px' }}>{d.plan.left} <span style={{ fontSize: 16, fontWeight: 400, color: 'var(--muted)' }}>{t('of {n} candidates left', { n: d.plan.allowance })}</span></div>
               <div className="card-sub" style={{ margin: 0 }}>{t('You pay only for shortlisted candidates.')} {d.plan.key === 'trial' ? t('Free trial.') : t('Renews {date}.', { date: dateText(d.plan.renewsOn) })}</div>
             </section>
-            <section className="card card-pad" aria-labelledby="wt">
-              <h2 id="wt" style={{ fontSize: 18 }}>{t("Callers wanting work you don't have")}</h2>
-              {d.wanted.length === 0 && <p className="card-sub">{t('Every caller this week matched one of your jobs.')}</p>}
-              {d.wanted.length > 0 && (
+            <section className="card" aria-labelledby="wt">
+              <div className="card-head">
+                <h2 id="wt">{t('Wanted other work')}</h2>
+                {d.otherWorkCount > 0 && <Link className="link-accent" to="/admin/callers?listed=no">{t('See all {n}', { n: d.otherWorkCount })}</Link>}
+              </div>
+              {d.otherWork.length === 0 && <p className="card-sub" style={{ padding: '0 24px 20px' }}>{t('Every caller picked one of your jobs.')}</p>}
+              {d.otherWork.length > 0 && (
                 <>
-                  <ul style={{ listStyle: 'none', padding: 0, margin: '12px 0 0' }}>
-                    {d.wanted.map((w) => <li key={w.role} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', fontSize: 15 }}><span>{ROLE[w.role] ? t(ROLE[w.role]) : w.label || w.role}</span><span className="mono">{w.n > 1 ? t('{n} callers', { n: w.n }) : t('1 caller')}</span></li>)}
-                  </ul>
-                  <p className="card-sub">{t('They are saved in the Kaamyab network. Ask your clients for this work and we can call them back.')}</p>
+                  <p className="card-sub" style={{ padding: '0 24px', margin: 0 }}>{t('Called your line, wanted none of your open jobs.')}</p>
+                  <OtherWorkTable rows={d.otherWork} compact />
                 </>
               )}
             </section>

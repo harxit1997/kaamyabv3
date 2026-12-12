@@ -7,6 +7,7 @@ import * as billing from './billing.js';
 import { allJobs, candidateDetail, findJob, jobSummary, startLineCall, httpError } from './service.js';
 import { AREAS, AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
 import { ROLES, roleName, shiftText, daysText, slotText } from './engine/i18n.js';
+import { extractRoles } from './engine/extract.js';
 import { reqLang } from './admin-lang.js';
 import { tx, txStored, langName } from './admin-text.js';
 
@@ -215,17 +216,58 @@ export function today(agencyId, now = Date.now()) {
     needs,
     jobs: jobRows,
     wanted: Object.entries(wanted).map(([role, n]) => ({ role, n, label: ROLES[role] ? roleName(role, reqLang()) : null })).sort((a, b) => b.n - a.n),
+    otherWork: otherWorkCallers(agencyId).slice(0, 5),
+    otherWorkCount: otherWorkCallers(agencyId).length,
     plan: { name: tx(plan.pack.name), key: plan.pack.key, left: plan.bill.left, allowance: plan.bill.allowance, callsLeft: plan.bill.callsLeft, renewsOn: plan.period.renewsOn, low: plan.low },
   };
+}
+
+// ------------------------------------------------------------------ callers who wanted other work
+// Hiring-line callers who picked none of the agency's open jobs. They answered a few questions about
+// themselves (the general profile); the agency sees them here, under Jobs (Want other work) and on
+// Today. They are this agency's own callers, so never in its Kaamyab leads; other agencies and shops
+// can find them in the network if they agreed to more calls.
+
+/** What a caller with no job told us about themselves, in their words where we have no label. */
+export function generalProfile(c) {
+  const a = c.state?.answers || {};
+  const roles = (a.wantedWork?.roles?.length ? a.wantedWork.roles : (a.work?.roles || []).filter((r) => r !== 'any'));
+  const said = extractRoles(a.wantedWork?.text || '').filter((r) => r !== 'any');
+  const unit = (said.length ? said : roles).length && (said.length ? said : roles).every((r) => ROLES[r]?.defaults?.pay_unit === 'day') ? 'day' : 'month';
+  return {
+    wanted: roles.length ? roles.map((r) => roleName(r, reqLang())).join(', ') : a.wantedWork?.text || null,
+    wantedWords: a.wantedWork?.text || null,
+    experience: a.experience?.text || null,
+    area: a.area?.key ? areaName(a.area.key, reqLang()) : null,
+    aadhaar: typeof a.aadhaar?.has === 'boolean' ? a.aadhaar.has : null,
+    age: a.age?.value || null,
+    pay: a.pay?.value ? { value: a.pay.value, unit } : null,
+    join: a.join?.text || null,
+    moreCalls: typeof a.pool?.consent === 'boolean' ? a.pool.consent : null,
+  };
+}
+
+const wantedOther = (c) => c.called_at && !c.lead_request_id && c.state?.flow === 'line' && !(c.rematch_job_id || c.job_id)
+  && !['calling', 'on_call'].includes(c.status) && c.state?.endReason !== 'wrong_number';
+
+/** Callers to this agency's line who wanted none of its open jobs, newest first, one row per caller. */
+export function otherWorkCallers(agencyId) {
+  const seen = new Set();
+  return agencyCands(agencyId)
+    .filter(wantedOther)
+    .sort((x, y) => y.called_at - x.called_at)
+    .filter((c) => { const k = c.phone || c.id; if (seen.has(k)) return false; seen.add(k); return true; })
+    .map((c) => ({ id: c.id, name: c.name, at: c.called_at, status: c.status, finished: !!c.state?.done && ['no_jobs'].includes(c.state?.endReason), ...generalProfile(c) }));
 }
 
 /** Every call to this agency, newest first, across jobs (and calls with no job). */
 export function allCallers(agencyId, { q = '' } = {}) {
   const needle = String(q || '').trim().toLowerCase();
+  // Calls to the hiring line only: Kaamyab's own calls to network workers are under the job's calls.
   const STATUS = { fit: 'Shortlisted', rematched: 'Shortlisted', review: 'Needs review', callback: 'Call back', calling: 'Calling', on_call: 'On the call', not_fit: 'Not fit' };
   const placed = new Set(store.db.prepare('SELECT candidate_id FROM placements WHERE agency_id = ?').all(agencyId).map((r) => r.candidate_id));
   return agencyCands(agencyId)
-    .filter((c) => c.called_at)
+    .filter((c) => c.called_at && !c.lead_request_id)
     .filter((c) => !needle || (c.name || '').toLowerCase().includes(needle) || (c.phone || '').includes(needle))
     .sort((a, b) => b.called_at - a.called_at)
     .slice(0, 300)
@@ -237,9 +279,12 @@ export function allCallers(agencyId, { q = '' } = {}) {
         id: c.id, name: c.name, language: langName(c.lang),
         area: area ? areaName(area, reqLang()) : null, at: c.called_at,
         job: j ? { id: j.id, number: j.number, label: label(j) } : null,
-        status: placed.has(c.id) ? 'Joined' : STATUS[c.status] || c.status,
+        status: placed.has(c.id) ? 'Joined' : !j && c.status === 'not_fit' ? 'Wanted other work' : STATUS[c.status] || c.status,
         wanted: wanted.length ? wanted.join(', ') : null,
         summary: c.summary || '',
+        // "Interested in a listed job?": yes opens them under that job; no opens their profile card.
+        listed: !!j,
+        profile: j ? null : generalProfile(c),
       };
     });
 }
@@ -537,6 +582,8 @@ export function scorecard(agencyId, id, { recordings = false } = {}) {
     pool: sc.pool || null,
     phoneCall: c.phone_call ? { via: c.phone_call.via || null, duration: c.phone_call.duration || null, hasRecording: !!(recordings && c.phone_call.interaction_id), transcript: c.phone_call.transcript || null } : null,
     placed: !!store.db.prepare('SELECT 1 FROM placements WHERE candidate_id = ?').get(id),
+    // No job picked on the call: what they told us about themselves, in place of fit and intent.
+    general: !j && !c.lead_request_id ? generalProfile(c) : null,
   };
 }
 

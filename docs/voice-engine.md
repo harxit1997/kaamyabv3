@@ -84,11 +84,23 @@ These apply with or without a model:
 - Without a model, a clear job question mid-call ("तनख्वाह कितनी मिलेगी?") is answered from the job record instead of "sorry, I didn't catch that".
 - Hinglish number words with long vowels ("pachees", "battees") and weekdays said in English but written in Devanagari ("मंडे") are understood.
 
+### Going back, and asking about a job (from two live calls on 12 Dec)
+
+Two real calls went wrong: a caller corrected his name two questions later and it was saved as the work he wanted, so every answer after it landed one step off; another asked "बैंक्वेट वाले का बताइए" (tell me about the banquet one) and was told there were no openings. Now:
+
+- **Change any earlier answer, at any step.** "मेरा नाम हर्षित है", "नहीं, मैं हडपसर में रहता हूँ", "उम्र बत्तीस नहीं, अट्ठाईस है": the engine changes that answer, says it back in one line ("माफ़ कीजिए, हर्षित जी।", "ठीक है, आप हडपसर में रहते हैं।") and asks the question they were on again. It is never taken as the answer to the current question. A new area while choosing a job reads the jobs again, nearest first. A must-have changed after the read-back is checked again; a new fail sends the call to review (`applyChange` in `interview.js`; the read-back and terms keep their own "fix one item" flow).
+- **Ask about a job in the list.** "बैंक्वेट वाले का बताइए", "पहले वाले में क्या करना है?": Riya reads that job from the record (the work, pay, shift, dates) and asks "क्या यह नौकरी चाहिए?". Yes picks it; no reads the list again. The general questions start only after a clear "none of these".
+- **Work we have no job for** ("मैं सॉफ्टवेयर इंजीनियर हूँ") is saved in the caller's words, not read as a yes.
+- **Day-paid work** (banquet, events) is asked as pay per day in the general questions too.
+- **The speaking check** now also rejects a line that claims something was saved or corrected, or that there are no openings, when the engine line does not say so.
+
+**For the agency:** two views. **Jobs** lists callers under each job. **Callers** lists every call to the line with the flag "Listed job?": Yes opens the caller under that job; No opens their profile card (what they want, experience, area, Aadhaar, age, expected pay), labelled "Wanted other work", never "Not fit". Filters: Everyone / Interested in a listed job / Wanted other work, one job, status. Today has a "Wanted other work" card that links to Callers. These callers never appear in this agency's Kaamyab leads; other agencies and shops find them in the network if they agreed to more calls and named work Kaamyab knows (`allCallers`, `generalProfile` in `server/agency.js`).
+
 ## 5. How it was tested
 
-`npm run eval:calls` plays 26 whole hiring-line calls, each with a caller a mentor might be:
+`npm run eval:calls` plays 30 whole hiring-line calls, each with a caller a mentor might be:
 
-plain Hindi; several answers in one go; a question in the middle of the must-haves; cannot do the night shift; "repeat that" twice; wants a person; Hindi in English letters; names a landmark, not an area; corrects the age at the read-back; asks something the job record does not have; "are you a robot?"; is 17; wants more pay; goes silent; "any job"; says the job number; a whole call in Marathi; a whole call in English; filler words and half-heard answers; a "yes" that turns into a "no"; switches language mid-call; lives in Mumbai; a long rambling answer with the age inside; busy, call later; wrong number; tries to negotiate the pay.
+plain Hindi; several answers in one go; a question in the middle of the must-haves; cannot do the night shift; "repeat that" twice; wants a person; Hindi in English letters; names a landmark, not an area; corrects the age at the read-back; asks something the job record does not have; "are you a robot?"; is 17; wants more pay; goes silent; "any job"; says the job number; a whole call in Marathi; a whole call in English; filler words and half-heard answers; a "yes" that turns into a "no"; switches language mid-call; lives in Mumbai; a long rambling answer with the age inside; busy, call later; wrong number; tries to negotiate the pay; corrects the name two steps later (a live call); asks what a listed job involves (a live call); changes the area while choosing; changes the age later.
 
 Each call is checked for what must be right (it ends with no loop, a no stays a no, the right answers are saved, nothing is invented), and every line is written to a transcript to read. Model calls are spaced out to stay under Sarvam's rate limit, so times are the model's own.
 
@@ -100,7 +112,7 @@ npm run eval:calls -- --speak-model sarvam-105b --reasoning low
 npm run eval:calls -- --only robot,negotiate --out report.md
 ```
 
-Unit tests (no network): `server/tests/speak.test.js` (the spoken-line checks), `server/tests/offscript.test.js` (the engine fixes), plus every earlier engine test. `npm test`: 270 pass.
+Unit tests (no network): `server/tests/speak.test.js` (the spoken-line checks), `server/tests/offscript.test.js` (the engine fixes), plus every earlier engine test. `npm test`: 289 pass.
 
 ## 6. Results and the choice
 
@@ -140,4 +152,4 @@ How the speaking prompt got there: the first version passed the fact check 48% o
 ## 9. What to say in the demo
 
 - "The AI talks; plain code decides. Every line Riya speaks is checked against the job record before the caller hears it; if the AI drops the pay or adds a fact, the engine's own line is spoken instead."
-- "We tested it with 26 off-script callers: wrong number, busy, are you a robot, lives in Mumbai, haggles on pay, a yes that turns into a no. It holds up with the AI, and with no AI at all."
+- "We tested it with 30 off-script callers: wrong number, busy, are you a robot, lives in Mumbai, haggles on pay, a yes that turns into a no, changes their name or area halfway. It holds up with the AI, and with no AI at all."
