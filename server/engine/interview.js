@@ -789,8 +789,11 @@ function switchJob(s, ctx, change, text, messages) {
   s.pending = { ...pending, ...keep };
   for (const k of ['shift', 'aadhaar', 'age', 'readbackConfirmed', 'q1', 'q2', 'q3', 'pay', 'join', 'otherRoles', 'travel', 'terms']) delete a[k];
   Object.assign(s, { jobId: null, originalJobId: null, failed: [], review: [], offers: [], offerIdx: 0, rematchJobId: null, slot: null, slotTry: 0, returnToReadback: false, corrections: 0, noJob: false, questionRounds: 0 });
+  // Asked for others while the list was being read: the jobs already read out are skipped, so the
+  // next nearest ones come up (with more than 3 open jobs of a kind, all of them can be reached).
+  if (s.step === 'pick') s.seenPicks = [...new Set([...(s.seenPicks || []), ...(s.picks || [])])];
   messages.push(bot(s, 'switch_ack', {}));
-  startPick(s, ctx, change.want, messages, { exclude: change.exclude, skip: s.declinedJobs || [] });
+  startPick(s, ctx, change.want, messages, { exclude: change.exclude, skip: [...(s.declinedJobs || []), ...(s.seenPicks || [])] });
 }
 
 /**

@@ -20,6 +20,7 @@ import newjob from './newjob.js';
 import leads from './leads.js';
 import shop from './shop.js';
 import confirm from './confirm.js';
+import live from './live.js';
 
-export default { ...common, ...today, ...jobs, ...candidate, ...newjob, ...leads, ...shop, ...confirm };
-export const FILES = { common, today, jobs, candidate, newjob, leads, shop, confirm };
+export default { ...common, ...today, ...jobs, ...candidate, ...newjob, ...leads, ...shop, ...confirm, ...live };
+export const FILES = { common, today, jobs, candidate, newjob, leads, shop, confirm, live };

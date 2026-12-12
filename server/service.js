@@ -14,6 +14,15 @@ import { STEP_OF_SLOT, applySpoken, buildSpeakContext, buildTurnContext, checkRe
 import { extractName, extractYesNo } from './engine/extract.js';
 import { fitScore, intentScore } from './engine/scores.js';
 import * as net from './network.js';
+import * as live from './live.js';
+import { areaNames, endEvents, jobBrief, turnEvents } from './engine/trace.js';
+
+/** Who a call is, for the Live engine log (the phone is masked there). */
+function liveCall(c, state = c.state) {
+  return { id: c.id, kind: state?.flow === 'line' ? 'line' : 'app', name: c.name && c.name !== 'Caller' ? c.name : '', phone: c.phone };
+}
+const liveAgency = (c) => c.agency_id || 'quickstaff';
+const saidData = (msgs) => ({ lines: msgs.map((m) => ({ text: m.text, en: m.text_en || null, agent: m.agent?.type || null })) });
 
 // ------------------------------------------------------------------ jobs
 
@@ -319,6 +328,14 @@ export function answerCall(id, now = Date.now(), { demo = null } = {}) {
   // demo: why this call runs in Demo mode ('ip_limit', 'daily_limit', 'credit_used_up'), or null.
   const { state, messages } = start(demo ? { ...c.state, demo } : c.state, ctx);
   for (const m of messages) store.insertTurn(id, m, now);
+  try {
+    const who = liveCall(c, state);
+    const open = ctx.jobs.filter((j) => j.status === 'open' && !j.private);
+    const newest = [...open].sort((a, b) => String(b.number || '').localeCompare(String(a.number || '')))[0];
+    live.emit(liveAgency(c), who, 'call_start', { channel: c.channel || null, known: !!(c.worker_id || (c.phone && net.workerByPhone(c.phone))), lang: state.lang, demo: demo || null, job: state.flow === 'line' ? null : jobBrief(ctx.job) }, now);
+    live.emit(liveAgency(c), who, 'jobs_loaded', { open: open.length, newest: jobBrief(newest), preset: jobBrief(ctx.jobs.find((j) => j.id === state.presetJobId)) }, now);
+    live.emit(liveAgency(c), who, 'said', saidData(messages), now);
+  } catch { /* the log never breaks a call */ }
   store.updateCandidate(id, { status: 'on_call', called_at: now, state, note: `Called ${Math.max(1, Math.round((now - c.applied_at) / 60000))} min after applying` });
   return sessionView(id);
 }
@@ -456,14 +473,21 @@ export async function submitTurn(id, input, { now = Date.now(), translate = null
   if (c.status !== 'on_call') throw httpError(409, 'This call is not active');
   const ctx = ctxFor(c.job_id, c.agency_id);
   let result;
+  let llm = null;
+  const who = liveCall(c);
+  if (input.text?.trim()) live.emit(liveAgency(c), who, 'heard', { text: String(input.text).slice(0, 300), confidence: input.confidence ?? null }, now);
+  else if (input.silence) live.emit(liveAgency(c), who, 'silence', {}, now);
+  else if (input.action) live.emit(liveAgency(c), who, 'action', { action: String(input.action) }, now);
   if (converse) {
     const out = await respondWithLlm(c, input, ctx, converse);
     result = out.result;
+    llm = out.llm;
     onLlm?.(out.llm);
   } else {
     result = await respondWithAgent(c, input, ctx, agent);
   }
   if (speak) await speakResult(c, input, result, ctx, speak, onSpeak);
+  try { emitTurn(c, who, input, result, llm, ctx, now); } catch { /* the log never breaks a call */ }
   if (result.candidate) {
     if (!result.candidate.text_en && translate && c.lang !== 'en') {
       result.candidate.text_en = await translate(result.candidate.text, c.lang).catch(() => null);
@@ -491,6 +515,24 @@ export async function submitTurn(id, input, { now = Date.now(), translate = null
   store.updateCandidate(id, patch);
   if (result.done) finalize(id, result.state, now);
   return { ...sessionView(id), newMessages: result.messages, candidateTurn: result.candidate };
+}
+
+/** The Live engine events for one turn: what the model proposed (or why the rules took over), what the rules understood, what the engine decided, and the reply. */
+function emitTurn(c, who, input, result, llm, ctx, now) {
+  const ag = liveAgency(c);
+  if (llm?.fallback) live.emit(ag, who, 'fallback', { reason: String(llm.fallback).slice(0, 120), ms: llm.ms ?? null }, now);
+  else if (llm) {
+    const slots = Object.fromEntries(Object.entries(llm.slots || {}).map(([k, v]) => [k, !v || typeof v !== 'object' ? v : k === 'area' && v.key ? areaNames(v.key) : v.key ?? v.value ?? v.ok ?? v.has ?? v.text_en ?? v.text ?? null]));
+    live.emit(ag, who, 'ai', { intent: llm.intent || null, topic: llm.topic || null, slots, rejected: (llm.rejected || []).map((r) => ({ slot: r?.name || null, reason: r?.reason || null })), reply: llm.spoken ? 'used' : (llm.replyIssues?.length ? 'blocked' : 'template'), replyIssues: (llm.replyIssues || []).slice(0, 3), ms: llm.ms ?? null }, now);
+  }
+  const cand = result.candidate;
+  if (cand?.agent?.type === 'understood' && !llm) live.emit(ag, who, 'agent', { value: cand.agent.value }, now);
+  if (input.text?.trim() && !input.action) {
+    if (result.missed && !cand?.agent) live.emit(ag, who, 'rule', { understood: false, step: c.state.step }, now);
+    else if (cand?.extracted && cand.extracted.value != null) live.emit(ag, who, 'rule', { understood: true, step: c.state.step, value: typeof cand.extracted.value === 'object' ? JSON.stringify(cand.extracted.value) : cand.extracted.value, confidence: cand.extracted.confidence ?? null, by: cand.agent ? 'ai' : 'rules' }, now);
+  }
+  live.emitAll(ag, who, turnEvents(c.state, result.state, ctx), now);
+  if (result.messages?.length) live.emit(ag, who, 'said', saidData(result.messages), now);
 }
 
 /** A hiring-line call belongs to the job being discussed; after "I want a different job" with none picked yet, to no job. */
@@ -536,10 +578,12 @@ export function finalize(id, state, now = Date.now()) {
     if (lineJob !== c.job_id) patch.job_id = lineJob;
   } else if (!c.job_id && state.originalJobId) patch.job_id = state.originalJobId;
   store.updateCandidate(id, patch);
+  try { live.emitAll(liveAgency(c), liveCall({ ...c, name: state.answers?.name?.value || c.name }, state), endEvents(sc, state), now); } catch { /* the log never breaks a call */ }
   // The worker profile (one per phone number) and any network-lead request this call answered.
   try {
     net.recordWorker(id, now);
     net.applyLeadResult(id, now);
+    live.emit(liveAgency(c), liveCall(c, state), 'profile_saved', { consent: state.answers?.pool?.consent ?? null }, now);
   } catch (e) {
     console.error('Could not update the worker profile:', e.message);
   }
