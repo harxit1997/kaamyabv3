@@ -68,6 +68,18 @@ async function play(id, script, startAt, { auto = null } = {}) {
  * Runs on every start, only on the demo database (agency "quickstaff" exists), and only adds what is
  * missing: an existing worker or job is never changed.
  */
+/**
+ * A network worker with the presenter's own number, for the live outbound call on stage. The number
+ * comes from the environment (DEMO_WORKER_PHONE) and is never written in the repo. Added on any start
+ * of the demo database once the variable is set; an existing worker with that number is left alone.
+ */
+export function addDemoWorker(now = Date.now()) {
+  const demoPhone = String(process.env.DEMO_WORKER_PHONE || '').replace(/\D/g, '').slice(-10);
+  if (demoPhone.length !== 10 || !net.getAgency('quickstaff') || net.workerByPhone(demoPhone)) return false;
+  net.insertWorker({ name: process.env.DEMO_WORKER_NAME || 'Rahul Shinde', phone: demoPhone, lang: 'hi', area_key: 'koregaonpark', roles: ['waiter'], experience_years: 3, age: 26, aadhaar: 1, night_ok: 1, expected_pay: 15000, join_key: 'today', travel_km: 8, consent: 1, status: 'available', intent_pct: 83, intent: 'Wants waiter work, can join today', last_active_at: now - 2 * D, first_agency_id: 'securserve', consent_at: now - 2 * D, source: 'inbound_call' }, now - 3 * D);
+  return true;
+}
+
 export function topUpDemo({ quiet = false } = {}) {
   if (!net.getAgency('quickstaff')) return 0;
   let added = 0;
@@ -85,6 +97,7 @@ export function topUpDemo({ quiet = false } = {}) {
     store.insertJob(job, now - D);
     added++;
   }
+  if (addDemoWorker(now)) added++;
   if (added && !quiet) console.log(`Added ${added} demo records (skilled trades, short-term job).`);
   return added;
 }
@@ -160,12 +173,7 @@ export async function seedIfEmpty({ quiet = false } = {}) {
     }
   }
 
-  // A network worker with the presenter's own number, for the live outbound call on stage. The number
-  // comes from the environment (DEMO_WORKER_PHONE) and is never written in the repo.
-  const demoPhone = String(process.env.DEMO_WORKER_PHONE || '').replace(/\D/g, '').slice(-10);
-  if (demoPhone.length === 10 && !net.workerByPhone(demoPhone)) {
-    net.insertWorker({ name: process.env.DEMO_WORKER_NAME || 'Rahul Shinde', phone: demoPhone, lang: 'hi', area_key: 'koregaonpark', roles: ['waiter'], experience_years: 3, age: 26, aadhaar: 1, night_ok: 1, expected_pay: 15000, join_key: 'today', travel_km: 8, consent: 1, status: 'available', intent_pct: 83, intent: 'Wants waiter work, can join today', last_active_at: now - 2 * D, first_agency_id: 'securserve', consent_at: now - 2 * D, source: 'inbound_call' }, now - 3 * D);
-  }
+  addDemoWorker(now);
 
   // Recent joiners, with their day-7 check-ins.
   for (const p of PLACEMENTS) {

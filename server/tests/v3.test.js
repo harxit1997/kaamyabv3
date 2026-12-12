@@ -380,3 +380,16 @@ test('a job paid by the day asks the daily pay and understands "fifteen hundred"
   assert.match(ask.text_en, /daily pay/);
   assert.equal(c.state.answers.pay.value, 1500);
 });
+
+test('the presenter demo worker comes only from DEMO_WORKER_PHONE, and is added once', async () => {
+  const { addDemoWorker } = await import('../seed.js');
+  delete process.env.DEMO_WORKER_PHONE;
+  assert.equal(addDemoWorker(), false);
+  process.env.DEMO_WORKER_PHONE = '+91 90000 77777';
+  assert.equal(addDemoWorker(), true);
+  assert.equal(addDemoWorker(), false, 'never added twice');
+  const w = net.workerByPhone('9000077777');
+  assert.equal(w.status, 'available');
+  assert.ok(w.consent);
+  delete process.env.DEMO_WORKER_PHONE;
+});
