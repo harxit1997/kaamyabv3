@@ -266,4 +266,13 @@ export default {
   'You get their name and number when they say yes. {fee} per yes.': { hi: 'हाँ कहने पर आपको उनका नाम और नंबर मिलता है। हर हाँ पर {fee}।', mr: 'ते हो म्हणाल्यावर तुम्हाला त्यांचं नाव आणि नंबर मिळतो. प्रत्येक हो साठी {fee}.' },
   'You get their name, number and the call when they say yes. {fee} per yes from the network.': { hi: 'हाँ कहने पर आपको उनका नाम, नंबर और कॉल मिलता है। नेटवर्क से हर हाँ पर {fee}।', mr: 'ते हो म्हणाल्यावर तुम्हाला त्यांचं नाव, नंबर आणि कॉल मिळतो. नेटवर्कमधील प्रत्येक हो साठी {fee}.' },
   'Workers who fit this job and are looking for work now, from your past callers and the Kaamyab network.': { hi: 'वे कामगार जो इस नौकरी के लिए फिट हैं और अभी काम ढूँढ रहे हैं, आपके पुराने कॉलर और Kaamyab नेटवर्क से।', mr: 'या नोकरीसाठी फिट आणि आत्ता काम शोधणारे कामगार, तुमचे जुने कॉलर आणि Kaamyab नेटवर्कमधून.' },
+  'Fill this job faster with workers who are already looking for work near you.': { hi: 'आपके पास पहले से काम ढूँढ रहे कामगारों से यह नौकरी जल्दी भरें।', mr: 'तुमच्या जवळ आधीच काम शोधणाऱ्या कामगारांकडून ही नोकरी लवकर भरा.' },
+  'Choose from available workers near this job who asked for similar work in the last month.': { hi: 'इस नौकरी के पास उपलब्ध कामगारों में से चुनें, जिन्होंने पिछले एक महीने में ऐसे ही काम के लिए पूछा।', mr: 'या नोकरीजवळच्या उपलब्ध कामगारांमधून निवडा, ज्यांनी गेल्या महिन्यात अशाच कामासाठी विचारलं.' },
+  'Check available workers': { hi: 'उपलब्ध कामगार देखें', mr: 'उपलब्ध कामगार पहा' },
+  'We call each one, tell them about your job and check they are still available.': { hi: 'हम हर एक को कॉल करते हैं, आपकी नौकरी के बारे में बताते हैं और पूछते हैं कि वे अभी भी उपलब्ध हैं या नहीं।', mr: 'आम्ही प्रत्येकाला कॉल करतो, तुमच्या नोकरीबद्दल सांगतो आणि ते अजून उपलब्ध आहेत का ते विचारतो.' },
+  'Get your shortlist': { hi: 'अपनी शॉर्टलिस्ट पाएँ', mr: 'तुमची शॉर्टलिस्ट मिळवा' },
+  'Every worker who says yes joins your shortlist. Unlock their contact details with Kaamyab credits.': { hi: 'जो भी कामगार हाँ कहता है, वह आपकी शॉर्टलिस्ट में जुड़ता है। Kaamyab क्रेडिट से उनकी संपर्क जानकारी खोलें।', mr: 'हो म्हणणारा प्रत्येक कामगार तुमच्या शॉर्टलिस्टमध्ये जोडला जातो. Kaamyab क्रेडिटने त्यांची संपर्क माहिती उघडा.' },
+  'See shortlist': { hi: 'शॉर्टलिस्ट देखें', mr: 'शॉर्टलिस्ट पहा' },
+  'No answer.': { hi: 'जवाब नहीं मिला।', mr: 'उत्तर मिळालं नाही.' },
+  'Not reached yet.': { hi: 'अभी बात नहीं हुई।', mr: 'अजून बोलणं झालं नाही.' },
 };

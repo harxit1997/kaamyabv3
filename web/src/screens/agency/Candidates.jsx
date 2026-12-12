@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Copy, Lock, MessageCircle, Phone, Power, RotateCcw, Search, Share2, X } from 'lucide-react';
 import { api } from '../../api.js';
 import { Avatar, seedOf } from '../../components.jsx';
@@ -40,7 +40,10 @@ function Inner() {
   const agency = useAgency();
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState(null);
+  // ?tab=shortlisted (from Hire from the network) opens on that tab.
+  const [params] = useSearchParams();
+  const askedTab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : null;
+  const [tab, setTab] = useState(askedTab);
   const [q, setQ] = useState('');
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -54,7 +57,7 @@ function Inner() {
     }
   }).catch((e) => setError(e.message));
   useEffect(() => {
-    setD(null); setTab(null); load(true);
+    setD(null); setTab(askedTab); load(true);
     // Calls finishing on the hiring line show up without a refresh.
     const timer = setInterval(() => load(false), 6000);
     return () => clearInterval(timer);

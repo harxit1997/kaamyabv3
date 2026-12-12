@@ -482,8 +482,8 @@ admin.post('/jobs/:id/lead-requests', wrap(async (req, res) => {
   if (!ids.length) return res.status(400).json({ error: 'Pick at least one worker' });
   // Workers from the Kaamyab network need a contact each (server/billing.js); own callers are free.
   const made = billing.callLeads(AG(), req.params.id, ids);
-  await callMadeLeads(AG(), made, req);
-  res.status(201).json({ requested: made.length, skipped: ids.length - made.length });
+  const browser = await callMadeLeads(AG(), made, req);
+  res.status(201).json({ requested: made.length, skipped: ids.length - made.length, browser });
 }));
 admin.get('/jobs/:id/lead-requests', wrap((req, res) => res.json({ job: agency.candidatesForJob(AG(), req.params.id).job, list: net.leadRequestsForJob(AG(), req.params.id), billing: net.billingSummary(AG()), phoneLine: phoneLine() })));
 // One worker's history with this agency: their calls, Kaamyab's calls for you, jobs joined.
@@ -510,11 +510,16 @@ const phoneLine = () => line.inboundReady() && providers.phoneConfigured();
 // Lead calls (Hire from the network, Kaamyab leads for agencies and shops): each lead gets the short
 // availability call (engine/confirm.js, kind 'lead'). A real call when the line is set up and the
 // number is in OUTBOUND_ALLOW; otherwise it waits to be run in the browser ("Play the call (demo)").
+/** Starts Kaamyab's call to each picked worker. Returns the leads that cannot go out on the phone line
+ * (no line, or a number not in OUTBOUND_ALLOW): the agency plays those in the browser (demo). */
 async function callMadeLeads(agencyId, made, req) {
+  const browser = [];
   for (const lr of made) {
     const call = confirm.createLeadCall(agencyId, lr.id, { canPhone });
     if (call.mode === 'phone') await dialConfirm(call.id, req);
+    else browser.push({ leadRequestId: lr.id, workerId: lr.worker_id });
   }
+  return browser;
 }
 function waitingLead(agencyId, id) {
   const lr = net.getLeadRequest(id);

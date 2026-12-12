@@ -19,9 +19,12 @@ export const canDial = (phoneLine, dial) => !!phoneLine && (!dial || dial.status
 /** "Play the call (demo)" is offered unless the worker is on the phone right now. */
 export const canPlay = (dial) => dial?.status !== 'connected';
 
-export default function CallProgress({ dial, tries = 0, phoneLine }) {
+/** `results`: shown on a results list with no call buttons, so it never says "press ...". */
+export default function CallProgress({ dial, tries = 0, phoneLine, results = false }) {
   const t = useT();
-  const text = dial?.status === 'failed' ? t(DIAL_FAIL[dial.reason] || DIAL_FAIL.failed)
+  const text = results && dial?.status === 'failed' && dial.reason === 'no_answer' ? t('No answer.')
+    : results && !['dialing', 'retry', 'connected', 'failed'].includes(dial?.status) ? t('Not reached yet.')
+    : dial?.status === 'failed' ? t(DIAL_FAIL[dial.reason] || DIAL_FAIL.failed)
     : ['dialing', 'retry'].includes(dial?.status) ? t('Ringing their phone · try {n} of 3', { n: Math.min(3, tries + 1) })
       : dial?.status === 'connected' ? t('On the call now')
         : phoneLine ? t('Not rung yet. Press Call now.')

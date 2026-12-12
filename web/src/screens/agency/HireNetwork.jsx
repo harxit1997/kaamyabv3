@@ -22,7 +22,7 @@ function Inner() {
       <div className="ag-head">
         <div>
           <h1>{t('Hire from the Kaamyab network')}</h1>
-          <p>{t('Workers who fit this job and are looking for work now, from your past callers and the Kaamyab network.')}</p>
+          <p>{t('Fill this job faster with workers who are already looking for work near you.')}</p>
         </div>
       </div>
       {/* Switching job replaces this page in the history, so Back still returns to where they came from. */}

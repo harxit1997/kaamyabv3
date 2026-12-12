@@ -45,7 +45,7 @@ function StepCards({ steps, on }) {
               <div className="flow-node"><span className="n">{s.n}</span><span className="who">{s.who}</span></div>
               <b>{s.title}</b>
               <p>{s.text}</p>
-              <div className="flow-live"><span className="mono">{s.stat}</span>{s.link && go}</div>
+              {(s.stat || go) && <div className="flow-live">{s.stat && <span className="mono">{s.stat}</span>}{go}</div>}
             </li>
           );
         })}
@@ -156,7 +156,8 @@ export function ForJob({ jobId: wanted, onPick }) {
   const [sent, setSent] = useState(0);
   const [warn, setWarn] = useState('');
   const [tab, setTab] = useState('tocall');
-  const [since, setSince] = useState(0);
+  // Starts at 30 days: step 1 promises workers who asked for work in the last month.
+  const [since, setSince] = useState(30);
   // The warning for a worker who cannot be called again goes away after 5 seconds.
   useEffect(() => {
     if (!warn) return undefined;
@@ -181,9 +182,9 @@ export function ForJob({ jobId: wanted, onPick }) {
   }, [jobId]);
 
   // Two tabs: To call (your past callers and other agencies' callers together, best fit first, then
-  // intent) and Called: see results (workers Kaamyab already called for this job, with how the call went). Both follow the check-in filter.
+  // intent, filtered by check-in) and Called: see results (everyone Kaamyab already called for this job, with how the call went).
   const recent = (r) => !since || Date.now() - r.lastActive <= since * DAY;
-  const called = d ? [...(d.called || [])].sort((a, b) => b.call.at - a.call.at).filter(recent) : [];
+  const called = d ? [...(d.called || [])].sort((a, b) => b.call.at - a.call.at) : [];
   const toCall = d ? byFit([...d.own, ...d.network]).filter(recent) : [];
   const rows = tab === 'called' ? called : toCall;
   const callable = rows.filter((r) => r.canCall);
@@ -226,6 +227,9 @@ export function ForJob({ jobId: wanted, onPick }) {
       const r = await api.post(`/admin/jobs/${jobId}/lead-requests`, { workerIds: ids });
       setSent(r.requested); setPicked([]);
       await load();
+      // No phone line for this worker: play Kaamyab's call here, with you answering as the worker (demo).
+      const b = r.browser?.[0];
+      if (b) lc.play({ call: { leadRequestId: b.leadRequestId }, name: all.find((x) => x.id === b.workerId)?.name || '' });
       api.get('/admin/leads/summary').then(setSummary).catch(() => {});
     } catch (e) { setError(e.message); }
     setBusy(false);
@@ -248,9 +252,9 @@ export function ForJob({ jobId: wanted, onPick }) {
   const num = job?.number || '';
   const you = t('You');
   const STEPS = [
-    { n: 1, who: you, title: t('Pick workers'), text: t('Best fit for job {num} first. Tick the ones you want called.', { num }), stat: nToCall === null ? '–' : t('{n} to call', { n: nToCall }), link: t('See who to call'), go: () => showTab('tocall') },
-    { n: 2, who: 'Kaamyab', ours: true, title: t('Kaamyab calls them'), text: t("Asks job {num}'s questions, up to 3 tries. Each network worker uses 1 contact.", { num }), stat: d ? t('{n} called', { n: allCalled }) : '–', link: t('See results'), go: () => showTab('called') },
-    { n: 3, who: you, title: t('Yes means a new applicant'), text: t('They join the job with their number and the call. {fee} per yes from the network.', { fee: rupees(d?.contacts?.yesFee || 499) }), stat: nYes === null ? '–' : t('{n} said yes', { n: nYes }), link: t('Open applications'), to: jobId ? `/admin/jobs/${jobId}/candidates` : null },
+    { n: 1, who: you, title: t('Pick workers'), text: t('Choose from available workers near this job who asked for similar work in the last month.'), link: t('Check available workers'), go: () => showTab('tocall') },
+    { n: 2, who: 'Kaamyab', ours: true, title: t('Kaamyab calls them'), text: t('We call each one, tell them about your job and check they are still available.') },
+    { n: 3, who: you, title: t('Get your shortlist'), text: t('Every worker who says yes joins your shortlist. Unlock their contact details with Kaamyab credits.'), link: t('See shortlist'), to: jobId ? `/admin/jobs/${jobId}/candidates?tab=shortlisted` : null },
   ];
 
   return (
@@ -290,7 +294,7 @@ export function ForJob({ jobId: wanted, onPick }) {
                     <button role="tab" aria-selected={tab === 'tocall'} aria-pressed={tab === 'tocall'} onClick={() => { setTab('tocall'); setFocus(null); }}>{t('To call ({n})', { n: toCall.length })}</button>
                     <button role="tab" aria-selected={tab === 'called'} aria-pressed={tab === 'called'} onClick={() => { setTab('called'); setFocus(null); }}>{t('Called: see results ({n})', { n: called.length })}</button>
                   </div>
-                  <div className="fld inline">
+                  {tab !== 'called' && <div className="fld inline">
                     <label htmlFor="since">{t('Last checked in')}</label>
                     <select id="since" value={since} onChange={(e) => {
                       // Untick anyone the new filter hides, so nobody out of view gets called.
@@ -300,10 +304,10 @@ export function ForJob({ jobId: wanted, onPick }) {
                     }}>
                       {SINCE.map(([n, l]) => <option key={n} value={n}>{t(l)}</option>)}
                     </select>
-                  </div>
+                  </div>}
                 </div>
                 <section className="card lead-list">
-                  {(rows.length > 0 || picked.length > 0) && (
+                  {tab !== 'called' && (rows.length > 0 || picked.length > 0) && (
                     <div className="pick-bar top">
                       <span>{picked.length ? t(picked.length === 1 ? '1 worker selected' : '{n} workers selected', { n: picked.length }) : t('No workers selected')}</span>
                       {callable.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>{allPicked ? t('Clear selection') : t('Select all {n}', { n: callable.length })}</button>}
@@ -316,11 +320,11 @@ export function ForJob({ jobId: wanted, onPick }) {
                     </div>
                   )}
                   <table className="tbl">
-                    <thead><tr><th style={{ width: 40 }}><input type="checkbox" className="chk" aria-label={t('Select all')} title={t('Select all')} checked={allPicked} ref={(el) => { if (el) el.indeterminate = shownPicked > 0 && !allPicked; }} onChange={toggleAll} disabled={callable.length === 0} /></th><th>{t('Worker')}</th><th>{t('Lives in')}</th><th className="r" title={t("How many of this job's must-haves they meet, from their last call")}>{t('Fit')}</th><th className="r" title={t('How keen they sounded on their last call')}>{t('Intent')}</th><th className="r" title={t('The last time they spoke to Kaamyab and said they want work')}>{t('Last checked in')}</th></tr></thead>
+                    <thead><tr>{tab !== 'called' && <th style={{ width: 40 }}><input type="checkbox" className="chk" aria-label={t('Select all')} title={t('Select all')} checked={allPicked} ref={(el) => { if (el) el.indeterminate = shownPicked > 0 && !allPicked; }} onChange={toggleAll} disabled={callable.length === 0} /></th>}<th>{t('Worker')}</th><th>{t('Lives in')}</th><th className="r" title={t("How many of this job's must-haves they meet, from their last call")}>{t('Fit')}</th><th className="r" title={t('How keen they sounded on their last call')}>{t('Intent')}</th><th className="r" title={t('The last time they spoke to Kaamyab and said they want work')}>{t('Last checked in')}</th></tr></thead>
                     <tbody>
                       {rows.map((r) => (
-                        <tr key={r.id} className={`click ${f?.id === r.id ? 'sel' : ''} ${picked.includes(r.id) ? 'picked' : ''} ${r.call ? 'called' : ''}`} onClick={() => { setFocus(r.id); if (!picked.includes(r.id)) toggle(r.id); }}>
-                          <td><input type="checkbox" aria-label={t('Select {name}', { name: r.name })} checked={picked.includes(r.id)} aria-disabled={!r.canCall} className={`chk ${r.canCall ? '' : 'off'}`} title={r.canCall ? undefined : t('Already called for this job')} onChange={() => { setFocus(r.id); toggle(r.id); }} onClick={(e) => e.stopPropagation()} /></td>
+                        <tr key={r.id} className={`click ${f?.id === r.id ? 'sel' : ''} ${picked.includes(r.id) ? 'picked' : ''} ${r.call ? 'called' : ''}`} onClick={() => { setFocus(r.id); if (tab !== 'called' && !picked.includes(r.id)) toggle(r.id); }}>
+                          {tab !== 'called' && <td><input type="checkbox" aria-label={t('Select {name}', { name: r.name })} checked={picked.includes(r.id)} aria-disabled={!r.canCall} className={`chk ${r.canCall ? '' : 'off'}`} title={r.canCall ? undefined : t('Already called for this job')} onChange={() => { setFocus(r.id); toggle(r.id); }} onClick={(e) => e.stopPropagation()} /></td>}
                           <td><div>{r.name}<Checked c={r.checked} /></div><div className="sub">{r.roles.join(', ')}{r.experience ? ` · ${t(r.experience === 1 ? '1 year' : '{n} years', { n: r.experience })}` : ''}</div>{r.call && callTag(r, false)}</td>
                           <td><div>{r.area}{r.km !== null ? ` · ${r.km} km` : ''}</div><div className="sub">{r.languages.map((l) => t(LANG[l])).join(', ')}</div></td>
                           <td className="r"><Meter v={r.fit} good={r.fit === 100} /></td>
@@ -329,13 +333,13 @@ export function ForJob({ jobId: wanted, onPick }) {
                         </tr>
                       ))}
                       {rows.length === 0 && (
-                        <tr><td colSpan={6} style={{ color: 'var(--muted)' }}>
-                          {since ? t('Nobody here checked in during this time. Pick a longer time.') : tab === 'called' ? t('Kaamyab has not called anyone for this job yet.') : t('Nobody fits this job right now.')}
+                        <tr><td colSpan={tab === 'called' ? 5 : 6} style={{ color: 'var(--muted)' }}>
+                          {tab === 'called' ? t('Kaamyab has not called anyone for this job yet.') : since ? t('Nobody here checked in during this time. Pick a longer time.') : t('Nobody fits this job right now.')}
                         </td></tr>
                       )}
                     </tbody>
                   </table>
-                  <p className="tbl-foot">{t("Best fit first. Fit: how many of this job's must-haves they meet. Intent: how keen they sounded. Both are estimates from their last call.")}</p>
+                  {tab !== 'called' && <p className="tbl-foot">{t("Best fit first. Fit: how many of this job's must-haves they meet. Intent: how keen they sounded. Both are estimates from their last call.")}</p>}
                 </section>
               </div>
 
@@ -353,14 +357,13 @@ export function ForJob({ jobId: wanted, onPick }) {
                     <div><span className="k">{t('Cost')}</span><span className="v">{f.source === 'network' ? t('1 contact to call, {fee} if they say yes', { fee: rupees(d.contacts?.yesFee || 499) }) : t('1 candidate from your pack, only if shortlisted')}</span></div>
                   </div>
                   {f.call && !f.canCall && (
-                    <p className="side-note">{f.call.status === 'calling' ? <CallProgress dial={f.call.dial} tries={f.call.tries} phoneLine={d.phoneLine} />
+                    <p className="side-note">{f.call.status === 'calling' ? <CallProgress dial={f.call.dial} tries={f.call.tries} phoneLine={d.phoneLine} results />
                       : f.call.status === 'accepted' ? t('They said yes to job {num}. Their number and the full call are on the scorecard.', { num: job?.number || '' })
                         : f.call.status === 'declined' ? t('They said no to job {num}. They stay open to other jobs.', { num: job?.number || '' })
                           : t('Kaamyab cannot call them again for this job.')}</p>
                   )}
                   <div className="side-actions">
                     {f.canCall && f.source === 'network' && !f.call && left < 1 && <Link className="btn btn-accent" to="/admin/plan#contacts">{t('Buy contacts to call')}</Link>}
-                    <LeadCallButtons w={f} phoneLine={d.phoneLine} lc={lc} />
                     {f.call?.status === 'accepted' && f.call.candidateId && <Link className="btn btn-black" to={`/admin/jobs/${jobId}/candidates/${f.call.candidateId}`}>{t('Open scorecard')}</Link>}
                     <Link className="btn btn-white" to={`/admin/workers/${f.id}`}>{t('See call history')}</Link>
                   </div>
@@ -421,6 +424,8 @@ function Trades({ kind = 'skilled', shop = false }) {
   const called = all.filter((w) => w.call).sort((a, b) => b.call.at - a.call.at);
   // A shop sees only who is left to call here; everyone called is on Call results (ShopCalls.jsx).
   const rows = tab === 'called' && !shop ? called : toCall;
+  // Called: see results is a results list: no tick boxes, no calling from here.
+  const results = tab === 'called' && !shop;
   const callable = rows.filter((w) => w.canCall);
   const stillCalling = (d?.workers || []).some((w) => w.call?.status === 'calling');
   // Calls finish in the background; refresh the statuses while any is still going.
@@ -474,13 +479,20 @@ function Trades({ kind = 'skilled', shop = false }) {
       if (w?.jobId) byJob.set(w.jobId, [...(byJob.get(w.jobId) || []), id]);
     }
     let n = 0;
+    let browser = null;
     try {
-      for (const [jobId, workerIds] of byJob) n += (await api.post(`/admin/jobs/${jobId}/lead-requests`, { workerIds })).requested;
+      for (const [jobId, workerIds] of byJob) {
+        const r = await api.post(`/admin/jobs/${jobId}/lead-requests`, { workerIds });
+        n += r.requested;
+        browser ||= r.browser?.[0] || null;
+      }
       setPicked((p) => p.filter((id) => !ids.includes(id)));
     } catch (e) { setError(e.message); }
     setSent(n);
     await load();
     setBusy(false);
+    // No phone line for this worker: play Kaamyab's call here, with you answering as the worker (demo).
+    if (browser) lc.play({ call: { leadRequestId: browser.leadRequestId }, name: d.workers.find((x) => x.id === browser.workerId)?.name || '' });
   };
   const showTab = (k) => { setTab(k); setFocus(null); document.querySelector('.trade-sum, .list-tools')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
@@ -561,7 +573,7 @@ function Trades({ kind = 'skilled', shop = false }) {
                   </div>
                 )}
                 <section className="card lead-list">
-                  {(rows.length > 0 || picked.length > 0) && (
+                  {!results && (rows.length > 0 || picked.length > 0) && (
                     <div className="pick-bar top">
                       <span>{picked.length ? t(picked.length === 1 ? '1 worker selected' : '{n} workers selected', { n: picked.length }) : t('No workers selected')}</span>
                       {callable.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>{allPicked ? t('Clear selection') : t('Select all {n}', { n: callable.length })}</button>}
@@ -574,11 +586,11 @@ function Trades({ kind = 'skilled', shop = false }) {
                     </div>
                   )}
                   <table className="tbl">
-                    <thead><tr><th style={{ width: 40 }}><input type="checkbox" className="chk" aria-label={t('Select all')} title={t('Select all')} checked={allPicked} ref={(el) => { if (el) el.indeterminate = shownPicked > 0 && !allPicked; }} onChange={toggleAll} disabled={callable.length === 0} /></th><th>{t('Worker')}</th><th>{t('Lives in')}</th><th className="r" title={t('Expected pay')}>{t('Pay')}</th><th className="r" title={t('The last time they spoke to Kaamyab and said they want work')}>{tab === 'called' ? t('Kaamyab call') : t('Last checked in')}</th></tr></thead>
+                    <thead><tr>{!results && <th style={{ width: 40 }}><input type="checkbox" className="chk" aria-label={t('Select all')} title={t('Select all')} checked={allPicked} ref={(el) => { if (el) el.indeterminate = shownPicked > 0 && !allPicked; }} onChange={toggleAll} disabled={callable.length === 0} /></th>}<th>{t('Worker')}</th><th>{t('Lives in')}</th><th className="r" title={t('Expected pay')}>{t('Pay')}</th><th className="r" title={t('The last time they spoke to Kaamyab and said they want work')}>{tab === 'called' ? t('Kaamyab call') : t('Last checked in')}</th></tr></thead>
                     <tbody>
                       {rows.map((w) => (
-                        <tr key={w.id} className={`click ${f?.id === w.id ? 'sel' : ''} ${picked.includes(w.id) ? 'picked' : ''} ${w.call ? 'called' : ''}`} onClick={() => { setFocus(w.id); if (!picked.includes(w.id)) toggle(w); }}>
-                          <td><input type="checkbox" aria-label={t('Select {name}', { name: w.name })} checked={picked.includes(w.id)} aria-disabled={!w.canCall} className={`chk ${w.canCall ? '' : 'off'}`} title={w.canCall ? undefined : (w.jobId || w.call ? t('Already called for this job') : t('No open job for this work'))} onChange={() => { setFocus(w.id); toggle(w); }} onClick={(e) => e.stopPropagation()} /></td>
+                        <tr key={w.id} className={`click ${f?.id === w.id ? 'sel' : ''} ${picked.includes(w.id) ? 'picked' : ''} ${w.call ? 'called' : ''}`} onClick={() => { setFocus(w.id); if (!results && !picked.includes(w.id)) toggle(w); }}>
+                          {!results && <td><input type="checkbox" aria-label={t('Select {name}', { name: w.name })} checked={picked.includes(w.id)} aria-disabled={!w.canCall} className={`chk ${w.canCall ? '' : 'off'}`} title={w.canCall ? undefined : (w.jobId || w.call ? t('Already called for this job') : t('No open job for this work'))} onChange={() => { setFocus(w.id); toggle(w); }} onClick={(e) => e.stopPropagation()} /></td>}
                           <td><div>{w.name}<Checked c={w.checked} /></div><div className="sub">{[w.trade, years(w.experience)].filter(Boolean).join(' · ')}</div>{w.call && callTag(w, false)}</td>
                           <td><div>{w.area}</div><div className="sub">{w.languages.map((l) => t(LANG[l])).join(', ')}</div></td>
                           <td className="r"><div className="mono">{w.expectedPay ? rupees(w.expectedPay) : '–'}</div><div className="sub">{start(w)}</div></td>
@@ -586,11 +598,10 @@ function Trades({ kind = 'skilled', shop = false }) {
                         </tr>
                       ))}
                       {rows.length === 0 && (
-                        <tr><td colSpan={5} style={{ color: 'var(--muted)' }}>{tab === 'called' && !shop ? t('Kaamyab has not called anyone here yet.') : shop ? t('Everyone here has been called. See how it went on Call results.') : t('Everyone here has been called. See how it went on the Called tab.')}</td></tr>
+                        <tr><td colSpan={results ? 4 : 5} style={{ color: 'var(--muted)' }}>{tab === 'called' && !shop ? t('Kaamyab has not called anyone here yet.') : shop ? t('Everyone here has been called. See how it went on Call results.') : t('Everyone here has been called. See how it went on the Called tab.')}</td></tr>
                       )}
                     </tbody>
                   </table>
-                  <p className="tbl-foot">{shop ? t('When they say yes you get their full name, phone number and a summary of the call.') : t('When they say yes to your job you get their full name, phone number and the call recording.')}</p>
                 </section>
               </div>
 
@@ -618,7 +629,7 @@ function Trades({ kind = 'skilled', shop = false }) {
                     <div><span className="k">{t('Cost')}</span><span className="v">{f.source === 'network' ? t('1 contact to call, {fee} if they say yes', { fee }) : t('1 candidate from your pack, only if shortlisted')}</span></div>
                   </div>
                   {f.call && !f.canCall && (
-                    <p className="side-note">{f.call.status === 'calling' ? <CallProgress dial={f.call.dial} tries={f.call.tries} phoneLine={d.phoneLine} />
+                    <p className="side-note">{f.call.status === 'calling' ? <CallProgress dial={f.call.dial} tries={f.call.tries} phoneLine={d.phoneLine} results />
                       : f.call.status === 'accepted' ? (shop ? t('They said yes. Call them to fix a time to meet.') : t('They said yes to job {num}. Their number and the full call are on the scorecard.', { num: cj?.number || '' }))
                         : f.call.status === 'declined' ? (shop ? t('They said no. They stay open to other work.') : t('They said no to job {num}. They stay open to other jobs.', { num: cj?.number || '' }))
                           : t('Kaamyab cannot call them again for this job.')}</p>
@@ -629,7 +640,6 @@ function Trades({ kind = 'skilled', shop = false }) {
                   <div className="side-actions">
                     {mustBuy && <Link className="btn btn-accent" to={buyAt}>{t('Buy contacts to call')}</Link>}
                     {shop && f.contact && <a className="btn btn-black" href={`tel:${f.contact.phone}`}>{t('Phone {name}', { name: f.name.split(' ')[0] })}</a>}
-                    <LeadCallButtons w={f} phoneLine={d.phoneLine} lc={lc} />
                     {!shop && f.call?.status === 'accepted' && f.call.candidateId && <Link className="btn btn-black" to={`/admin/jobs/${f.call.jobId}/candidates/${f.call.candidateId}`}>{t('Open scorecard')}</Link>}
                     {!shop && f.call && <Link className="btn btn-white" to={`/admin/jobs/${f.call.jobId}/lead-requests`}>{t('See all calls for this job')}</Link>}
                   </div>
