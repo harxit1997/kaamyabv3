@@ -515,9 +515,9 @@ function Trades({ kind = 'skilled', shop = false }) {
   const nCalled = (d?.workers || []).filter((w) => w.call).length;
   const you = t('You');
   const STEPS = [
-    { n: 1, who: you, title: t('Pick workers'), text: t('Choose the work, open a worker to see their experience, pay and start date.'), stat: t(toCall.length === 1 ? '1 worker' : '{n} workers', { n: toCall.length }), link: t('See who to call'), go: () => showTab('tocall') },
-    { n: 2, who: 'Kaamyab', ours: true, title: t('Kaamyab calls them'), text: shop ? t('Kaamyab tells them your pay and timing and asks if they want the work. 1 contact per worker.') : t('Kaamyab offers them your open job for that work. 1 contact per network worker.'), stat: t('{n} called', { n: nCalled }), link: t('See results'), ...(shop ? { to: '/shop/calls' } : { go: () => showTab('called') }) },
-    { n: 3, who: you, title: t('Pay only for a yes'), text: shop ? t('You get their name and number when they say yes. {fee} per yes.', { fee }) : t('You get their name, number and the call when they say yes. {fee} per yes from the network.', { fee }), stat: t('{n} said yes', { n: nYes }) },
+    { n: 1, who: you, title: t('Pick workers'), text: t('Pick the kind of work you need, then choose the workers in your area you want called.'), link: t('Check available workers'), go: () => showTab('tocall') },
+    { n: 2, who: 'Kaamyab', ours: true, title: t('Kaamyab calls them'), text: shop ? t('We call each one, tell them your pay and timing and check they are still available.') : t('We call each one, tell them about your job and check they are still available.') },
+    { n: 3, who: you, title: t('Get your shortlist'), text: shop ? t('Every worker who says yes shows in Call results. Unlock their contact details with Kaamyab credits.') : t('Every worker who says yes joins your shortlist. Unlock their contact details with Kaamyab credits.'), link: t('See results'), ...(shop ? { to: '/shop/calls' } : { go: () => showTab('called') }) },
   ];
 
   return (
