@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarDays, ClipboardList, Power, RotateCcw, Search, Users, X } from 'lucide-react';
+import { CalendarDays, ChevronRight, Power, RotateCcw, Search, ShieldCheck, Users, X } from 'lucide-react';
 import { api } from '../../api.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Shell, { ErrorBox, Loading, ago, useAgency } from './Shell.jsx';
@@ -26,60 +26,61 @@ const dates = (j, t) => (j.endDate && j.endDate !== j.startDate ? t('{from} to {
 const startsIn = (n, t) => (n === null ? '' : n < 0 ? t('Started') : n === 0 ? t('Starts today') : n === 1 ? t('Starts tomorrow') : t('Starts in {n} days', { n }));
 
 const SORTS = {
+  new: { label: 'Most new calls', fn: (a, b) => b.newCalls - a.newCalls || b.review - a.review || b.calls - a.calls || Number(b.number) - Number(a.number) },
   newest: { label: 'Newest first', fn: (a, b) => Number(b.number) - Number(a.number) },
-  new: { label: 'Most new calls', fn: (a, b) => b.newCalls - a.newCalls || Number(b.number) - Number(a.number) },
   review: { label: 'Most to review', fn: (a, b) => b.review - a.review || Number(b.number) - Number(a.number) },
   open: { label: 'Most places left', fn: (a, b) => (b.openings - b.filled) - (a.openings - a.filled) },
 };
-const TABS = [['long', 'Long-term'], ['short', 'Short-term'], ['closed', 'Closed']];
+const TABS = [['open', 'Open'], ['closed', 'Closed']];
 
 function Bar({ value, of }) {
   const pct = of ? Math.min(100, Math.round((value / of) * 100)) : 0;
   return <div className="bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>;
 }
 
-/** One job, in the card layout of the original Jobs page. */
+/** One job as a card: what it is, then how hiring is going. */
 function JobCard({ j, onOpen, onStatus, busy }) {
   const t = useT();
   const closed = j.status !== 'open';
   const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
+  const shift = j.shift ? j.shift.charAt(0).toUpperCase() + j.shift.slice(1) : '';
+  const stats = [
+    [j.calls, t('calls')],
+    [j.term === 'short' ? j.confirmed : j.shortlisted, j.term === 'short' ? t('said yes') : t('shortlisted')],
+    [j.review, t('to review'), j.review > 0],
+    [j.interviews, t('interviews')],
+  ];
   return (
-    <article className="job-card clickable" onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen()} aria-label={t('Job {num}, {label}: open applications', { num: j.number, label: j.label })}>
-      <div className="job-card-head">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-          <h3>{j.role} · {j.area}</h3>
-          <span className="job-num"><span className="lbl">{t('Job ID:')}</span> {j.number}</span>
+    <article className={`jc ${closed ? 'jc-closed' : ''}`} onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen()} aria-label={t('Job {num}, {label}: open applications', { num: j.number, label: j.label })}>
+      <header className="jc-head">
+        <div className="jc-top">
+          <span className="jc-num">{t('Job')} {j.number}</span>
+          {!closed && j.newCalls > 0 && <span className="chip chip-new">{t(j.newCalls === 1 ? '1 new call' : '{n} new calls', { n: j.newCalls })}</span>}
         </div>
-        <p>{j.address || j.client}</p>
+        <h3>{j.role} <span>· {j.area}</span></h3>
+        <p className="jc-where">{j.address || j.client}</p>
+      </header>
+      <div className="jc-body">
+        <p className="jc-terms">{[shift, j.pay].filter(Boolean).join(' · ')}</p>
+        {j.term === 'short' && j.startDate && (
+          <span className="jc-dates"><CalendarDays size={13} aria-hidden="true" /> {t(j.duration === 'event' ? 'One event' : 'Short-term')} · {dates(j, t)}{!closed && j.startsIn !== null ? ` · ${startsIn(j.startsIn, t)}` : ''}</span>
+        )}
       </div>
-      <div className="job-card-body">
-        <div className="job-meta">
-          {j.term === 'short' && j.startDate && <span className="chip"><CalendarDays size={13} /> {dates(j, t)}{!closed && j.startsIn !== null ? ` · ${startsIn(j.startsIn, t)}` : ''}</span>}
-          {j.shift && <span className="chip">{j.shift}</span>}
-          {j.pay && <span className="chip">{j.pay}</span>}
-          {j.openings > 0 && <span className="chip">{t(j.openings === 1 ? '1 opening' : '{n} openings', { n: j.openings })}</span>}
-          {j.languages?.length > 0 && <span className="chip">{j.languages.map((l) => (LANG[l] ? t(LANG[l]) : l)).join(' · ')}</span>}
-          {!closed && j.newCalls > 0 && <span className="chip chip-new">{t('{n} new', { n: j.newCalls })}</span>}
-        </div>
-        <div className="job-numbers">
-          <div><b>{j.calls}</b>{t('called')}</div>
-          <div><b>{j.term === 'short' ? j.confirmed : j.shortlisted}</b>{j.term === 'short' ? t('said yes') : t('shortlisted')}</div>
-          <div className={j.review ? 'warn' : ''}><b>{j.review}</b>{t('to review')}</div>
-          <div><b>{j.interviews}</b>{t('interviews')}</div>
-        </div>
-        <div className="job-fill">
-          <div className="job-fill-row"><span>{t('Filled')}</span><span className="mono">{t('{n} of {total}', { n: j.filled, total: j.openings })}</span></div>
-          <Bar value={j.filled} of={j.openings} />
-          <div className="job-fill-sub">{j.lastCall ? t('Last call {ago}', { ago: ago(j.lastCall) }) : t('No calls yet')}</div>
-        </div>
-        {j.warning && !closed && <p className="job-warn">{j.warning}</p>}
-        <div className="job-actions">
-          <button className="btn btn-primary btn-sm" onClick={stop(onOpen)}><ClipboardList size={15} /> {t('Review')}</button>
-          <button className="btn btn-outline btn-sm" onClick={stop(onStatus)} disabled={busy}>
-            {closed ? <><RotateCcw size={14} /> {t('Reopen')}</> : <><Power size={14} /> {t('Close')}</>}
-          </button>
-        </div>
+      <dl className="jc-stats">
+        {stats.map(([n, l, hot]) => <div key={l} className={hot ? 'hot' : ''}><dt>{l}</dt><dd>{n}</dd></div>)}
+      </dl>
+      <div className="jc-fill">
+        <div className="jc-fill-row"><span>{t('Filled')}</span><span className="mono">{t('{n} of {total}', { n: j.filled, total: j.openings })}</span></div>
+        <Bar value={j.filled} of={j.openings} />
       </div>
+      {j.warning && !closed && <p className="job-warn">{j.warning}</p>}
+      <footer className="jc-foot">
+        <span className="jc-last">{j.lastCall ? t('Last call {ago}', { ago: ago(j.lastCall) }) : t('No calls yet')}</span>
+        <button className="icon-btn" onClick={stop(onStatus)} disabled={busy} aria-label={closed ? t('Reopen job') : t('Close job')} title={closed ? t('Reopen job') : t('Close job')}>
+          {closed ? <RotateCcw size={16} /> : <Power size={16} />}
+        </button>
+        <button className="btn btn-outline btn-sm" onClick={stop(onOpen)}>{t('See applicants')} <ChevronRight size={16} aria-hidden="true" /></button>
+      </footer>
     </article>
   );
 }
@@ -95,16 +96,17 @@ function JobsInner() {
   const [busyId, setBusyId] = useState('');
   const [closing, setClosing] = useState(null); // job waiting for 'are you sure' (close or reopen)
 
-  const tab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'long';
+  // Old links used long and short; both are now the one Open list.
+  const tab = params.get('tab') === 'closed' ? 'closed' : 'open';
   const q = params.get('q') || '';
   const role = params.get('role') || '';
   const area = params.get('area') || '';
   const lang = params.get('lang') || '';
-  const sort = SORTS[params.get('sort')] ? params.get('sort') : 'newest';
+  const sort = SORTS[params.get('sort')] ? params.get('sort') : 'new';
   const setParam = (patch) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) {
-      if (!v || (k === 'tab' && v === 'long') || (k === 'sort' && v === 'newest')) next.delete(k);
+      if (!v || (k === 'tab' && v === 'open') || (k === 'sort' && v === 'new')) next.delete(k);
       else next.set(k, v);
     }
     setParams(next, { replace: true });
@@ -120,9 +122,9 @@ function JobsInner() {
     const d = details[r.id] || {};
     return { ...r, address: d.address, shift: d.shift, languages: d.languages || [], roleKey: d.roleKey, areaKey: d.areaKey };
   };
-  const all = useMemo(() => (board ? { long: board.long.map(withDetails), short: board.short.map(withDetails), closed: board.closed.map(withDetails) } : null), [board, details]); // eslint-disable-line react-hooks/exhaustive-deps
+  const all = useMemo(() => (board ? { open: [...board.long, ...board.short].map(withDetails), closed: board.closed.map(withDetails) } : null), [board, details]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pool = all ? [...all.long, ...all.short, ...all.closed] : [];
+  const pool = all ? [...all.open, ...all.closed] : [];
   const roles = [...new Map(pool.filter((j) => j.roleKey).map((j) => [j.roleKey, j.role])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const areas = [...new Map(pool.filter((j) => j.areaKey).map((j) => [j.areaKey, j.area])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
 
@@ -146,9 +148,7 @@ function JobsInner() {
     try { await api.post(`/admin/jobs/${j.id}/status`, { open: j.status !== 'open' }); await load(); } finally { setBusyId(''); }
   };
 
-  const empty = tab === 'long' ? t('No long-term jobs open. Add one with Post a job.')
-    : tab === 'short' ? t('No short-term jobs. For an event or cover during festivals, choose Short-term or One event in Post a job.')
-      : t('No closed jobs.');
+  const empty = tab === 'open' ? t('No open jobs. Add one with Post a job.') : t('No closed jobs.');
 
   return (
     <>
@@ -156,20 +156,23 @@ function JobsInner() {
         <div>
           <div className="kicker">{agency ? `${agency.name} · ${agency.city}` : ''}</div>
           <h1 className="title">{t('Jobs')}</h1>
-          <p className="subtitle">{t('Open a job to see everyone who called, their call results and contact details.')}</p>
+          <p className="subtitle">{t('Every job you have posted, and how hiring is going for each.')}</p>
         </div>
       </div>
-      <section className="card card-pad net-card">
-        <div>
-          <h2>{t('Need more people for a job?')}</h2>
-          <p className="card-sub">{t('Hire from the Kaamyab network: workers who called you or other agencies before and said they want work. Kaamyab calls the ones you pick; you get their number when they say yes.')}</p>
+      <section className="net-panel" aria-labelledby="net-h">
+        <span className="np-icon" aria-hidden="true"><Users size={22} /></span>
+        <div className="np-text">
+          <h2 id="net-h">{t("Hire from Kaamyab's network")}</h2>
+          <p>{t('Workers across Pune who called Kaamyab looking for work. Pick the ones who fit, and Kaamyab calls each of them for you.')}</p>
+          <p className="np-promise"><ShieldCheck size={16} aria-hidden="true" /> {t("You get a worker's contact only when they confirm they are available now.")}</p>
         </div>
-        <Link className="btn btn-black" to="/admin/jobs/network"><Users size={16} /> {t('Hire from our network')}</Link>
+        <Link className="btn btn-accent" to="/admin/jobs/network">{t('Find workers')} <ChevronRight size={17} aria-hidden="true" /></Link>
       </section>
       <ErrorBox error={error} />
       {!all && !error && <Loading />}
       {all && (
         <>
+          <div className="jobs-bar">
           <div className="segmented" role="tablist" aria-label={t('Jobs')}>
             {TABS.map(([k, l]) => <button key={k} role="tab" aria-pressed={tab === k} aria-selected={tab === k} onClick={() => setParam({ tab: k })}>{t(l)}<b>{all[k].length}</b></button>)}
           </div>
@@ -185,25 +188,16 @@ function JobsInner() {
               <option value="">{t('All roles')}</option>
               {roles.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
-            <select aria-label={t('Filter by area')} value={area} onChange={(e) => setParam({ area: e.target.value })}>
-              <option value="">{t('All areas')}</option>
-              {areas.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-            </select>
-            <select aria-label={t('Filter by language')} value={lang} onChange={(e) => setParam({ lang: e.target.value })}>
-              <option value="">{t('All languages')}</option>
-              {Object.entries(LANG).map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}
-            </select>
             <select aria-label={t('Sort')} value={sort} onChange={(e) => setParam({ sort: e.target.value })}>
               {Object.entries(SORTS).map(([k, s]) => <option key={k} value={k}>{t(s.label)}</option>)}
             </select>
             {anyFilter && <button className="btn btn-ghost btn-sm" onClick={() => setParam({ q: '', role: '', area: '', lang: '' })}>{t('Clear filters')}</button>}
           </div>
+          </div>
 
           {shown.length === 0 && <div className="empty card">{anyFilter ? t('No jobs match these filters.') : empty}</div>}
-          <div className="job-grid">
-            {shown.map((j) => (
-              <JobCard key={j.id} j={j} onOpen={() => open(j)} onStatus={() => setStatus(j)} busy={busyId === j.id} />
-            ))}
+          <div className="jc-grid">
+            {shown.map((j) => <JobCard key={j.id} j={j} onOpen={() => open(j)} onStatus={() => setStatus(j)} busy={busyId === j.id} />)}
           </div>
         </>
       )}

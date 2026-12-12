@@ -1,6 +1,9 @@
 // Translations for the scorecard page (CandidatePage.jsx), All callers and Calls to past callers
 // (LeadRequests.jsx). See index.js for the shared words.
 export default {
+  'Fit · Intent': { hi: 'फिट · इरादा', mr: 'फिट · इच्छा' },
+  'Fit is the share of must-haves met on the call; intent is how much they want this job. Both are estimates. Click a row for the full scorecard and the call.': { hi: 'फिट: कॉल पर कितनी ज़रूरी शर्तें पूरी हुईं; इरादा: उन्हें यह नौकरी कितनी चाहिए। दोनों अनुमान हैं। पूरा स्कोरकार्ड और कॉल देखने के लिए लाइन पर क्लिक करें।', mr: 'फिट: कॉलवर किती आवश्यक अटी पूर्ण झाल्या; इच्छा: त्यांना ही नोकरी किती हवी आहे. दोन्ही अंदाज आहेत. पूर्ण स्कोरकार्ड आणि कॉल पाहण्यासाठी ओळीवर क्लिक करा.' },
+  'Network calls ({n})': { hi: 'नेटवर्क कॉल ({n})', mr: 'नेटवर्क कॉल ({n})' },
   // ---- statuses (also the server's status words on All callers, shown with t(r.status))
   'Shortlisted': { hi: 'शॉर्टलिस्ट', mr: 'शॉर्टलिस्ट' },
   'Shortlisted (other job)': { hi: 'शॉर्टलिस्ट (दूसरी नौकरी)', mr: 'शॉर्टलिस्ट (दुसरी नोकरी)' },

@@ -57,9 +57,9 @@ const L = {
     en: 'Do you still want to do this work? Yes or no.',
   },
   join: {
-    hi: 'बढ़िया। आप किस दिन से काम शुरू कर सकते हैं?',
-    mr: 'छान. तुम्ही कोणत्या दिवसापासून काम सुरू करू शकता?',
-    en: 'Good. From which day can you start work?',
+    hi: 'ठीक है। आप किस दिन से काम शुरू कर सकते हैं?',
+    mr: 'ठीक आहे. तुम्ही कोणत्या दिवसापासून काम सुरू करू शकता?',
+    en: 'Okay. From which day can you start work?',
   },
   join_simpler: {
     hi: 'जैसे आज, कल, या सोमवार। कब से आ सकते हैं?',
@@ -77,9 +77,9 @@ const L = {
     en: 'Shall we call you about other jobs? Yes or no.',
   },
   lead_greet: {
-    hi: 'नमस्ते {name} जी, मैं रिया, कामयाब से बोल रही हूँ। आपने पहले कामयाब पर काम के लिए कॉल किया था। यह कॉल रिकॉर्ड हो रही है। कामयाब आपसे कभी पैसे नहीं माँगता, एक रुपया भी नहीं।',
-    mr: 'नमस्कार {name}, मी रिया, कामयाबकडून बोलतेय. तुम्ही आधी कामयाबवर कामासाठी कॉल केला होता. हा कॉल रेकॉर्ड होतोय. कामयाब तुमच्याकडून कधीही एक रुपयाही मागत नाही.',
-    en: 'Hello {name}, I am Riya from Kaamyab. You called Kaamyab about work before. This call is recorded. Kaamyab never asks you for money, not a single rupee.',
+    hi: 'नमस्ते {name} जी, मैं रिया, {agency} की तरफ़ से कामयाब से बोल रही हूँ। आपने पहले कामयाब पर काम के लिए कॉल किया था। यह कॉल रिकॉर्ड हो रही है। कामयाब आपसे कभी पैसे नहीं माँगता, एक रुपया भी नहीं।',
+    mr: 'नमस्कार {name}, मी रिया, {agency} साठी कामयाबकडून बोलतेय. तुम्ही आधी कामयाबवर कामासाठी कॉल केला होता. हा कॉल रेकॉर्ड होतोय. कामयाब तुमच्याकडून कधीही एक रुपयाही मागत नाही.',
+    en: 'Hello {name}, I am Riya, calling from Kaamyab for {agency}. You called Kaamyab about work before. This call is recorded. Kaamyab never asks you for money, not a single rupee.',
   },
   looking: {
     hi: 'क्या आप अभी भी काम ढूँढ रहे हैं?',
@@ -92,9 +92,9 @@ const L = {
     en: 'Do you need work now? Please say yes or no.',
   },
   interest: {
-    hi: '{agency} को {area} में {role} चाहिए, {pay}। क्या आपको यह नौकरी चाहिए? हाँ बोलेंगे तो हम आपका नंबर {agency} को देंगे।',
-    mr: '{agency} ला {area} मध्ये {role} हवा आहे, {pay}. तुम्हाला ही नोकरी हवी आहे का? हो म्हणालात तर आम्ही तुमचा नंबर {agency} ला देऊ.',
-    en: '{agency} needs a {role} in {area}, {pay}. Do you want this job? If you say yes, we will give your number to {agency}.',
+    hi: '{agency} को {area} में {role} चाहिए, {pay}{terms}। क्या आपको यह नौकरी चाहिए? हाँ बोलेंगे तो हम आपका नंबर {agency} को देंगे।',
+    mr: '{agency} ला {area} मध्ये {role} हवा आहे, {pay}{terms}. तुम्हाला ही नोकरी हवी आहे का? हो म्हणालात तर आम्ही तुमचा नंबर {agency} ला देऊ.',
+    en: '{agency} needs a {role} in {area}, {pay}{terms}. Do you want this job? If you say yes, we will give your number to {agency}.',
   },
   interest_simpler: {
     hi: '{area} में {role} की नौकरी चाहिए? हाँ या नहीं।',
@@ -165,8 +165,8 @@ export function createConfirm(o) {
   const kind = o.kind === 'lead' ? 'lead' : 'confirm';
   return {
     kind, lang, step: kind === 'lead' ? 'looking' : 'applied', tries: 0, done: false, outcome: null,
-    vars: { name: o.name || '', agency: o.agency || 'Kaamyab', role: o.role || '', area: o.area || '', pay: o.pay || '' },
-    varsEn: { name: o.name || '', agency: o.agency || 'Kaamyab', role: o.roleEn || o.role || '', area: o.areaEn || o.area || '', pay: o.payEn || o.pay || '' },
+    vars: { name: o.name || '', agency: o.agency || 'Kaamyab', role: o.role || '', area: o.area || '', pay: o.pay || '', terms: o.terms || '' },
+    varsEn: { name: o.name || '', agency: o.agency || 'Kaamyab', role: o.roleEn || o.role || '', area: o.areaEn || o.area || '', pay: o.payEn || o.pay || '', terms: o.termsEn || o.terms || '' },
     answers: {},
   };
 }

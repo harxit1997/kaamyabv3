@@ -193,6 +193,8 @@ export function extractNumbers(text, lang = 'en') {
       val = parseFloat(tok);
     } else if (dict[tok] !== undefined) {
       val = dict[tok];
+    } else if (tok.endsWith('शे') && typeof dict[tok.slice(0, -2)] === 'number') {
+      val = dict[tok.slice(0, -2)] * 100; // Marathi "पंधराशे" (1,500), "नऊशे" (900)
     } else if (FRACTIONS[tok] !== undefined) {
       val = FRACTIONS[tok];
     } else if (MULTIPLIERS[tok] !== undefined) {
@@ -233,8 +235,13 @@ export function extractAge(text, lang) {
 }
 
 /** Expected monthly pay in rupees. */
-export function extractPay(text, lang) {
+export function extractPay(text, lang, unit = 'month') {
   const nums = extractNumbers(text, lang);
+  // A job paid by the day: "fifteen hundred", "800 a day".
+  if (unit === 'day') {
+    const daily = nums.filter((n) => n >= 200 && n <= 5000);
+    return daily.length ? { value: daily[0], confidence: daily.length === 1 ? 0.9 : 0.6 } : { value: null, confidence: 0 };
+  }
   const big = nums.filter((n) => n >= 3000 && n <= 200000);
   if (big.length >= 1) return { value: big[0], confidence: big.length === 1 ? 0.9 : 0.6 };
   // "pandrah" alone almost always means 15 thousand in a pay answer.
@@ -433,6 +440,7 @@ const ROLE_WORDS = [
   { key: 'warehouse', words: ['warehouse', 'godown', 'godam', 'picker', 'packer', 'packing', 'loader', 'loading', 'helper', 'वेयरहाउस', 'वेअरहाउस', 'वेअरहाऊस', 'गोदाम', 'गोडाउन', 'पिकर', 'पैकर', 'पॅकर', 'पैकिंग', 'पॅकिंग', 'लोडर', 'लोडिंग', 'हेल्पर', 'factory', 'फैक्ट्री', 'फॅक्टरी', 'कारखाना'] },
   { key: 'delivery_rider', words: ['delivery', 'rider', 'bike', 'डिलीवरी', 'डिलिव्हरी', 'राइडर', 'रायडर'] },
   { key: 'waiter', words: ['waiter', 'steward', 'hotel', 'restaurant', 'cafe', 'वेटर', 'होटल', 'हॉटेल', 'रेस्टोरेंट', 'रेस्टॉरंट', 'कैफे', 'कॅफे'] },
+  { key: 'banquet_server', words: ['banquet', 'catering', 'caterer', 'server', 'serving', 'बैंक्वेट', 'बँक्वेट', 'कैटरिंग', 'केटरिंग', 'सर्वर', 'सर्व्हर', 'वाढप'] },
   { key: 'kitchen_helper', words: ['kitchen', 'bartan', 'किचन', 'रसोई', 'बर्तन', 'भांडी'] },
   { key: 'cook', words: ['cook', 'chef', 'khana banana', 'rasoiya', 'कुक', 'शेफ', 'रसोइया', 'खाना बनाना', 'स्वयंपाक', 'आचारी'] },
   { key: 'shop_helper', words: ['shop', 'dukan', 'store', 'दुकान', 'शॉप', 'स्टोर'] },

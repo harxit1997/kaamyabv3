@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { api } from '../../api.js';
 import Shell, { ErrorBox, useAgency } from './Shell.jsx';
 import { useT } from './lang.jsx';
@@ -22,11 +23,11 @@ const SITES = {
 const SITE_OF = {
   security_guard: 'society', security_supervisor: 'society', housekeeping: 'society', gardener: 'society',
   picker: 'company', packer: 'company', loader: 'company', delivery_rider: 'company', bouncer: 'company',
-  waiter: 'shop', kitchen_helper: 'shop', cook: 'shop', shop_helper: 'shop', barber: 'shop', plumber: 'shop', electrician: 'shop', carpenter: 'shop',
+  waiter: 'shop', banquet_server: 'shop', kitchen_helper: 'shop', cook: 'shop', shop_helper: 'shop', barber: 'shop', plumber: 'shop', electrician: 'shop', carpenter: 'shop',
 };
 const DURATIONS = [['permanent', 'Permanent'], ['temporary', 'Short-term'], ['event', 'One event']];
 const BENEFITS = [['pf', 'PF'], ['esic', 'ESIC'], ['insurance', 'Insurance'], ['room', 'Room to stay'], ['food', 'Food'], ['overtime_paid', 'Overtime paid']];
-const LEVELS = [[true, 'Must'], ['preferred', 'Preferred'], [false, 'Off']];
+const LEVELS = [[true, 'Must'], ['preferred', 'Nice to have'], [false, 'Off']];
 const MAX_Q = 3; // role questions on one call; each adds about 20 seconds
 
 const BLANK = {
@@ -54,6 +55,8 @@ const hoursBetween = (from, to) => {
 };
 
 /** One line of "More details": what is set now, opens to change it. */
+const Chev = () => <ChevronDown className="sheet-chev" size={18} strokeWidth={2} aria-hidden="true" />;
+
 function More({ title, summary, children }) {
   const t = useT();
   return (
@@ -221,7 +224,7 @@ function Inner() {
   // What the call will ask, in order, with a rough time: the agency sees the call stays short.
   const REQS = [
     ['distance', areaShown ? t('Lives within {km} km of {area}', { km: f.max_km, area: areaShown }) : t('Lives within {km} km of the site', { km: f.max_km }), t('Where do you live?')],
-    ['shift', t(f.shift_type === 'night' ? 'Can do the night shift, {from} to {to}' : 'Can do the day shift, {from} to {to}', { from: f.shift_start, to: f.shift_end }), t('This job is the ... shift. Is that okay?')],
+    ['shift', t(f.shift_type === 'night' ? 'Can do the night shift, {from} to {to}' : 'Can do the day shift, {from} to {to}', { from: f.shift_start, to: f.shift_end }), t(f.shift_type === 'night' ? 'Night shift, {from} to {to}. Is that okay?' : 'Day shift, {from} to {to}. Is that okay?', { from: f.shift_start, to: f.shift_end })],
     ['aadhaar', t('Has an Aadhaar card'), t('Do you have an Aadhaar card?')],
     ['age', f.age_max ? t('Age {min} to {max}', { min: f.age_min, max: f.age_max }) : t('Age {min} or more', { min: f.age_min }), t('How old are you?')],
     ['read', t('Can read Hindi, Marathi or English'), t('Can you read?')],
@@ -229,16 +232,16 @@ function Inner() {
   ];
   const asked = REQS.filter(([k]) => f.must[k] !== false);
   const callSteps = [
-    [t('Greeting, no-fee line, language'), 25],
-    [t('Name and area'), 25],
-    [t('Kind of work, then picks this job'), 35],
+    [t('Greeting: the call is recorded, and Kaamyab never asks for money'), 25],
+    [t('Language, name and area'), 25],
+    [t('The work they want, then this job'), 35],
     ...(shortTerm ? [[t('Free on the dates?'), 10]] : []),
     ...asked.filter(([k]) => k !== 'distance').map(([k, , q]) => [q, 10]),
-    ...chosenQ.map((id) => [qText(questions.find((q) => q.id === id)) || t('Role question'), 20]),
-    [t('Expected pay, and when they can start'), 20],
-    [t('Would they do other work too?'), 10],
-    [t('Read-back of their answers and the job terms'), 25],
-    [t('Consent for other jobs, then the outcome'), 15],
+    ...chosenQ.map((id) => { const q = questions.find((x) => x.id === id); return [qText(q) || t('Role question'), 20, !!q?.agency]; }),
+    [t('Expected pay and joining date'), 20],
+    [t('Open to other kinds of work?'), 10],
+    [t('Read-back of pay, shift and the no-fee promise'), 25],
+    [t('Permission to call about other jobs, then an interview slot'), 15],
   ];
   const secs = callSteps.reduce((n, [, s]) => n + s, 0);
   const opts = (list) => list.map(([k, l]) => [k, t(l)]);
@@ -246,7 +249,7 @@ function Inner() {
   return (
     <>
       <div className="ag-head">
-        <div><h1>{t('Post a job')}</h1><p>{t('Describe the work once. It goes on the hiring line, the job link and the worker app.')}</p></div>
+        <div><h1>{t('Post a job')}</h1><p>{t('Describe the job once. Kaamyab interviews every caller against it.')}</p></div>
         <div className="actions">
           <button className="btn btn-white" onClick={() => setShowListing((v) => !v)}>{t('Paste a listing')}</button>
           <button className="btn btn-white" onClick={() => navigate('/admin/jobs')}>{t('Cancel')}</button>
@@ -267,8 +270,9 @@ function Inner() {
             </section>
           )}
 
-          <section className="card card-pad">
-            <h2 className="sec-h">{t('The job')}</h2>
+          <section className="card sheet" aria-label={t('Job details')}>
+            <details className="sheet-sec" open>
+              <summary className="sheet-head"><h2>{t('The job')}</h2><Chev /></summary>
             <div className="job-form">
               <div className="fld"><label htmlFor="role">{t('Role')}</label>
                 <RolePicker roles={roles} value={f.role_key} onPick={(k) => pickRole(k)} onAdd={addRole} />
@@ -291,25 +295,16 @@ function Inner() {
               {f.duration === 'temporary' && <div className="fld"><label htmlFor="to">{t('To')}</label><input id="to" type="date" value={f.end_date} onChange={set('end_date')} /></div>}
             </div>
             {shortTerm && <p className="card-sub" style={{ margin: '12px 0 0' }}>{t('The call asks every caller if they are free on these dates. A no means not fit.')}</p>}
-          </section>
+            </details>
 
-          <section className="card more-card">
-            <div className="card-head"><h2 className="sec-h" style={{ marginBottom: 0 }}>{t('More details')}</h2><span className="meta">{t('Filled in for this role. Open any line to change it.')}</span></div>
-            <More title={t('Hours and benefits')} summary={[t('{n} days a month', { n: f.days_month || '–' }), f.weekly_off ? t('weekly off') : t('no weekly off'), BENEFITS.filter(([k]) => f[k]).map(([, l]) => t(l)).join(', ') || t('no benefits')].join(' · ')}>
-              <div className="fgrid">
-                <div className="fld"><label htmlFor="days">{t('Working days a month')}</label><input id="days" inputMode="numeric" value={f.days_month} onChange={set('days_month')} /></div>
-                <div className="fld"><label>{t('Weekly off')}</label><Seg label={t('Weekly off')} value={f.weekly_off} options={[[true, t('Yes')], [false, t('No')]]} onChange={(v) => put({ weekly_off: v })} /></div>
-              </div>
-              <div className="fld" style={{ marginTop: 14 }}><label>{t('Comes with')}</label>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {BENEFITS.map(([k, l]) => <button key={k} type="button" className="chip-toggle" aria-pressed={!!f[k]} onClick={() => put({ [k]: !f[k] })}>{t(l)}</button>)}
-                </div>
-              </div>
-              <p className="card-sub" style={{ margin: '12px 0 0' }}>{t('Callers often ask about days off, PF, food and a room. The call answers from what you set here.')}</p>
-            </More>
-            <More title={t('Candidate requirements')} summary={asked.map(([k, label]) => (f.must[k] === 'preferred' ? t('{label} (preferred)', { label }) : label)).join(' · ') || t('Nothing checked')}>
-              <p className="card-sub" style={{ margin: '0 0 6px' }}>{t('Must: a no means not fit. Preferred: asked, and shown on the scorecard, but they still go through.')}</p>
-              <ul className="must-list">
+            <details className="sheet-sec" open>
+              <summary className="sheet-head">
+                <h2>{t('Requirements')}</h2>
+                <span className="sheet-sum">{t('{n} must', { n: asked.filter(([k]) => f.must[k] === true).length })}</span>
+                <Chev />
+                <p>{t('Yes-or-no checks on every call. A "no" to a Must means the caller is not a fit.')}</p>
+              </summary>
+            <ul className="must-list">
                 {REQS.map(([k, label]) => (
                   <li key={k} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -324,34 +319,50 @@ function Inner() {
                   </li>
                 ))}
               </ul>
-            </More>
-            <More title={t('Role questions')} summary={chosenQ.map((id) => qText(questions.find((q) => q.id === id))).filter(Boolean).join(' · ') || '–'}>
-              <div className="fld"><label>{t('Role questions (one keeps the call short; pick up to three)')}</label>
-                <div style={{ display: 'grid', gap: 8 }}>
-                  {questions.map((q) => {
-                    const on = chosenQ.includes(q.id);
-                    const full = !on && chosenQ.length >= MAX_Q;
-                    return (
-                      <div key={q.id} className="q-row">
-                        <label className={`q-pick ${full ? 'full' : ''}`} title={full ? t('Untick one to pick this; a call asks at most 3') : undefined}>
-                          <input type="checkbox" className="chk" checked={on} disabled={full} onChange={() => toggleQ(q.id)} />
-                          <span>{qText(q)}{q.agency && <span className="q-tag">{t('Added by you')}</span>}</span>
-                        </label>
-                        {q.agency && <button type="button" className="q-del" onClick={() => setDelQ(q)}>{t('Delete')}</button>}
-                      </div>
-                    );
-                  })}
-                </div>
-                <div className="q-count">{t('{n} of 3 picked. Each question adds about 20 seconds to the call.', { n: chosenQ.length })}</div>
+            </details>
+
+            <details className="sheet-sec" open>
+              <summary className="sheet-head">
+                <h2>{t('Your questions')}</h2>
+                <Chev />
+                <p>{t("Open questions the caller answers in their own words. You read the answers; they never rule anyone out.")}</p>
+              </summary>
+            <ul className="q-list">
+              {questions.map((q) => {
+                const on = chosenQ.includes(q.id);
+                const full = !on && chosenQ.length >= MAX_Q;
+                return (
+                  <li key={q.id} className="q-item">
+                    <button type="button" className="q-opt" aria-pressed={on} disabled={full} title={full ? t('Untick one to pick this; a call asks at most 3') : undefined} onClick={() => toggleQ(q.id)}>
+                      <span className="q-check" aria-hidden="true">{on && <Check size={15} strokeWidth={3} />}</span>
+                      <span className="q-text">{qText(q)}</span>
+                      {q.agency && <span className="q-tag">{t('Added by you')}</span>}
+                    </button>
+                    {q.agency && <button type="button" className="q-trash" aria-label={t('Delete this question?')} onClick={() => setDelQ(q)}><Trash2 size={17} strokeWidth={1.8} /></button>}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="q-new">
+              <Plus size={18} strokeWidth={2} aria-hidden="true" />
+              <TranslitField id="newq" aria-label={t('Add your own question')} value={newQ} onChange={(e) => setNewQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addQuestion(); } }} placeholder={t('Add a question, for example: Can you drive a two-wheeler?')} maxLength={200} />
+              <button type="button" className="btn btn-primary btn-sm" disabled={addingQ || newQ.trim().length < 5} onClick={addQuestion}>{addingQ ? t('Adding…') : t('Add')}</button>
+            </div>
+            </details>
+
+            <details className="sheet-sec sheet-more" open>
+              <summary className="sheet-head"><h2>{t('Other details')}</h2><Chev /><p>{t('Already set for this role. Open one only to change it.')}</p></summary>
+            <More title={t('Hours and benefits')} summary={[t('{n} days a month', { n: f.days_month || '–' }), f.weekly_off ? t('weekly off') : t('no weekly off'), BENEFITS.filter(([k]) => f[k]).map(([, l]) => t(l)).join(', ') || t('no benefits')].join(' · ')}>
+              <div className="fgrid">
+                <div className="fld"><label htmlFor="days">{t('Working days a month')}</label><input id="days" inputMode="numeric" value={f.days_month} onChange={set('days_month')} /></div>
+                <div className="fld"><label>{t('Weekly off')}</label><Seg label={t('Weekly off')} value={f.weekly_off} options={[[true, t('Yes')], [false, t('No')]]} onChange={(v) => put({ weekly_off: v })} /></div>
               </div>
-              <div className="fld q-add">
-                <label htmlFor="newq">{t('Add your own question')}</label>
-                <div className="q-add-row">
-                  <TranslitField id="newq" value={newQ} onChange={(e) => setNewQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addQuestion(); } }} placeholder={t('For example: Can you drive a two-wheeler?')} maxLength={200} />
-                  <button type="button" className="btn btn-white" disabled={addingQ || newQ.trim().length < 5} onClick={addQuestion}>{addingQ ? t('Adding…') : t('Add question')}</button>
+              <div className="fld" style={{ marginTop: 14 }}><label>{t('Comes with')}</label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {BENEFITS.map(([k, l]) => <button key={k} type="button" className="chip-toggle" aria-pressed={!!f[k]} onClick={() => put({ [k]: !f[k] })}>{t(l)}</button>)}
                 </div>
-                <div className="field-hint">{t("Type it in English, Hindi or Marathi. Kaamyab asks it in the caller's language and saves it for your next {role} job.", { role: role ? nameOf(role) : '' })}</div>
               </div>
+              <p className="card-sub" style={{ margin: '12px 0 0' }}>{t('Callers often ask about days off, PF, food and a room. The call answers from what you set here.')}</p>
             </More>
             <More title={t('Interview')} summary={[f.interview_at || (agency?.name ? t('{name} office', { name: agency.name }) : t('Agency office')), f.slots.map((x) => { const [d, tm] = x.split(' '); return `${t(DAYS.find(([k]) => k === d)?.[1] || d)} ${tm}`; }).join(', ')].join(' · ')}>
               <div className="fgrid">
@@ -369,7 +380,7 @@ function Inner() {
                 </div>
               </div>
             </More>
-            <More title={t('Languages callers can use')} summary={LANGS.filter(([k]) => f.languages.includes(k)).map(([, l]) => l).join(', ') || '–'}>
+            <More title={t('Call languages')} summary={LANGS.filter(([k]) => f.languages.includes(k)).map(([, l]) => l).join(', ') || '–'}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {LANGS.map(([k, l]) => (
                   <button key={k} type="button" className="chip-toggle" aria-pressed={f.languages.includes(k)} onClick={() => setF((x) => ({ ...x, languages: x.languages.includes(k) ? x.languages.filter((y) => y !== k) : [...x.languages, k] }))}>{l}</button>
@@ -379,16 +390,17 @@ function Inner() {
             <More title={t('Client (optional)')} summary={f.client || t('Not added')}>
               <div className="fld"><label htmlFor="client">{t('Client')}</label><TranslitField id="client" value={f.client} onChange={set('client')} placeholder="Green Acres Society" /></div>
             </More>
+            </details>
           </section>
         </div>
 
         <div style={{ display: 'grid', gap: 20, alignContent: 'start', position: 'sticky', top: 24 }}>
           <section className="card card-pad call-preview">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <h2>{t('The call')}</h2><span className="mono dur">{secs % 60 ? t('about {m} min {s} s', { m: Math.floor(secs / 60), s: secs % 60 }) : t('about {m} min', { m: Math.floor(secs / 60) })}</span>
+              <h2>{t('What Kaamyab asks every caller')}</h2><span className="dur-pill">{t('About {m} min per call', { m: Math.max(1, Math.round(secs / 30) / 2) })}</span>
             </div>
-            <ol className="steps-list">{callSteps.map(([step]) => <li key={step}>{step}</li>)}</ol>
-            <p className="card-sub" style={{ lineHeight: 1.6, marginTop: 10 }}>{t('Plus any questions the caller asks. Each answer is said back once; a correction repeats only that answer.')}</p>
+            <ol className="steps-list">{callSteps.map(([step, , own]) => <li key={step} className={own ? 'own' : ''}><span>{step}{own && <span className="q-tag">{t('Your question')}</span>}</span></li>)}</ol>
+            <p className="card-sub" style={{ lineHeight: 1.6, marginTop: 10 }}>{t("Callers can ask about the job at any point. Kaamyab answers only from this job's details, and flags anything else for you.")}</p>
           </section>
           <section className="card card-pad">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h2>{t('What callers hear first')}</h2>{nextNo && <span className="num-tag">{nextNo}</span>}</div>

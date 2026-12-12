@@ -20,7 +20,7 @@ import * as store from './db.js';
 import * as net from './network.js';
 import { findJob, jobSummary } from './service.js';
 import { createConfirm, resultOf, respond, start } from './engine/confirm.js';
-import { jobVars } from './engine/i18n.js';
+import { jobVars, shiftText } from './engine/i18n.js';
 
 const { db } = store;
 const httpError = (status, message) => Object.assign(new Error(message), { status });
@@ -48,7 +48,22 @@ function stateFor(c, job) {
   const lead = !!c.lead_request_id;
   const pay = lead ? jobVars(job, c.lang || 'hi', agency).payText : '';
   const payEn = lead ? jobVars(job, 'en', agency).payText : '';
-  return createConfirm({ kind: lead ? 'lead' : 'confirm', lang: c.lang || 'hi', name: (c.name || '').split(' ')[0], agency: agency?.name || 'Kaamyab', role: s.role, area: s.area, roleEn: s.roleEn, areaEn: s.areaEn, pay, payEn });
+  const lang = c.lang || 'hi';
+  return createConfirm({ kind: lead ? 'lead' : 'confirm', lang, name: (c.name || '').split(' ')[0], agency: agency?.name || 'Kaamyab', role: s.role, area: s.area, roleEn: s.roleEn, areaEn: s.areaEn, pay, payEn,
+    terms: lead ? leadTerms(job, lang) : '', termsEn: lead ? leadTerms(job, 'en') : '' });
+}
+
+// When a shop needs the worker: read to the worker exactly as the shop chose it.
+const NEEDED_SAY = {
+  today: { en: 'Needed from today', hi: 'आज से चाहिए', mr: 'आजपासून हवे' },
+  thisweek: { en: 'Needed this week', hi: 'इसी हफ़्ते चाहिए', mr: 'याच आठवड्यात हवे' },
+  nextweek: { en: 'Needed next week', hi: 'अगले हफ़्ते चाहिए', mr: 'पुढच्या आठवड्यात हवे' },
+};
+/** ", day shift, 9 am to 6 pm. Needed from today": the timing and start the lead call reads after the pay. */
+export function leadTerms(job, lang) {
+  const stop = lang === 'hi' ? '।' : '.';
+  const needed = NEEDED_SAY[job.needed]?.[lang];
+  return `, ${shiftText(job, lang)}${needed ? `${stop} ${needed}` : ''}`;
 }
 
 /**

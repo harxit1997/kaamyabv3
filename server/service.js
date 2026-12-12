@@ -10,7 +10,7 @@ import { AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
 import { DAY_KEYS, PERKS, ROLES, roleName, shiftText, slotText, slotShort, LANGS, offDaysText, workDaysOf, daysText, datesText } from './engine/i18n.js';
 import { createState, findOffers, PROGRESS_STEPS, progressOf, promptFor, respond, start } from './engine/interview.js';
 import { buildScorecard, summarize } from './engine/scorecard.js';
-import { STEP_OF_SLOT, buildTurnContext, composeReply, currentJob, validateTurn } from './engine/conversation.js';
+import { STEP_OF_SLOT, buildTurnContext, checkReply, composeReply, currentJob, validateTurn } from './engine/conversation.js';
 import { extractName, extractYesNo } from './engine/extract.js';
 import { fitScore, intentScore } from './engine/scores.js';
 import * as net from './network.js';
@@ -354,6 +354,10 @@ async function respondWithAgent(c, input, ctx, agent) {
     if (state.step === 'questions') {
       const reply = await agent.answerQuestion({ lang: state.lang, question: input.text, job });
       if (!reply) return first;
+      // The answer is spoken only if it passes the same checks as every model line (one or two short
+      // sentences, the job's own numbers, places and shift); otherwise "I will ask the agency".
+      const issues = checkReply(reply.text, { lang: state.lang, job: findJob(state.jobId || c.job_id), state, transcript: input.text });
+      if (issues.length) return first;
       const r = respond(state, { ...input, agentReply: reply }, ctx);
       if (r.candidate) r.candidate.agent = { type: 'asked' };
       if (r.messages[0]) r.messages[0].agent = { type: 'answer' };
@@ -491,7 +495,7 @@ export function finalize(id, state, now = Date.now()) {
     rematch_job_id: state.rematchJobId,
     ended_at: now,
     scorecard: sc,
-    summary: job ? summarize(sc, job) : state.endReason === 'human' ? 'Asked for a person before picking a job.' : state.endReason === 'opt_out' ? 'Asked not to be called again.' : 'No open job matched what they want.',
+    summary: job ? summarize(sc, job) : state.endReason === 'human' ? 'Asked for a person before picking a job.' : state.endReason === 'opt_out' ? 'Asked not to be called again.' : state.endReason === 'silence' ? 'The call dropped before they picked a job.' : 'No open job matched what they want.',
     human_callback: state.human ? 1 : 0,
   };
   if (state.human) patch.note = 'Asked for a person';

@@ -100,6 +100,9 @@ export function today(agencyId, now = Date.now()) {
   const calls = cands.filter((c) => inRange(c.called_at, week, now + 1));
   const callsPrev = cands.filter((c) => inRange(c.called_at, prevWeek, week)).length;
   const after = calls.filter((c) => !OFFICE(istHour(c.called_at))).length;
+  // Calls this week by hour of day (IST), for the 24-hour strip on Today.
+  const byHour = Array(24).fill(0);
+  for (const c of calls) byHour[istHour(c.called_at)]++;
   const sl = cands.filter((c) => SHORTLISTED.has(c.status) && inRange(c.ended_at || c.called_at, week, now + 1));
   const slPrev = cands.filter((c) => SHORTLISTED.has(c.status) && inRange(c.ended_at || c.called_at, prevWeek, week)).length;
   const finished = calls.filter((c) => c.state?.done).length;
@@ -137,23 +140,32 @@ export function today(agencyId, now = Date.now()) {
     };
   }).sort((a, b) => (b.openings - b.filled) - (a.openings - a.filled));
 
-  // Needs you: things only a person can do, most urgent first.
+  // Needs you: only what a person at the agency must do, most urgent first. Rules:
+  //  1. A caller asked to talk to a person (human_callback), until the recruiter records a decision.
+  //  2. A call the engine could not decide (status review), until a decision. Not for workers who came
+  //     from a Kaamyab call (rule 3 covers them).
+  //  3. Network workers who said yes to a job on a Kaamyab call, until the recruiter decides on them.
+  //  4. A job where fewer than 1 in 3 callers pass, naming the must-have they fail most.
+  // Not here: shortlisted callers (they booked a slot; see Interviews), not-fit callers, finished
+  // interviews, and the plan or pack (the pack card and Plan page show those).
   const needs = [];
   const live = (c) => { const j = jobOf(c); return !j || j.status === 'open'; };
   for (const c of cands.filter((x) => x.human_callback && !x.decision && live(x)).sort((a, b) => (b.ended_at || b.applied_at) - (a.ended_at || a.applied_at)).slice(0, 5)) {
     const j = jobOf(c);
-    needs.push({ kind: 'human', title: tx('Call back {name}', { name: c.name }), sub: j ? tx('Asked to talk to a person about job {n}', { n: j.number }) : tx('Asked to talk to a person'), at: c.ended_at || c.applied_at, candidateId: c.id, jobId: j?.id || null, phone: c.phone || null, action: tx('Open') });
+    const named = c.name && !/^caller$/i.test(c.name.trim());
+    needs.push({ kind: 'human', title: tx('Call back {name}', { name: named ? c.name : (c.phone || tx('a caller')) }), sub: j ? tx('Asked to talk to a person about job {n}', { n: j.number }) : tx('Asked to talk to a person'), at: c.ended_at || c.applied_at, candidateId: c.id, jobId: j?.id || null, phone: named ? c.phone || null : null, action: tx('See the call') });
   }
-  for (const c of cands.filter((x) => x.status === 'review' && !x.human_callback && !x.decision && live(x)).sort((a, b) => (b.ended_at || b.applied_at) - (a.ended_at || a.applied_at)).slice(0, 5)) {
+  for (const c of cands.filter((x) => x.status === 'review' && !x.human_callback && !x.decision && !x.lead_request_id && live(x)).sort((a, b) => (b.ended_at || b.applied_at) - (a.ended_at || a.applied_at)).slice(0, 5)) {
     const j = jobOf(c);
     const why = c.state?.review?.[0] ? txStored(c.state.review[0]) : tx('Needs a look');
-    needs.push({ kind: 'review', title: tx("Check {name}'s answers", { name: c.name }), sub: j ? tx('{why} · job {n}', { why, n: j.number }) : why, at: c.ended_at || c.applied_at, candidateId: c.id, jobId: j?.id || null, action: tx('Review') });
+    needs.push({ kind: 'review', title: tx("Check {name}'s answers", { name: c.name }), sub: j ? tx('{why} · job {n}', { why, n: j.number }) : why, at: c.ended_at || c.applied_at, candidateId: c.id, jobId: j?.id || null, action: tx('Check answers') });
   }
   for (const j of openJobs) {
-    const yes = net.leadRequestsForJob(agencyId, j.id).filter((l) => l.status === 'accepted');
-    if (yes.length) needs.push({ kind: 'leads', title: yes.length > 1 ? tx('{count} workers said yes to job {n} when Kaamyab called', { count: yes.length, n: j.number }) : tx('1 worker said yes to job {n} when Kaamyab called', { n: j.number }), sub: tx('Kaamyab called them for you and they want the job'), jobId: j.id, action: tx('Open') });
+    const undecided = new Set(cands.filter((c) => !c.decision).map((c) => c.id));
+    const yes = net.leadRequestsForJob(agencyId, j.id).filter((l) => l.status === 'accepted' && (!l.candidateId || undecided.has(l.candidateId)));
+    if (yes.length) needs.push({ kind: 'leads', title: yes.length > 1 ? tx('{count} workers want job {n}', { count: yes.length, n: j.number }) : tx('1 worker wants job {n}', { n: j.number }), sub: tx('Kaamyab called them from the network. Their number is unlocked.'), jobId: j.id, action: tx('Meet them') });
   }
-  for (const r of jobRows.filter((x) => x.warning)) needs.push({ kind: 'warning', title: tx('Job {n}: {warning}', { n: r.number, warning: r.warning }), sub: tx('Loosen that requirement with your client to get more candidates'), jobId: r.id, action: tx('Open') });
+  for (const r of jobRows.filter((x) => x.warning)) needs.push({ kind: 'warning', title: tx('Job {n}: {warning}', { n: r.number, warning: r.warning }), sub: tx('Loosen that requirement with your client to get more candidates'), jobId: r.id, action: tx('See the job') });
 
   // Callers who wanted work you have no job for: demand you could fill.
   const wanted = {};
@@ -162,12 +174,12 @@ export function today(agencyId, now = Date.now()) {
   }
 
   const plan = billing.planView(agencyId, now);
-  if (plan.low) needs.push({ kind: 'plan', title: plan.bill.left ? tx('Only {n} candidates left in your pack', { n: plan.bill.left }) : plan.pack.key === 'trial' ? tx('Your free trial is used up') : tx('Your pack is used up'), sub: plan.pack.key === 'trial' ? tx('Pick a pack to keep getting candidates') : tx('Renews on {date}', { date: new Date(plan.period.renewsOn + IST).toISOString().slice(0, 10) }), action: tx('See plan') });
+  // The plan never goes in Needs you (rule above); it has its own card.
 
   return {
     agency, date: now,
     stats: {
-      calls: calls.length, callsPrev, afterHours: after, finished,
+      calls: calls.length, callsPrev, afterHours: after, finished, byHour, office: [10, 19],
       shortlisted: sl.length, shortlistedPrev: slPrev,
       interviews: upcomingWeek.length, interviewsToday: interviews.filter((i) => i.today).length,
       joined: joinedWeek, openings, filled: filledAll, openJobs: openJobs.length,
@@ -175,7 +187,7 @@ export function today(agencyId, now = Date.now()) {
     interviews: upcomingWeek.slice(0, 8),
     needs,
     jobs: jobRows,
-    wanted: Object.entries(wanted).map(([role, n]) => ({ role, n })).sort((a, b) => b.n - a.n),
+    wanted: Object.entries(wanted).map(([role, n]) => ({ role, n, label: ROLES[role] ? roleName(role, reqLang()) : null })).sort((a, b) => b.n - a.n),
     plan: { name: tx(plan.pack.name), key: plan.pack.key, left: plan.bill.left, allowance: plan.bill.allowance, callsLeft: plan.bill.callsLeft, renewsOn: plan.period.renewsOn, low: plan.low },
   };
 }
@@ -215,6 +227,17 @@ const ROLE_WORDS = [
   ['packer', /packer|packing|पैकर|पॅकर/i],
   ['picker', /picker|picking|warehouse|पिकर|वेअरहाउस|वेयरहाउस/i],
   ['delivery_rider', /delivery|rider|डिलीवरी|डिलिव्हरी/i],
+  ['kitchen_helper', /kitchen\s*helper|helper in (?:the )?kitchen|dish ?wash|किचन हेल्पर|रसोई/i],
+  ['cook', /\bcooks?\b|\bchef\b|कुक|रसोइया|स्वयंपाकी|आचारी/i],
+  ['waiter', /waiters?|waitress|steward|serving staff|वेटर/i],
+  ['bouncer', /bouncers?|बाउंसर/i],
+  ['banquet_server', /banquet|catering|servers?\b|बैंक्वेट|कैटरिंग/i],
+  ['shop_helper', /shop\s*(?:helper|boy|assistant)|store\s*(?:helper|assistant)|दुकान/i],
+  ['gardener', /garden|\bmali\b|माली|माळी/i],
+  ['plumber', /plumb|प्लंबर/i],
+  ['electrician', /electrician|wireman|इलेक्ट्रीशियन|इलेक्ट्रिशियन/i],
+  ['barber', /barber|hair ?cut|salon|नाई|न्हावी/i],
+  ['carpenter', /carpent|furniture|बढ़ई|सुतार/i],
 ];
 const num = (s) => Number(String(s).replace(/[,\s]/g, ''));
 
@@ -259,7 +282,8 @@ export function parseListing(text) {
   const km = t.match(/(\d{1,2})\s*km/i);
   if (km) hit('max_km', Number(km[1]));
   const openings = t.match(/(\d{1,3})\s*(?:openings|posts|vacanc|positions|जागा|पद)/i) || t.match(/(?:openings|vacancies|posts)\D{0,4}(\d{1,3})/i);
-  if (openings) hit('openings', Number(openings[1]));
+  const people = openings || t.match(/(\d{1,3})\s*(?:people|persons?|staff|candidates|workers|guards|waiters|cooks|helpers|लोग|लोक|जण)\b/i);
+  if (people) hit('openings', Number(people[1]));
   const named = t.match(/\b(?:client|company|site)\s*[:\-]\s*([^.,\n]{2,40})/i);
   const client = t.match(/(?:for|at)\s+(?:a\s+|an\s+)?([A-Z][\w&.]*(?:\s+[A-Z][\w&.]*){0,3})/);
   if (named) hit('client', named[1].trim());
@@ -326,7 +350,8 @@ export function jobsBoard(agencyId, now = Date.now()) {
   const placements = store.db.prepare("SELECT job_id, candidate_id FROM placements WHERE agency_id = ? AND status = 'working'").all(agencyId);
   const day0 = istDayStart(now);
   const rows = agencyJobs(agencyId).map((j) => {
-    const mine = cands.filter((c) => (c.rematch_job_id || c.job_id) === j.id && !['calling', 'on_call'].includes(c.status));
+    // Same rule as the job's applicants page: a network worker who said no on Kaamyab's call is not counted.
+    const mine = cands.filter((c) => (c.rematch_job_id || c.job_id) === j.id && !['calling', 'on_call'].includes(c.status) && !(c.lead_request_id && c.state?.endReason === 'declined'));
     const placedIds = new Set(placements.filter((p) => p.job_id === j.id).map((p) => p.candidate_id));
     const filled = placements.filter((p) => p.job_id === j.id).length;
     const shortlisted = mine.filter((c) => SHORTLISTED.has(c.status) && !placedIds.has(c.id)).length;

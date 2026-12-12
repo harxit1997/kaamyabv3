@@ -9,7 +9,10 @@
 import * as store from './db.js';
 import * as net from './network.js';
 import { JOBS, CANDIDATES } from './seed-data.js';
-import { AGENCIES, V3_JOBS, LINE_CALLS, POOL_WORKERS, PLACEMENTS, LINE_STATS } from './seed-v3.js';
+import { AGENCIES, V3_JOBS, LINE_CALLS, MORE_CALLS, POOL_WORKERS, PLACEMENTS, LINE_STATS, DEMO_SHOP, SHOP_CALLED } from './seed-v3.js';
+import * as confirmCalls from './confirm-calls.js';
+import * as billing from './billing.js';
+import { createShop, shopCalls } from './shop.js';
 import { answerCall, applyToJob, startLineCall, submitTurn } from './service.js';
 
 const YES = { hi: ['हाँ जी।', 'Yes.'], mr: ['हो.', 'Yes.'], en: ['Yes.', 'Yes.'] };
@@ -26,6 +29,21 @@ const OLD_CLIENTS = { 'picker-hadapsar': 'FreshCart dark store', 'packer-kharadi
 const KEEP_OPEN = new Set(['picker-hadapsar']);
 const H = 3600000;
 const D = 24 * H;
+
+// Seeded call times are fixed India clock times, so the office-hours chart looks the same whatever time
+// the seed runs. The seed's "now" is the last 6:30 pm IST; relative times count back from there.
+const IST = 5.5 * H;
+export function seedAnchor(real = Date.now()) {
+  const day = Math.floor((real + IST) / D) * D - IST; // IST midnight today
+  const a = day + 18.5 * H;
+  return a <= real ? a : a - D;
+}
+/** [daysAgo, 'HH:MM'] in India time, counted from the anchor's day. */
+const atIST = (anchor, [daysAgo, hhmm]) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  const t = Math.floor((anchor + IST) / D) * D - IST - daysAgo * D + h * H + m * 60000;
+  return t <= anchor ? t : t - D;
+};
 
 /** Plays one call's scripted answers through the engine. `auto` answers the v3 steps for old scripts. */
 async function play(id, script, startAt, { auto = null } = {}) {
@@ -73,7 +91,7 @@ export function topUpDemo({ quiet = false } = {}) {
 
 export async function seedIfEmpty({ quiet = false } = {}) {
   if (store.jobCount() > 0) return false;
-  const now = Date.now();
+  const now = seedAnchor();
   for (const a of AGENCIES) net.insertAgency(a, now - 90 * D);
   JOBS.forEach((job, i) => store.insertJob({ ...job, number: String(208 + i), agency_id: 'quickstaff', client: OLD_CLIENTS[job.id] }, now - (20 - i) * D));
   V3_JOBS.forEach((job, i) => store.insertJob(job, now - (7 - i) * D));
@@ -114,6 +132,41 @@ export async function seedIfEmpty({ quiet = false } = {}) {
     await play(id, c.script, at);
   }
 
+  // More hiring-line calls across all of QuickStaff's jobs, at fixed India clock times.
+  for (const c of MORE_CALLS) {
+    const at = atIST(now, c.at);
+    const id = startLineCall({ agencyId: 'quickstaff', lang: c.lang, phone: c.phone, channel: c.channel }, at - 2000);
+    answerCall(id, at);
+    await play(id, c.script, at);
+  }
+
+  // QuickStaff is on the Growth pack (chosen 10 days ago), not a used-up trial.
+  billing.choosePack('quickstaff', 'growth', now - 10 * D);
+
+  // The demo shop, with a contacts plan already bought so the demo never stops at "Buy contacts".
+  const shop = createShop(DEMO_SHOP, now - 5 * D);
+  billing.buyContacts(shop.id, Object.keys(billing.CONTACT_PLANS)[1], now - 5 * D);
+  // Its first request: three waiters called yesterday (one yes, one wants other work, one has found work).
+  const calledIds = SHOP_CALLED.map((x) => net.workerByPhone(x.phone)?.id).filter(Boolean);
+  const asked = shopCalls(shop.id, { needed: 'thisweek', groups: [{ role_key: 'waiter', pay: 14000, pay_unit: 'month', shift_start: '10:00', shift_end: '19:00', workerIds: calledIds }] }, now - 26 * H);
+  for (const lr of asked.made) {
+    const plan = SHOP_CALLED.find((x) => net.getWorker(lr.worker_id)?.phone === x.phone);
+    const at = now - (24 - SHOP_CALLED.indexOf(plan)) * H;
+    const call = confirmCalls.createLeadCall(shop.id, lr.id, { now: at });
+    confirmCalls.startCall(call.id, { now: at });
+    let t = at + 12000;
+    for (const [said] of plan.answers) {
+      if (confirmCalls.turn(call.id, { text: said, confidence: 0.9 }, t += 9000).done) break;
+    }
+  }
+
+  // A network worker with the presenter's own number, for the live outbound call on stage. The number
+  // comes from the environment (DEMO_WORKER_PHONE) and is never written in the repo.
+  const demoPhone = String(process.env.DEMO_WORKER_PHONE || '').replace(/\D/g, '').slice(-10);
+  if (demoPhone.length === 10 && !net.workerByPhone(demoPhone)) {
+    net.insertWorker({ name: process.env.DEMO_WORKER_NAME || 'Rahul Shinde', phone: demoPhone, lang: 'hi', area_key: 'koregaonpark', roles: ['waiter'], experience_years: 3, age: 26, aadhaar: 1, night_ok: 1, expected_pay: 15000, join_key: 'today', travel_km: 8, consent: 1, status: 'available', intent_pct: 83, intent: 'Wants waiter work, can join today', last_active_at: now - 2 * D, first_agency_id: 'securserve', consent_at: now - 2 * D, source: 'inbound_call' }, now - 3 * D);
+  }
+
   // Recent joiners, with their day-7 check-ins.
   for (const p of PLACEMENTS) {
     let w = net.workerByPhone(p.phone);
@@ -138,7 +191,7 @@ export async function seedIfEmpty({ quiet = false } = {}) {
     if (w.phone === '9822041736') {
       answerCall(lr.candidate_id, at);
       await play(lr.candidate_id, [['हो, हवी आहे', 'Yes, I want it'], ['हिंजवडी', 'Hinjewadi'], ['हो चालेल', 'Yes, fine'], ['हो आहे', 'Yes, I have it'], ['एकतीस', 'Thirty-one'], ['हो बरोबर', 'Yes, correct'],
-        ['त्याला थांबवेन आणि सुपरवायझरला कळवेन', "I'd stop him and inform the supervisor"], ['तीन वर्षं सोसायटीत गार्ड', 'Three years as a society guard'], ['सोळा हजार', 'Sixteen thousand'], ['उद्यापासून', 'From tomorrow'],
+        ['तीन वर्षं सोसायटीत गार्ड', 'Three years as a society guard'], ['सोळा हजार', 'Sixteen thousand'], ['उद्यापासून', 'From tomorrow'],
         ['नाही, फक्त गार्ड', 'No, only guard work'], ['नाही', 'No'], ['हो', 'Yes'], ['हो', 'Yes'], ['हो', 'Yes']], at);
     } else if (w.phone === '9822041740') {
       answerCall(lr.candidate_id, at);

@@ -105,7 +105,7 @@ test('phone webhook: answers replay through the engine and produce a scorecard',
   const r = applyPhoneResult(id, {
     attempt_id: 'att_1', status: 'connected', duration: 210,
     final_agent_variables: {
-      consent: 'yes', candidate_area: 'Hadapsar', shift_ok: 'yes', has_aadhaar: 'yes', age: '24',
+      consent: 'yes', candidate_area: 'Hadapsar', shift_ok: 'yes', has_aadhaar: 'yes', age: '24', readback_ok: 'yes',
       role_answer_1: 'I will tell the supervisor and check the shelf again',
       role_answer_2: 'Two years in a warehouse doing packing',
       expected_pay: '16000', join_date: 'tomorrow', candidate_questions: 'no', interview_slot: 'wednesday',
@@ -126,7 +126,7 @@ test('phone webhook: answers replay through the engine and produce a scorecard',
 
 test('phone webhook: a failed must-have is not fit, a missed call is a call-back', () => {
   const a = newCall('hi');
-  applyPhoneResult(a, { status: 'connected', duration: 90, final_agent_variables: { candidate_area: 'Hadapsar', shift_ok: 'no', has_aadhaar: 'yes', age: '30', accept_other_job: 'no' } });
+  applyPhoneResult(a, { status: 'connected', duration: 90, final_agent_variables: { consent: 'yes', candidate_area: 'Hadapsar', shift_ok: 'no', has_aadhaar: 'yes', age: '30', readback_ok: 'yes', accept_other_job: 'no' } });
   assert.ok(['not_fit', 'rematched'].includes(store.getCandidate(a).status));
   assert.equal(store.getCandidate(a).state.answers.shift.ok, false, 'a "no" stays a no');
   const b = newCall('hi');
@@ -137,6 +137,17 @@ test('phone webhook: a failed must-have is not fit, a missed call is a call-back
   answerCall(c);
   assert.equal(applyPhoneResult(c, { status: 'connected' }).applied, false);
   assert.equal(store.getCandidate(c).status, 'on_call');
+});
+
+test('phone webhook: a missing answer is never turned into a yes or a no', () => {
+  const id = newCall('hi');
+  // No read-back, slot or consent captured: the engine must not invent them.
+  applyPhoneResult(id, { status: 'connected', duration: 60, final_agent_variables: { consent: 'yes', candidate_area: 'Hadapsar', shift_ok: 'yes', has_aadhaar: 'yes', age: '30' } });
+  const c = store.getCandidate(id);
+  assert.notEqual(c.status, 'fit');
+  assert.equal(c.state.answers.readback, undefined);
+  assert.ok(!c.slot, 'no interview slot was booked');
+  assert.ok(c.state.review.includes('Rebuilt from agent variables'));
 });
 
 test('phone webhook token is per call and checked in constant time', () => {

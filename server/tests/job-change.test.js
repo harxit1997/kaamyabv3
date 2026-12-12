@@ -11,7 +11,10 @@ import { extractJobChange, wantsOptOut } from '../engine/extract.js';
 
 await seedIfEmpty({ quiet: true });
 
-const CTX = ctxFor('', 'quickstaff');
+// These tests were written for the security, housekeeping, warehouse and waiter jobs; the later
+// hospitality demo jobs (218 cafe waiters, 220 bouncers, 221 banquet servers) are left out here.
+const HOSPITALITY = new Set(['job-218', 'job-220', 'job-221']);
+const CTX = (() => { const c = ctxFor('', 'quickstaff'); return { ...c, jobs: c.jobs.filter((j) => !HOSPITALITY.has(j.id)) }; })();
 const famOfJob = (id, ctx = CTX) => familyOf(ctx.jobs.find((j) => j.id === id).role_key);
 
 /** Plays answers through the engine; returns the last state and the last bot message. */

@@ -331,3 +331,15 @@ test('lead call -> not looking: the worker is not_available, out of soft leads, 
   const { own, network } = net.softLeads('quickstaff', 'job-214');
   assert.ok(![...own, ...network].some((x) => x.id === worker.id));
 });
+
+test('lead call: names the agency, and reads the shop\'s timing and start day after the pay', async () => {
+  const { leadTerms } = await import('../confirm-calls.js');
+  const { createConfirm: make, start: begin } = await import('../engine/confirm.js');
+  const job = { shift_type: 'day', shift_start: '09:00', shift_end: '18:00', needed: 'today' };
+  assert.match(leadTerms(job, 'en'), /^, .*9.*6.*\. Needed from today$/i);
+  assert.match(leadTerms(job, 'hi'), /। आज से चाहिए$/);
+  const s = make({ kind: 'lead', lang: 'en', name: 'Rahul', agency: 'Cafe Kesar', role: 'Waiter', area: 'Koregaon Park', pay: '15,000 rupees a month', terms: leadTerms(job, 'en') });
+  const greet = begin(s).messages.map((m) => m.text).join(' ');
+  assert.match(greet, /calling from Kaamyab for Cafe Kesar/);
+  assert.match(greet, /not a single rupee/);
+});

@@ -37,6 +37,12 @@ function Inner() {
   const [reason, setReason] = useState('');
   const [copied, setCopied] = useState(false);
   const [replay, setReplay] = useState({ playing: false, index: -1, elapsed: 0 });
+  // The clock moves every second while the replay plays, not only when a new line starts.
+  useEffect(() => {
+    if (!replay.playing) return undefined;
+    const id = setInterval(() => setReplay((r) => (r.playing ? { ...r, elapsed: r.elapsed + 1 } : r)), 1000);
+    return () => clearInterval(id);
+  }, [replay.playing]);
   const voiceRef = useRef(null);
   const stopRef = useRef(false);
   const bubbleRefs = useRef({});
@@ -91,7 +97,7 @@ function Inner() {
     for (let i = from; i < turns.length; i++) {
       if (stopRef.current) return;
       const turn = turns[i];
-      setReplay({ playing: true, index: i, elapsed: turn.offset || 0 });
+      setReplay((r) => ({ playing: true, index: i, elapsed: Math.max(turn.offset || 0, i === from ? (turn.offset || 0) : r.elapsed) }));
       bubbleRefs.current[turn.id]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       await v.speak(turn.text);
       await new Promise((r) => setTimeout(r, 250));

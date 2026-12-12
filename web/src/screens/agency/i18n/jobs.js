@@ -1,6 +1,26 @@
 // Translations for the Jobs page (AgJobs.jsx) and a job's Applications page (Candidates.jsx).
 // See index.js for the shared words.
 export default {
+  "Hire from Kaamyab's network": { hi: 'Kaamyab के नेटवर्क से भर्ती करें', mr: 'Kaamyab च्या नेटवर्कमधून भरती करा' },
+  "You get a worker's contact only when they confirm they are available now.": { hi: 'कामगार का नंबर तभी मिलता है जब वे पक्का करें कि वे अभी काम के लिए उपलब्ध हैं।', mr: 'कामगार आत्ता कामासाठी उपलब्ध असल्याचं त्यांनी नक्की केल्यावरच त्यांचा नंबर मिळतो.' },
+  // ---- Jobs v4: one list and the network band
+  'No open jobs. Add one with Post a job.': { hi: 'कोई खुली नौकरी नहीं। पोस्ट करें से एक जोड़ें।', mr: 'एकही खुली नोकरी नाही. नोकरी टाका मधून एक जोडा.' },
+  'Workers across Pune who called Kaamyab looking for work. Pick the ones who fit, and Kaamyab calls each of them for you.': { hi: 'पुणे भर के कामगार जिन्होंने काम के लिए Kaamyab को कॉल किया। सही लोगों को चुनिए, Kaamyab हर एक को आपके लिए कॉल करता है।', mr: 'पुण्यातले कामगार ज्यांनी कामासाठी Kaamyab ला कॉल केला. योग्य लोक निवडा, Kaamyab प्रत्येकाला तुमच्यासाठी कॉल करतं.' },
+  'Find workers': { hi: 'कामगार खोजें', mr: 'कामगार शोधा' },
+  'To review': { hi: 'देखने बाकी', mr: 'पाहायचे बाकी' },
+  'Actions': { hi: 'कार्रवाई', mr: 'कृती' },
+
+  // ---- Jobs: v4 copy
+  'Job': { hi: 'नौकरी', mr: 'नोकरी' },
+  '1 new call': { hi: '1 नई कॉल', mr: '1 नवीन कॉल' },
+  '{n} new calls': { hi: '{n} नई कॉल', mr: '{n} नवीन कॉल' },
+  'calls': { hi: 'कॉल', mr: 'कॉल' },
+  'See applicants': { hi: 'आवेदक देखें', mr: 'अर्जदार पहा' },
+  'Every job you have posted, and how hiring is going for each.': { hi: 'आपकी डाली हुई हर नौकरी, और हर एक में भर्ती कैसी चल रही है।', mr: 'तुम्ही टाकलेली प्रत्येक नोकरी, आणि प्रत्येकात भरती कशी चालली आहे.' },
+  'Short of people for a job?': { hi: 'किसी नौकरी के लिए लोग कम हैं?', mr: 'एखाद्या नोकरीसाठी माणसं कमी आहेत?' },
+  "Kaamyab can call workers from its network who match the job. You get a worker's number only after they say yes.": { hi: 'Kaamyab अपने नेटवर्क से नौकरी के लायक कामगारों को कॉल कर सकता है। कामगार के हाँ कहने के बाद ही आपको उनका नंबर मिलता है।', mr: 'Kaamyab आपल्या नेटवर्कमधून नोकरीला योग्य कामगारांना कॉल करू शकतं. कामगाराने हो म्हटल्यानंतरच तुम्हाला त्यांचा नंबर मिळतो.' },
+  'Find workers in the network': { hi: 'नेटवर्क में कामगार खोजें', mr: 'नेटवर्कमध्ये कामगार शोधा' },
+
   // ---- dates and short-term jobs
   '{from} to {to}': { hi: '{from} से {to}', mr: '{from} ते {to}' },
   'Started': { hi: 'शुरू हो चुकी', mr: 'सुरू झाली' },

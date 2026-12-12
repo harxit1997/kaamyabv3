@@ -21,7 +21,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import * as store from './db.js';
 import * as net from './network.js';
 import { answerCall, ctxFor, finalize, sessionView, startLineCall, submitTurn } from './service.js';
-import { respond } from './engine/interview.js';
+import { missingAnswer, respond } from './engine/interview.js';
 
 const env = (k) => process.env[k]?.trim() || '';
 const httpError = (status, message) => Object.assign(new Error(message), { status });
@@ -197,14 +197,19 @@ function replayVariables(c, vars, now) {
   const v = Object.fromEntries(Object.entries(vars).map(([k, x]) => [k.toLowerCase(), x == null ? '' : String(x)]));
   const ctx0 = ctxFor(c.job_id, c.agency_id);
   let state = c.state;
+  let missing = false;
   for (let i = 0; i < 120 && !state.done; i++) {
     const keys = VAR_STEPS[state.step] || [];
     const val = keys.map((k) => v[k]).find((x) => x && !/^(unknown|none|null|n\/a|-)$/i.test(x));
-    const fallback = { readback: 'yes', questions: 'no', slot: 'yes', consent: 'yes', work: 'any job', pick: 'any job' }[state.step];
+    // Only "no questions" is filled in. A missing answer is silence, never a "no" (a failed must-have)
+    // and never an invented "yes" (a read-back, consent or interview slot the worker did not give).
+    const fallback = { questions: 'no' }[state.step];
     const ctx = state.jobId ? ctxFor(state.jobId, c.agency_id) : ctx0;
-    state = respond(state, val || fallback ? { text: (val || fallback).slice(0, 300), confidence: 0.9 } : { text: 'not given', confidence: 0.9 }, ctx).state;
+    if (!val && !fallback) missing = true;
+    state = respond(state, val || fallback ? { text: (val || fallback).slice(0, 300), confidence: 0.9 } : missingAnswer(state.step, 0.9), ctx).state;
   }
   if (!state.done) for (let i = 0; i < 2 && !state.done; i++) state = respond(state, { silence: true }, ctx0).state;
+  if (missing && !state.review.includes('Rebuilt from agent variables')) state.review.push('Rebuilt from agent variables');
   store.updateCandidate(c.id, { state, job_id: state.originalJobId || c.job_id, name: state.answers?.name?.value || c.name, lang: state.lang });
   finalize(c.id, state, now);
 }

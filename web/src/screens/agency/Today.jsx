@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../api.js';
-import Shell, { ErrorBox, Loading, ago } from './Shell.jsx';
+import { Check, Copy } from 'lucide-react';
+import Shell, { ErrorBox, Loading, ago, useAgency } from './Shell.jsx';
 import { adminLocale, useT } from './lang.jsx';
 
 const when = (ms) => {
@@ -19,26 +20,91 @@ function trend(t, now, prev) {
   return now > prev ? t('up from {n} last week', { n: prev }) : t('down from {n} last week', { n: prev });
 }
 
-/** The four steps of using Kaamyab. Always shown; it cannot be closed. */
+/** The four steps of using Kaamyab, on one line, with who does each. Step 3 is Kaamyab's. */
 function HowItWorks() {
   const t = useT();
+  const you = t('You');
   const steps = [
-    [t('Add a job'), t('What work, where, the pay, and who can do it.')],
-    [t('Share your hiring number'), t('Send it on WhatsApp or put it on a poster. Workers just call it.')],
-    [t('Kaamyab interviews every caller'), t('Day or night, in Marathi, Hindi or English. Each call takes about 3 minutes.')],
-    [t('Meet the shortlisted ones'), t('They already picked an interview time. Confirm it, meet them, mark who joined.')],
+    [you, t('Post a job'), t('Describe the role, location and requirements. That is all Kaamyab needs.')],
+    [you, t('Share your hiring line'), t('Promote the job where you already do: WhatsApp groups, posters, job boards. Every listing points to one number.')],
+    [t('Kaamyab, always on'), t('Kaamyab interviews every caller'), t('In Hindi, Marathi or English, whichever the caller prefers. Day or night, the line never goes unanswered.'), true],
+    [you, t('Meet your shortlist'), t('Skip the screening calls. Every candidate comes scored on how well they match the job and how much they want it.'), false, true],
   ];
   return (
-    <section className="guide card card-pad" aria-label={t('How Kaamyab works')}>
-      <div><h2>{t('How Kaamyab works')}</h2><p className="card-sub" style={{ margin: '4px 0 0' }}>{t('Four steps. Kaamyab does the third one for you.')}</p></div>
-      <ol className="guide-steps">
-        {steps.map(([title, s], i) => (
-          <li key={i}>
-            <span className="n">{i + 1}</span>
-            <div><b>{title}</b><p>{s}</p></div>
+    <section className="guide card card-pad" aria-labelledby="how">
+      <h2 id="how">{t('Hire without making a single screening call')}</h2>
+      <ol className="flow">
+        {steps.map(([who, title, text, ours, scores], i) => (
+          <li key={i} className={ours ? 'ours' : ''}>
+            <div className="flow-node"><span className="n">{i + 1}</span><span className="who">{who}</span></div>
+            <b>{title}</b>
+            <p>{text}</p>
+            {scores && <div className="flow-scores"><span className="fs fit">{t('Fit score')}</span><span className="fs intent">{t('Intent score')}</span></div>}
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+const hourLabel = (h) => new Date(Date.UTC(2020, 0, 1, h)).toLocaleTimeString(adminLocale(), { hour: 'numeric', timeZone: 'UTC' }).toLowerCase();
+
+/** The hiring line, front and centre: the number, that it answers around the clock, and the
+ *  calls this week that came when the office was closed, drawn on a 24-hour strip. */
+function HiringLine({ stats }) {
+  const t = useT();
+  const agency = useAgency();
+  const [copied, setCopied] = useState(false);
+  const hours = stats.byHour || Array(24).fill(0);
+  const [open, close] = stats.office || [10, 19];
+  const top = Math.max(1, ...hours);
+  const ready = agency?.line?.ready;
+  const copy = () => {
+    navigator.clipboard?.writeText(agency.hiringNumber).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }).catch(() => {});
+  };
+  return (
+    <section className="line-hero" aria-labelledby="line-title">
+      <div className="lh-left">
+        <h2 id="line-title">{t('Your hiring line')}</h2>
+        <div className="lh-num">{agency?.hiringNumber || ' '}</div>
+        <div className={`lh-live ${ready ? '' : 'off'}`}>
+          <span className={`lh-dot ${ready ? '' : 'off'}`} aria-hidden="true" />
+          {ready ? t('Answering now, 24×7') : t('Not on a phone line yet')}
+        </div>
+        <p className="lh-sub">{t('One number for all your jobs. Kaamyab picks up every call, in Hindi, Marathi or English.')}</p>
+        {agency?.hiringNumber && (
+          <button className="lh-copy" onClick={copy}>
+            {copied ? <Check size={17} strokeWidth={2} /> : <Copy size={17} strokeWidth={1.8} />}
+            {copied ? t('Copied') : t('Copy number')}
+          </button>
+        )}
+      </div>
+      <div className="lh-right">
+        <div className="lh-proof">
+          <span className="lh-big">{stats.afterHours}</span>
+          <span className="lh-proof-t">
+            <b>{t('calls came while your office was closed')}</b>
+            <span>{t('Kaamyab answered every one. {n} calls in all this week.', { n: stats.calls })}</span>
+          </span>
+        </div>
+        <div className="lh-day" role="img" aria-label={t('{a} of {n} calls this week came outside office hours', { a: stats.afterHours, n: stats.calls })}>
+          <div className="lh-office" style={{ left: `${(open / 24) * 100}%`, width: `${((close - open) / 24) * 100}%` }}>
+            <span>{t('Office hours')}</span>
+          </div>
+          <div className="lh-bars">
+            {hours.map((n, h) => (
+              <span key={h} className={h >= open && h < close ? 'in' : 'out'} style={{ height: n ? `${12 + (n / top) * 88}%` : '3px' }} title={`${hourLabel(h)}: ${n}`} />
+            ))}
+          </div>
+          <div className="lh-axis" aria-hidden="true">
+            {[0, 6, 12, 18].map((h) => <span key={h} style={{ left: `${(h / 24) * 100}%` }}>{hourLabel(h)}</span>)}
+          </div>
+        </div>
+        <div className="lh-legend" aria-hidden="true">
+          <span><i className="out" />{t('Office closed')}</span>
+          <span><i className="in" />{t('Office open')}</span>
+        </div>
+      </div>
     </section>
   );
 }
@@ -72,39 +138,34 @@ function TodayInner() {
           <h1>{t('Today')}</h1>
         </div>
       </div>
-      <HowItWorks />
       <ErrorBox error={error} />
       {!d && !error && <Loading />}
       {d && (
         <>
-          <div className="kpis" aria-label={t('Last 7 days')}>
-            <div className="kpi">
-              <div className="k">{t('Calls answered')}</div>
-              <div className="v">{d.stats.calls}</div>
-              <div className="s">{t('{n} after office hours', { n: d.stats.afterHours })} · {trend(t, d.stats.calls, d.stats.callsPrev)}</div>
-            </div>
+          <HiringLine stats={d.stats} />
+          <HowItWorks />
+          <div className="kpis kpis-3" aria-label={t('Last 7 days')}>
             <div className="kpi">
               <div className="k">{t('Shortlisted')}</div>
               <div className="v">{d.stats.shortlisted}</div>
-              <div className="s">{t('Ready to interview')} · {trend(t, d.stats.shortlisted, d.stats.shortlistedPrev)}</div>
+              <div className="s">{t('Ready to meet')} · {trend(t, d.stats.shortlisted, d.stats.shortlistedPrev)}</div>
             </div>
             <div className="kpi">
-              <div className="k">{t('Interviews coming up')}</div>
+              <div className="k">{t('Interviews booked')}</div>
               <div className="v">{d.stats.interviews}</div>
               <div className="s">{d.stats.interviewsToday ? t('{n} today', { n: d.stats.interviewsToday }) : t('None today')} · {t('next 7 days')}</div>
             </div>
             <div className="kpi">
-              <div className="k">{t('Joined')}</div>
+              <div className="k">{t('Joined this week')}</div>
               <div className="v">{d.stats.joined}</div>
               <div className="s">{t('{filled} of {openings} openings filled', { filled: d.stats.filled, openings: d.stats.openings })}</div>
             </div>
           </div>
-          <p className="card-sub" style={{ margin: '-8px 0 20px' }}>{t('Last 7 days, from your hiring line. Calls after office hours are ones nobody at your desk would have picked up.')}</p>
 
           <div className="grid-2">
             <section className="card" aria-labelledby="ny">
               <div className="card-head"><h2 id="ny">{t('Needs you')}</h2><span className="meta">{d.needs.length ? t('{n} to do', { n: d.needs.length }) : ''}</span></div>
-              {d.needs.length === 0 && <p className="card-sub" style={{ padding: '0 24px 20px' }}>{t('Nothing waiting. Every call was handled.')}</p>}
+              {d.needs.length === 0 && <p className="card-sub" style={{ padding: '0 24px 20px' }}>{t('Nothing waiting. Kaamyab handled every call.')}</p>}
               <ul className="needs">
                 {d.needs.map((n, i) => (
                   <li key={i}>
@@ -142,7 +203,7 @@ function TodayInner() {
           </div>
 
           <section className="card" aria-labelledby="oj" style={{ marginBottom: 20 }}>
-            <div className="card-head"><h2 id="oj">{t('Open jobs')}</h2><span className="meta">{t('{n} jobs · calls in the last 7 days', { n: d.stats.openJobs })}</span></div>
+            <div className="card-head"><h2 id="oj">{t('Open jobs')}</h2></div>
             <table className="tbl">
               <thead><tr><th>{t('Job')}</th><th>{t('Filled')}</th><th className="r">{t('Calls this week')}</th><th className="r">{t('Shortlisted')}</th><th className="r">{t('Interviews booked')}</th><th>{t('Last call')}</th><th /></tr></thead>
               <tbody>
@@ -180,14 +241,14 @@ function TodayInner() {
               <div className="card-sub" style={{ margin: 0 }}>{t('You pay only for shortlisted candidates.')} {d.plan.key === 'trial' ? t('Free trial.') : t('Renews {date}.', { date: dateText(d.plan.renewsOn) })}</div>
             </section>
             <section className="card card-pad" aria-labelledby="wt">
-              <h2 id="wt" style={{ fontSize: 18 }}>{t('Work callers asked for that you have no job for')}</h2>
-              {d.wanted.length === 0 && <p className="card-sub">{t('Nobody this week. Every caller found a matching job.')}</p>}
+              <h2 id="wt" style={{ fontSize: 18 }}>{t("Callers wanting work you don't have")}</h2>
+              {d.wanted.length === 0 && <p className="card-sub">{t('Every caller this week matched one of your jobs.')}</p>}
               {d.wanted.length > 0 && (
                 <>
                   <ul style={{ listStyle: 'none', padding: 0, margin: '12px 0 0' }}>
-                    {d.wanted.map((w) => <li key={w.role} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', fontSize: 15 }}><span>{ROLE[w.role] ? t(ROLE[w.role]) : w.role}</span><span className="mono">{w.n > 1 ? t('{n} callers', { n: w.n }) : t('1 caller')}</span></li>)}
+                    {d.wanted.map((w) => <li key={w.role} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', fontSize: 15 }}><span>{ROLE[w.role] ? t(ROLE[w.role]) : w.label || w.role}</span><span className="mono">{w.n > 1 ? t('{n} callers', { n: w.n }) : t('1 caller')}</span></li>)}
                   </ul>
-                  <p className="card-sub">{t('Worth asking your clients for this kind of job. Callers who agreed to more calls can be called when one opens.')}</p>
+                  <p className="card-sub">{t('They are saved in the Kaamyab network. Ask your clients for this work and we can call them back.')}</p>
                 </>
               )}
             </section>

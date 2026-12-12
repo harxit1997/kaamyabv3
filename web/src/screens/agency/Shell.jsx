@@ -74,7 +74,7 @@ function ShellInner({ children }) {
               <NavLink key={to} to={to} end className={({ isActive }) => ((active ?? isActive) ? 'active' : '')}><Icon size={19} strokeWidth={1.6} />{label}</NavLink>
             ))}
           </nav>
-          {agency && (
+          {agency && pathname !== '/admin/today' && (
             <div className="ag-line">
               <div className="k">{t('Your hiring line')}</div>
               <div className="n">{agency.hiringNumber}</div>

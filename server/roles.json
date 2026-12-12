@@ -98,6 +98,7 @@
     "questions": [
       {
         "id": "guard_stranger",
+        "hidden": true,
         "label": "Stranger without a pass",
         "en": "If a stranger tries to enter without a pass, what will you do?",
         "hi": "अगर कोई अनजान आदमी बिना पास के अंदर आने की कोशिश करे, तो आप क्या करेंगे?",
@@ -287,6 +288,42 @@
       }
     ]
   },
+  "banquet_server": {
+    "name": {
+      "en": "Banquet server",
+      "hi": "बैंक्वेट सर्वर",
+      "mr": "बँक्वेट सर्व्हर"
+    },
+    "description": {
+      "en": "Serve food at weddings and events, refill the counters, clear plates and keep the hall tidy.",
+      "hi": "शादी और इवेंट में खाना परोसना, काउंटर भरते रहना, प्लेटें उठाना और हॉल साफ़ रखना।",
+      "mr": "लग्न आणि कार्यक्रमांत जेवण वाढणे, काउंटर भरत राहणे, प्लेट्स उचलणे आणि हॉल स्वच्छ ठेवणे."
+    },
+    "defaults": {
+      "shift_type": "day",
+      "shift_start": "17:00",
+      "shift_end": "23:30",
+      "pay": 800,
+      "pf": false,
+      "pay_unit": "day"
+    },
+    "questions": [
+      {
+        "id": "server_experience",
+        "label": "Experience",
+        "en": "Have you served at weddings or banquets before? Where?",
+        "hi": "क्या आपने पहले शादी या बैंक्वेट में खाना परोसा है? कहाँ?",
+        "mr": "तुम्ही आधी लग्नात किंवा बँक्वेटमध्ये जेवण वाढलं आहे का? कुठे?"
+      },
+      {
+        "id": "server_uniform",
+        "label": "Uniform",
+        "en": "Do you have black trousers and black shoes for the uniform?",
+        "hi": "क्या आपके पास यूनिफ़ॉर्म के लिए काली पैंट और काले जूते हैं?",
+        "mr": "तुमच्याकडे युनिफॉर्मसाठी काळी पँट आणि काळे बूट आहेत का?"
+      }
+    ]
+  },
   "kitchen_helper": {
     "name": {
       "en": "Kitchen helper",
@@ -405,6 +442,13 @@
         "en": "Have you worked at events before? What is your height?",
         "hi": "क्या आपने पहले इवेंट में काम किया है? आपकी लंबाई कितनी है?",
         "mr": "तुम्ही आधी कार्यक्रमांमध्ये काम केलं आहे का? तुमची उंची किती आहे?"
+      },
+      {
+        "id": "bouncer_crowd",
+        "label": "Crowd work",
+        "en": "Have you managed a crowd at a concert, wedding or club before? Where?",
+        "hi": "क्या आपने पहले किसी कॉन्सर्ट, शादी या क्लब में भीड़ संभाली है? कहाँ?",
+        "mr": "तुम्ही आधी एखाद्या कॉन्सर्ट, लग्न किंवा क्लबमध्ये गर्दी सांभाळली आहे का? कुठे?"
       }
     ]
   },

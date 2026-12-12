@@ -94,10 +94,10 @@ function Inner() {
             <div>
               <div className="kicker"><span className="num-tag" style={{ marginRight: 8 }}>{job.number}</span>{job.status === 'open' ? t('Open job') : t('Closed job')}{job.term === 'short' ? ` · ${dates(job, t)}` : ''}</div>
               <h1 className="title">{job.label}</h1>
-              <p className="subtitle">{[job.shift, job.pay, job.client].filter(Boolean).join(' · ')}</p>
+              <p className="subtitle">{[job.shift && job.shift.charAt(0).toUpperCase() + job.shift.slice(1), job.pay, job.client].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="head-actions">
-              {d.leadCalls > 0 && <Link className="btn btn-outline" to={`/admin/jobs/${id}/lead-requests`}><Phone size={15} /> {t('Kaamyab lead calls ({n})', { n: d.leadCalls })}</Link>}
+              {d.leadCalls > 0 && <Link className="btn btn-outline" to={`/admin/jobs/${id}/lead-requests`}><Phone size={15} /> {t('Network calls ({n})', { n: d.leadCalls })}</Link>}
               <button className="btn btn-outline" onClick={copyLink}><Copy size={15} /> {copied ? t('Copied') : t('Apply link')}</button>
               <Link className="btn btn-outline" to={`/admin/jobs/${id}/share`}><Share2 size={15} /> {t('Share')}</Link>
               <button className="btn btn-outline" onClick={() => toggleJob()} disabled={busy}>
@@ -128,7 +128,7 @@ function Inner() {
 
           <div className="table" role="list">
             <div className="crow chead" aria-hidden="true">
-              <span>{t('Candidate')}</span><span>{t('Contact')}</span><span className="col-lang">{t('Language')}</span><span>{t('Status')}</span><span className="col-sum">{t('Summary')}</span><span className="col-score">{t('Fit')}</span>
+              <span>{t('Candidate')}</span><span>{t('Contact')}</span><span className="col-lang">{t('Language')}</span><span>{t('Status')}</span><span className="col-sum">{t('Summary')}</span><span className="col-score">{t('Fit · Intent')}</span>
             </div>
             {rows.length === 0 && <div className="empty">{q ? t('No candidates match.') : cur === 'new' ? t('Nobody new since your last visit.') : t('Nobody here yet. Share the job to get more calls.')}</div>}
             {rows.map((r) => {
@@ -171,13 +171,21 @@ function Inner() {
                   <div><span className={`pill ${cls}`}>{label}</span></div>
                   <div className="row-summary col-sum">{r.summary}</div>
                   <div className={`row-score col-score ${r.fit === null || r.fit === undefined ? 'none' : ''}`}>
-                    {r.fit !== null && r.fit !== undefined ? <>{r.total ? `${r.met}/${r.total}` : `${r.fit}%`}{clickable && <ChevronRight size={16} />}</> : '–'}
+                    {r.fit !== null && r.fit !== undefined ? (
+                      <>
+                        <span className="score-pair">
+                          <span className="sp fit" title={t('Fit')}>{r.fit}%</span>
+                          {r.intent !== null && r.intent !== undefined && <span className="sp intent" title={t('Intent')}>{r.intent}%</span>}
+                        </span>
+                        {clickable && <ChevronRight size={16} />}
+                      </>
+                    ) : '–'}
                   </div>
                 </div>
               );
             })}
           </div>
-          <p className="footnote">{t('Fit = must-haves met on the call, an estimate. Click a row for the full scorecard, answers and the call. Joined workers no longer show to any agency.')}</p>
+          <p className="footnote">{t('Fit is the share of must-haves met on the call; intent is how much they want this job. Both are estimates. Click a row for the full scorecard and the call.')}</p>
         </>
       )}
       {job && (

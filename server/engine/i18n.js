@@ -158,6 +158,8 @@ export function datesText(job, lang) {
 
 /** "26 days a month" (when the job says so) or "6 days a week", read back word for word. */
 export function daysText(job, lang) {
+  // A short-term job or one event is read back with its dates, not "1 days a month".
+  if (job.duration && job.duration !== 'permanent' && job.start_date) return datesText(job, lang);
   if (job.days_month) return t('days_month', lang, { n: job.days_month });
   return t('days_week', lang, { n: workDaysOf(job).length });
 }

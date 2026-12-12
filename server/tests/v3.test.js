@@ -97,12 +97,26 @@ test('terms read-back: pay, shift, days and "no fee" are read word for word, and
   assert.ok(turns.some((t) => /never asks you for money/.test(t.text_en || '')), 'transcript keeps the no-money line');
 });
 
-test('terms read-back: a "no" is recorded and the call goes to review', async () => {
+test('terms read-back: a "no" re-asks only the line they name; a second "no" goes to review', async () => {
   const answers = [...GUARD_214];
-  answers[15] = 'नाही, पगार कमी आहे';
+  answers.splice(15, 1, 'नाही', 'पगार', 'नाही');
   const c = await lineCall(answers);
   assert.equal(c.state.answers.terms.ok, false);
-  assert.ok(c.state.review.includes('Did not accept the pay, shift or days'));
+  assert.equal(c.state.answers.terms.item, 'pay');
+  assert.ok(c.state.review.includes('Did not accept the pay'));
+  const bot = store.listTurns(c.id).filter((t) => t.speaker === 'bot');
+  assert.equal(bot.filter((t) => t.step === 'terms').length, 1, 'the whole read-back is not repeated');
+  assert.match(bot.find((t) => t.step === 'terms_item').text_en, /^The pay is 16,500 rupees a month\. Is that okay\?$/);
+});
+
+test('terms read-back: after a "no", a yes to the one line they named is saved with its time', async () => {
+  const answers = [...GUARD_214];
+  answers.splice(15, 1, 'नाही', 'शिफ्ट', 'हो, चालेल');
+  const c = await lineCall(answers);
+  assert.equal(c.state.answers.terms.ok, true);
+  assert.equal(c.state.answers.terms.rechecked, 'shift');
+  assert.ok(c.state.answers.terms.at > 0);
+  assert.ok(!c.state.review.some((r) => /accept/.test(r)));
 });
 
 test('"stop calling me" at any step: opted out, status not_looking', async () => {
@@ -352,4 +366,17 @@ test('calls for a job: masked until yes, with fit from the last call until this 
     assert.equal(open.locked, false);
     assert.ok(open.phone);
   }
+});
+
+test('a job paid by the day asks the daily pay and understands "fifteen hundred"', async () => {
+  const { extractPay } = await import('../engine/extract.js');
+  assert.equal(extractPay('पंद्रह सौ', 'hi', 'day').value, 1500);
+  assert.equal(extractPay('1500', 'en', 'day').value, 1500);
+  assert.equal(extractPay('16000', 'en').value, 16000);
+  assert.equal(extractPay('पंधराशे', 'mr', 'day').value, 1500);
+  assert.equal(extractPay('नऊशे', 'mr', 'day').value, 900);
+  const c = await lineCall(['हिंदी', 'मनोज', 'हडपसर', 'बाउंसर', '220', 'हाँ', 'हाँ', 'हाँ', '28', 'हाँ', 'हाँ', 'हाँ, क्लब में', 'हाँ, शादियों में भीड़ संभाली है', 'पंद्रह सौ', 'कभी भी'], { lang: 'hi' });
+  const ask = store.listTurns(c.id).find((t) => t.step === 'pay' && t.speaker === 'bot');
+  assert.match(ask.text_en, /daily pay/);
+  assert.equal(c.state.answers.pay.value, 1500);
 });

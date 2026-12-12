@@ -107,7 +107,7 @@ type "answer": the reply answers the question. "value" MUST be the short canonic
   Never guess. If the reply does not clearly give the answer, use "unclear". Never turn a "no" into a "yes".
 type "question": the candidate asks something about the job instead of answering. Put a short spoken answer (ONE simple
   sentence that answers only what was asked; the interviewer repeats its own question right after, so do not repeat it) in the candidate's language in "reply", using ONLY the job facts, and the English version in
-  "reply_en". If the facts do not cover it, say the recruiter will tell them at the interview. Never mention "facts" or
+  "reply_en". If the facts do not cover it, say you will ask the agency and let them know. Never mention "facts" or
   "data". If the reply both answers and asks, choose "answer".
 type "unclear": anything else; "value" is null.`;
 
@@ -147,7 +147,7 @@ At the end of the interview the candidate asked a question. Answer it using ONLY
 Return ONLY JSON: {"known": boolean, "reply": string, "reply_en": string}
 - "reply": one or two short, simple spoken sentences in the candidate's language. No lists, no symbols.
 - "reply_en": the same answer in English.
-- If the facts answer only part of the question, answer that part and say the recruiter will tell them the rest at the interview.
+- If the facts answer only part of the question, answer that part and say you will ask the agency about the rest and let them know.
 - If the facts do not answer it at all, set "known" to false. Never mention "facts" or "data".
 Never promise anything that is not in the facts (no extra pay, no guaranteed selection).`;
 

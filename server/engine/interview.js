@@ -58,11 +58,11 @@ const STEP_ORDER = ['language', 'name', 'consent', 'area', 'work', 'pick', 'pref
 const COLLECT_STEPS = new Set(['consent', 'area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'q1', 'q2', 'q3', 'pay', 'join']);
 
 // Progress bar on the call screen has 9 segments.
-const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, prefer: 1, dates: 2, shift: 2, aadhaar: 2, age: 3, read: 3, police: 3, readback: 3, correct: 3, q1: 4, q2: 4, q3: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, pool: 8, offer: 8, slot: 8, end: 9, g_work: 2, g_exp: 3, g_aadhaar: 4, g_age: 5, g_pay: 6, g_join: 7 };
+const PROGRESS = { language: 0, name: 0, consent: 0, area: 1, work: 1, pick: 1, prefer: 1, dates: 2, shift: 2, aadhaar: 2, age: 3, read: 3, police: 3, readback: 3, correct: 3, q1: 4, q2: 4, q3: 4, pay: 5, join: 5, other_roles: 6, travel: 6, questions: 7, terms: 7, terms_which: 7, terms_item: 7, pool: 8, offer: 8, slot: 8, end: 9, g_work: 2, g_exp: 3, g_aadhaar: 4, g_age: 5, g_pay: 6, g_join: 7 };
 export const PROGRESS_STEPS = 9;
 
 // Which steps expect a yes/no answer (the UI shows quick-reply buttons for these).
-const YESNO_STEPS = new Set(['consent', 'dates', 'shift', 'aadhaar', 'read', 'police', 'readback', 'offer', 'slot', 'other_roles', 'terms', 'pool', 'g_aadhaar']);
+const YESNO_STEPS = new Set(['consent', 'dates', 'shift', 'aadhaar', 'read', 'police', 'readback', 'offer', 'slot', 'other_roles', 'terms', 'terms_item', 'pool', 'g_aadhaar']);
 
 // Kinds of work ("families"): a caller asks for security, not for "security supervisor".
 const FAMILY_OF = { security_guard: 'security', security_supervisor: 'security', housekeeping: 'housekeeping', picker: 'warehouse', packer: 'warehouse', loader: 'warehouse', warehouse: 'warehouse', delivery_rider: 'delivery' };
@@ -215,6 +215,10 @@ export function promptFor(state, ctx) {
       return bot(state, m === 'yesno' ? 'travel_yesno' : 'travel_ask', both, { expect });
     case 'terms':
       return bot(state, m === 'ask' ? 'terms_ask' : 'terms_simpler', both, { expect, kind: 'terms' });
+    case 'terms_which':
+      return bot(state, 'terms_which', both, { expect: 'free' });
+    case 'terms_item':
+      return bot(state, `terms_line_${state.termsItem || 'pay'}`, both, { expect, kind: 'terms' });
     case 'pool':
       return bot(state, 'pool_ask', both, { expect });
     case 'consent':
@@ -243,8 +247,11 @@ export function promptFor(state, ctx) {
       if (m !== 'ask') return bot(state, 'q_simpler', both, { expect });
       return botRaw(state, state.step, q[state.lang] || q.en, q.en, { expect });
     }
-    case 'pay':
-      return bot(state, m === 'ask' ? 'pay_ask' : 'pay_simpler', both, { expect });
+    case 'pay': {
+      // A job paid by the day asks the daily amount (a one-night event is not paid by the month).
+      const day = job?.pay_unit === 'day';
+      return bot(state, m === 'ask' ? (day ? 'pay_ask_day' : 'pay_ask') : (day ? 'pay_simpler_day' : 'pay_simpler'), both, { expect });
+    }
     case 'join':
       return bot(state, m === 'ask' ? 'join_ask' : m === 'simpler' ? 'join_simpler' : 'join_yesno', both, { expect });
     case 'questions':
@@ -417,6 +424,35 @@ function escalate(state, hasYesNoFallback) {
   else if (state.tries === 2 && hasYesNoFallback) state.mode = 'yesno';
   else return false; // asked twice (or the yes/no fallback was tried): move on, never a loop
   return true;
+}
+
+// Which line of the job read-back the worker says is not okay.
+const TERMS_ITEMS = [
+  ['pay', /pay|salary|money|rupee|पगार|तनख्वाह|तनखा|पैसे|सैलरी|वेतन|रुपय/i],
+  ['shift', /shift|time|timing|night|hour|शिफ्ट|समय|टाइम|वेळ|रात|दिवसपाळी|रात्रपाळी|घंटे|तास/i],
+  ['days', /day|week|off|leave|holiday|दिन|दिवस|छुट्टी|सुट्टी|हफ्त|हफ़्त|आठवड|तारीख/i],
+];
+export function termsItem(text) {
+  const hit = TERMS_ITEMS.find(([, re]) => re.test(String(text || '')));
+  return hit ? hit[0] : null;
+}
+const TERMS_REVIEW = { pay: 'Did not accept the pay', shift: 'Did not accept the shift', days: 'Did not accept the work days' };
+function termsRefused(s, messages, item, at, text) {
+  s.answers.terms = { ok: false, at, text, item };
+  addReview(s, TERMS_REVIEW[item] || 'Did not accept the pay, shift or days');
+  messages.push(bot(s, 'terms_no', {}));
+  goTo(s, 'pool');
+}
+
+// Steps whose answer decides something (a must-have, the read-back, consent, a booked slot).
+const DECIDING = new Set(['language', 'work', 'pick', 'area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'readback', 'terms', 'consent', 'slot']);
+/**
+ * The input for a step the phone agent did not capture, when its answers are replayed. A deciding step
+ * gets silence (never a "no" that fails a must-have, never an invented "yes"); anything else is "not given",
+ * which a yes-or-no step hears as no (no consent for other jobs, no other job offered).
+ */
+export function missingAnswer(step, confidence = 0.9) {
+  return DECIDING.has(step) ? { silence: true } : { text: 'not given', confidence };
 }
 
 function addReview(state, reason) {
@@ -633,14 +669,14 @@ function applyPending(s, ctx) {
 }
 
 /** Did the rules already find something usable for this step? (Then the answer is not an aside.) */
-function rulesHeardAnswer(s, text, lang) {
+function rulesHeardAnswer(s, text, lang, unit = 'month') {
   const yn = extractYesNo(text);
   const ynHit = yn.value !== null || yn.confidence > 0;
   if (s.mode === 'yesno') return ynHit;
   switch (s.step) {
     case 'area': return !!extractArea(text).value;
     case 'age': return !!extractAge(text, lang).value;
-    case 'pay': return !!extractPay(text, lang).value;
+    case 'pay': return !!extractPay(text, lang, unit).value;
     case 'join': return !!extractJoinDate(text).value;
     case 'slot': return ynHit || extractChoice(text, [[], []]) !== null || !!extractJoinDate(text).value;
     case 'q1': case 'q2': case 'q3': return false; // free answers: only the model can tell an answer from a question
@@ -875,7 +911,8 @@ export function respond(state, input, ctx) {
   }
 
   // ---- "repeat that, please"
-  const aiRepeat = ai?.intent === 'repeat' && !rulesHeardAnswer(s, text, lang);
+  const payUnit = currentJob(s, ctx)?.pay_unit === 'day' ? 'day' : 'month';
+  const aiRepeat = ai?.intent === 'repeat' && !rulesHeardAnswer(s, text, lang, payUnit);
   if ((wantsRepeat(text) || aiRepeat) && !(s.step === 'questions' && extractTopics(text).length)) {
     candidate.text_en = candidate.text_en || 'Could you repeat that?';
     if (s.mode === 'ask') s.mode = 'simpler';
@@ -915,7 +952,7 @@ export function respond(state, input, ctx) {
   const phraseQuestion = !!turn && extractTopics(text).some((tp) => ['work', 'location', 'documents'].includes(tp));
   const asideOk = ai?.intent === 'offtopic' || phraseQuestion || (ai?.intent === 'question' && (scripted.length || !input.agentAvailable));
   if (ai && asideOk && ASIDE_STEPS.has(s.step) && currentJob(s, ctx)
-    && (s.asides || 0) < MAX_ASIDES && !rulesHeardAnswer(s, text, lang)) {
+    && (s.asides || 0) < MAX_ASIDES && !rulesHeardAnswer(s, text, lang, payUnit)) {
     s.asides = (s.asides || 0) + 1;
     let reply;
     if (ai.intent === 'question' || phraseQuestion) {
@@ -947,7 +984,9 @@ export function respond(state, input, ctx) {
   const fromAi = (r, value) => (r.value && conf(r) >= LOW_CONFIDENCE) || value === null ? r : { value, confidence: AI_CONFIDENCE, via: 'ai' };
   const areaOf = () => fromAi(extractArea(text), ai?.area ?? null);
   const ageOf = () => fromAi(extractAge(text, lang), ai?.number >= 14 && ai?.number <= 80 ? ai.number : null);
-  const payOf = () => fromAi(extractPay(text, lang), ai?.number >= 1000 && ai?.number <= 200000 ? ai.number : null);
+  const payOf = () => (payUnit === 'day'
+    ? fromAi(extractPay(text, lang, 'day'), ai?.number >= 200 && ai?.number <= 5000 ? ai.number : null)
+    : fromAi(extractPay(text, lang), ai?.number >= 1000 && ai?.number <= 200000 ? ai.number : null));
   const joinOf = () => fromAi(extractJoinDate(text), ai?.join ?? null);
   const job = currentJob(s, ctx);
   let missed = false; // true when the rules could not understand this answer (the AI agent may help)
@@ -1369,9 +1408,13 @@ export function respond(state, input, ctx) {
       const openFams = familiesOf(openJobs(s, ctx));
       const yn = yesNo();
       const at = input.at ?? Date.now();
-      const note = (fams) => {
+      const note = (named) => {
+        // "No, only electrician work": the work they named on the last turn, when this turn names none.
+        const before = (s.answers.work?.roles || []).filter((r) => r !== 'any' && !openFams.includes(r));
+        const fams = named.length ? named : yn.value === false ? before : named;
         // A plain "no" keeps the work they named before ("driver"); new words replace it.
-        const keep = !fams.length && s.answers.wantedWork?.text && (yn.value === false || normalize(text).split(' ').length < 2);
+        // A role they named before ("electrician") is kept when they only repeat their wish.
+        const keep = !fams.length && s.answers.wantedWork?.text && (s.answers.wantedWork.roles?.length || yn.value === false || normalize(text).split(' ').length < 2);
         s.answers.wantedWork = keep ? s.answers.wantedWork : { roles: fams, text, at };
         if (fams.length) s.answers.work = { ...(s.answers.work || {}), roles: fams, text };
         const mk = (l) => ({ wanted: familyText(fams, l, 'or') });
@@ -1456,10 +1499,39 @@ export function respond(state, input, ctx) {
         break;
       }
       if (extracted.value === false && conf(extracted) >= LOW_CONFIDENCE) {
+        // First "no": ask which line is not okay, then repeat only that line.
         s.answers.terms = { ok: false, at, text };
-        addReview(s, 'Did not accept the pay, shift or days');
-        messages.push(bot(s, 'terms_no', {}));
+        goTo(s, 'terms_which');
+        break;
+      }
+      retryOr(false, () => {
+        s.answers.terms = { ok: null, at, text };
+        addReview(s, 'Terms read-back not confirmed');
         goTo(s, 'pool');
+      });
+      break;
+    }
+    case 'terms_which': {
+      const item = termsItem(text);
+      if (item) {
+        s.termsItem = item;
+        goTo(s, 'terms_item');
+        break;
+      }
+      retryOr(false, () => termsRefused(s, messages, null, input.at ?? Date.now(), text));
+      break;
+    }
+    case 'terms_item': {
+      extracted = yesNo();
+      const at = input.at ?? Date.now();
+      if (extracted.value === true && conf(extracted) >= LOW_CONFIDENCE) {
+        s.answers.terms = { ok: true, at, text, rechecked: s.termsItem };
+        goTo(s, 'pool');
+        break;
+      }
+      if (extracted.value === false && conf(extracted) >= LOW_CONFIDENCE) {
+        // A second "no" goes to review; the other lines are not read again.
+        termsRefused(s, messages, s.termsItem, at, text);
         break;
       }
       retryOr(false, () => {

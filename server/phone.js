@@ -8,7 +8,7 @@
 
 import * as store from './db.js';
 import { ctxFor, finalize, findJob, jobSummary } from './service.js';
-import { respond, start } from './engine/interview.js';
+import { missingAnswer, respond, start } from './engine/interview.js';
 import { slotText } from './engine/i18n.js';
 
 const LANG_NAME = { hi: 'Hindi', mr: 'Marathi', en: 'English' };
@@ -58,12 +58,12 @@ const given = (v) => v !== undefined && v !== null && String(v).trim() !== '' &&
 function answerFor(state, v) {
   const pick = (...keys) => keys.map((k) => v[k]).find(given) ?? null;
   switch (state.step) {
-    case 'consent': return pick('consent') ?? 'yes'; // they picked up and the agent carried on
+    case 'consent': return pick('consent');
     case 'area': return state.mode === 'yesno' ? pick('lives_nearby') : pick('candidate_area', 'area');
     case 'shift': return pick('shift_ok', 'night_shift_ok');
     case 'aadhaar': return pick('has_aadhaar', 'aadhaar');
     case 'age': return state.mode === 'yesno' ? pick('is_adult') : pick('age');
-    case 'readback': return 'yes'; // the phone agent confirms answers in its own words
+    case 'readback': return pick('readback_ok');
     case 'q1': return pick('role_answer_1');
     case 'q2': return pick('role_answer_2');
     case 'q3': return pick('role_answer_3');
@@ -71,10 +71,10 @@ function answerFor(state, v) {
     case 'join': return pick('join_date');
     case 'questions': return pick('candidate_questions') ?? 'no';
     case 'offer': return pick('accept_other_job') ?? 'no';
-    case 'slot': return pick('interview_slot') ?? 'yes';
-    case 'language': return pick('language') ?? 'not given';
-    case 'work': return pick('job_number', 'work_type') ?? 'any job';
-    case 'pick': return pick('job_number', 'job_choice') ?? 'any job';
+    case 'slot': return pick('interview_slot');
+    case 'language': return pick('language');
+    case 'work': return pick('job_number', 'work_type');
+    case 'pick': return pick('job_number', 'job_choice');
     case 'prefer': return pick('preferred_work', 'work_type') ?? 'no';
     case 'other_roles': return pick('other_roles_ok', 'open_to_other_roles');
     case 'travel': return pick('travel_km');
@@ -117,10 +117,14 @@ export function applyPhoneResult(id, payload, now = Date.now()) {
   const ctx = ctxFor(c.job_id);
   let { state } = start(c.state, ctx);
   if (yes(vars.wants_human)) state = respond(state, { action: 'human' }, ctx).state;
+  let missing = false;
   for (let i = 0; i < 120 && !state.done; i++) {
     const text = answerFor(state, vars);
-    state = respond(state, given(text) ? { text: String(text).slice(0, 300), confidence: 0.95 } : { text: 'not given', confidence: 0.95 }, ctx).state;
+    // A missing answer is silence: never a "no" that fails a must-have, never an invented "yes".
+    if (!given(text)) missing = true;
+    state = respond(state, given(text) ? { text: String(text).slice(0, 300), confidence: 0.95 } : missingAnswer(state.step, 0.95), ctx).state;
   }
+  if (missing && !state.review.includes('Rebuilt from agent variables')) state.review.push('Rebuilt from agent variables');
   for (let i = 0; i < 2 && !state.done; i++) state = respond(state, { silence: true }, ctx).state;
 
   // The real conversation (English transcript from Sarvam) is what the recruiter reads and replays.
