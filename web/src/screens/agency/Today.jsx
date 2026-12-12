@@ -204,7 +204,7 @@ function TodayInner() {
 
           <section className="card" aria-labelledby="oj" style={{ marginBottom: 20 }}>
             <div className="card-head"><h2 id="oj">{t('Open jobs')}</h2></div>
-            <table className="tbl">
+            <div className="tbl-wrap"><table className="tbl">
               <thead><tr><th>{t('Job')}</th><th>{t('Filled')}</th><th className="r">{t('Calls this week')}</th><th className="r">{t('Shortlisted')}</th><th className="r">{t('Interviews booked')}</th><th>{t('Last call')}</th><th /></tr></thead>
               <tbody>
                 {d.jobs.map((j) => (
@@ -228,7 +228,7 @@ function TodayInner() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </section>
 
           <div className="grid-2e" style={{ marginBottom: 20 }}>

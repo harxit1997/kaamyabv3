@@ -64,6 +64,8 @@
 .needs li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 24px; border-top: 1px solid var(--border); }
 .needs .t { font-weight: 500; }
 .needs .s { color: var(--muted); font-size: 14px; margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+/* Wide tables scroll sideways inside their card instead of cutting off the last column. */
+.tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
 .tbl th { text-align: left; font-weight: 500; color: var(--muted); font-size: 14px; padding: 12px 24px; border-top: 1px solid var(--border); }
 .tbl td { padding: 16px 24px; border-top: 1px solid var(--border); vertical-align: middle; }
@@ -788,3 +790,6 @@
 .flow li.now .n { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
 .flow li.ours.now .n { background: var(--accent); border-color: var(--accent); }
 @media (max-width: 1100px) { .flow.flow-3 { grid-template-columns: 1fr; } }
+
+/* Narrower laptops: tighter cells so most tables fit without scrolling. */
+@media (max-width: 1280px) { .tbl th { padding: 10px 14px; } .tbl td { padding: 12px 14px; } .tbl tr.grp td { padding: 8px 14px; } .tbl-foot { padding: 12px 14px 16px; } }

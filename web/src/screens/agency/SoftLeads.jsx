@@ -319,7 +319,7 @@ export function ForJob({ jobId: wanted, onPick }) {
                       {warn && <div className="pick-warn" role="status">{warn}</div>}
                     </div>
                   )}
-                  <table className="tbl">
+                  <div className="tbl-wrap"><table className="tbl">
                     <thead><tr>{tab !== 'called' && <th style={{ width: 40 }}><input type="checkbox" className="chk" aria-label={t('Select all')} title={t('Select all')} checked={allPicked} ref={(el) => { if (el) el.indeterminate = shownPicked > 0 && !allPicked; }} onChange={toggleAll} disabled={callable.length === 0} /></th>}<th>{t('Worker')}</th><th>{t('Lives in')}</th><th className="r" title={t("How many of this job's must-haves they meet, from their last call")}>{t('Fit')}</th><th className="r" title={t('How keen they sounded on their last call')}>{t('Intent')}</th><th className="r" title={t('The last time they spoke to Kaamyab and said they want work')}>{t('Last checked in')}</th></tr></thead>
                     <tbody>
                       {rows.map((r) => (
@@ -338,7 +338,7 @@ export function ForJob({ jobId: wanted, onPick }) {
                         </td></tr>
                       )}
                     </tbody>
-                  </table>
+                  </table></div>
                   {tab !== 'called' && <p className="tbl-foot">{t("Best fit first. Fit: how many of this job's must-haves they meet. Intent: how keen they sounded. Both are estimates from their last call.")}</p>}
                 </section>
               </div>
@@ -585,7 +585,7 @@ function Trades({ kind = 'skilled', shop = false }) {
                       {warn && <div className="pick-warn" role="status">{warn}</div>}
                     </div>
                   )}
-                  <table className="tbl">
+                  <div className="tbl-wrap"><table className="tbl">
                     <thead><tr>{!results && <th style={{ width: 40 }}><input type="checkbox" className="chk" aria-label={t('Select all')} title={t('Select all')} checked={allPicked} ref={(el) => { if (el) el.indeterminate = shownPicked > 0 && !allPicked; }} onChange={toggleAll} disabled={callable.length === 0} /></th>}<th>{t('Worker')}</th><th>{t('Lives in')}</th><th className="r" title={t('Expected pay')}>{t('Pay')}</th><th className="r" title={t('The last time they spoke to Kaamyab and said they want work')}>{tab === 'called' ? t('Kaamyab call') : t('Last checked in')}</th></tr></thead>
                     <tbody>
                       {rows.map((w) => (
@@ -601,7 +601,7 @@ function Trades({ kind = 'skilled', shop = false }) {
                         <tr><td colSpan={results ? 4 : 5} style={{ color: 'var(--muted)' }}>{tab === 'called' && !shop ? t('Kaamyab has not called anyone here yet.') : shop ? t('Everyone here has been called. See how it went on Call results.') : t('Everyone here has been called. See how it went on the Called tab.')}</td></tr>
                       )}
                     </tbody>
-                  </table>
+                  </table></div>
                 </section>
               </div>
 

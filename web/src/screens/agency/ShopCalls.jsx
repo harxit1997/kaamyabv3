@@ -69,7 +69,7 @@ function CallsInner() {
             </div>
           </div>
           <section className="card">
-            <table className="tbl">
+            <div className="tbl-wrap"><table className="tbl">
               <thead><tr><th>{t('Worker')}</th><th>{t('What Kaamyab offered')}</th><th>{t('What happened')}</th><th>{t('Phone number')}</th><th className="r">{t('Called')}</th><th aria-hidden="true" /></tr></thead>
               <tbody>
                 {rows.map((l) => (
@@ -84,7 +84,7 @@ function CallsInner() {
                 ))}
                 {rows.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--muted)' }}>{calls.length ? t('Nobody here.') : <>{t('Kaamyab has not called anyone for you yet.')} <Link className="link-accent" to="/shop/leads">{t('Find workers on Kaamyab leads')}</Link></>}</td></tr>}
               </tbody>
-            </table>
+            </table></div>
           </section>
         </>
       )}

@@ -63,7 +63,7 @@ function Inner() {
 
       <div className="grid-2">
         <section className="card">
-          <table className="tbl">
+          <div className="tbl-wrap"><table className="tbl">
             <thead><tr><th>{t('When')}</th><th>{t('What happened')}</th><th>{t('Job')}</th><th>{t('Result')}</th></tr></thead>
             <tbody>
               {d.events.map((e) => {
@@ -89,7 +89,7 @@ function Inner() {
               })}
               {d.events.length === 0 && <tr><td colSpan={4} style={{ color: 'var(--muted)' }}>{t('No calls with your agency yet. Select them on Kaamyab leads to have Kaamyab call them.')}</td></tr>}
             </tbody>
-          </table>
+          </table></div>
           <p className="tbl-foot">{t('Newest first. Only calls about your own jobs are shown.')}</p>
         </section>
 

@@ -76,7 +76,7 @@ function Inner() {
 
           <section className="card">
             <div className="card-head"><h2>{t('Where callers heard about this job')}</h2><span className="meta">{t(d.totalCalls === 1 ? 'Job {n} · last 7 days · 1 call' : 'Job {n} · last 7 days · {calls} calls', { n: d.job.number, calls: d.totalCalls })}</span></div>
-            <table className="tbl">
+            <div className="tbl-wrap"><table className="tbl">
               <thead><tr><th>{t('Heard on')}</th><th style={{ width: '50%' }}>{t('Calls')}</th><th className="r">{t('Shortlisted')}</th><th className="r">{t('Joined')}</th></tr></thead>
               <tbody>
                 {d.sources.map((s, i) => (
@@ -88,14 +88,14 @@ function Inner() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </section>
 
           {d.byRole?.length > 0 && (
             <section className="card" style={{ marginTop: 16 }}>
               <div className="card-head"><h2>{t('Best places to share, by kind of work')}</h2><span className="meta">{t('Your callers, last 90 days')}</span></div>
               <p className="card-sub" style={{ margin: '0 20px 12px' }}>{t('Kaamyab asks every caller where they got the number, so you know where each kind of worker looks for jobs.')}</p>
-              <table className="tbl">
+              <div className="tbl-wrap"><table className="tbl">
                 <thead><tr><th>{t('Work')}</th><th>{t('Most callers heard on')}</th><th>{t('Next')}</th><th className="r">{t('Calls')}</th></tr></thead>
                 <tbody>
                   {d.byRole.map((r) => (
@@ -107,7 +107,7 @@ function Inner() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </section>
           )}
         </>

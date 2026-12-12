@@ -54,7 +54,7 @@ function Inner() {
         <section className="card">
           {rows.length === 0 && <p className="card-sub" style={{ padding: 24 }}>{q ? t('No callers match that search.') : t('No callers yet.')}</p>}
           {rows.length > 0 && (
-            <table className="tbl">
+            <div className="tbl-wrap"><table className="tbl">
               <thead><tr><th>{t('Caller')}</th><th>{t('Job')}</th><th>{t('Status')}</th><th>{t('Called')}</th></tr></thead>
               <tbody>
                 {rows.filter((r) => !status || r.status === status).map((r) => (
@@ -69,7 +69,7 @@ function Inner() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </section>
       )}
