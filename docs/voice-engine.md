@@ -94,7 +94,7 @@ Two real calls went wrong: a caller corrected his name two questions later and i
 - **Day-paid work** (banquet, events) is asked as pay per day in the general questions too.
 - **The speaking check** now also rejects a line that claims something was saved or corrected, or that there are no openings, when the engine line does not say so.
 
-**For the agency:** two views. **Jobs** lists callers under each job. **Callers** lists every call to the line with the flag "Listed job?": Yes opens the caller under that job; No opens their profile card (what they want, experience, area, Aadhaar, age, expected pay), labelled "Wanted other work", never "Not fit". Filters: Everyone / Interested in a listed job / Wanted other work, one job, status. Today has a "Wanted other work" card that links to Callers. These callers never appear in this agency's Kaamyab leads; other agencies and shops find them in the network if they agreed to more calls and named work Kaamyab knows (`allCallers`, `generalProfile` in `server/agency.js`).
+**For the agency:** two views. **Jobs** lists callers under each job. **Callers** has two tabs: Interested in a listed job (job, must-haves met, distance, pay, start, status; opens the caller under that job) and Wanted other work (what they want, experience, Aadhaar, age, pay, start, more calls; opens their profile card, labelled "Wanted other work", never "Not fit"). Today has a "Wanted other work" card that links to Callers. These callers never appear in this agency's Kaamyab leads; other agencies and shops find them in the network if they agreed to more calls and named work Kaamyab knows (`allCallers`, `generalProfile` in `server/agency.js`).
 
 ## 5. How it was tested
 

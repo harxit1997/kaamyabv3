@@ -250,6 +250,18 @@ export function generalProfile(c) {
 const wantedOther = (c) => c.called_at && !c.lead_request_id && c.state?.flow === 'line' && !(c.rematch_job_id || c.job_id)
   && !['calling', 'on_call'].includes(c.status) && c.state?.endReason !== 'wrong_number';
 
+/** What a job's call captured, for the Callers list: must-haves met, distance, expected pay, start. */
+function jobCallFacts(c, j) {
+  const a = c.state?.answers || {};
+  const fit = c.scorecard?.fit;
+  return {
+    must: fit && fit.total ? { met: fit.met, total: fit.total } : null,
+    km: a.area?.key ? distanceKm(AREA_BY_KEY[a.area.key], AREA_BY_KEY[j.area_key]) : null,
+    pay: a.pay?.value ? { value: a.pay.value, unit: j.pay_unit === 'day' ? 'day' : 'month' } : null,
+    join: a.join?.text || null,
+  };
+}
+
 /** Callers to this agency's line who wanted none of its open jobs, newest first, one row per caller. */
 export function otherWorkCallers(agencyId) {
   const seen = new Set();
@@ -282,9 +294,14 @@ export function allCallers(agencyId, { q = '' } = {}) {
         status: placed.has(c.id) ? 'Joined' : !j && c.status === 'not_fit' ? 'Wanted other work' : STATUS[c.status] || c.status,
         wanted: wanted.length ? wanted.join(', ') : null,
         summary: c.summary || '',
-        // "Interested in a listed job?": yes opens them under that job; no opens their profile card.
+        // Callers has two tabs. Interested in a listed job: opens them under that job, with what the
+        // job's call asks (must-haves met, distance, pay, start). Wanted other work: opens their
+        // profile card, with what the general questions ask.
         listed: !!j,
         profile: j ? null : generalProfile(c),
+        jobCall: j ? jobCallFacts(c, j) : null,
+        // How the call ended, for the Wanted other work tab (every row there wanted other work).
+        call: j ? null : { not_fit: 'Finished', callback: 'Ended early', review: 'Asked for a person', on_call: 'On the call', calling: 'On the call' }[c.status] || 'Finished',
       };
     });
 }

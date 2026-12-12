@@ -243,7 +243,7 @@ function TodayInner() {
             <section className="card" aria-labelledby="wt">
               <div className="card-head">
                 <h2 id="wt">{t('Wanted other work')}</h2>
-                {d.otherWorkCount > 0 && <Link className="link-accent" to="/admin/callers?listed=no">{t('See all {n}', { n: d.otherWorkCount })}</Link>}
+                {d.otherWorkCount > 0 && <Link className="link-accent" to="/admin/callers?tab=other">{t('See all {n}', { n: d.otherWorkCount })}</Link>}
               </div>
               {d.otherWork.length === 0 && <p className="card-sub" style={{ padding: '0 24px 20px' }}>{t('Every caller picked one of your jobs.')}</p>}
               {d.otherWork.length > 0 && (

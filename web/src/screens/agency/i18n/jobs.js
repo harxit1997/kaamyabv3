@@ -196,6 +196,12 @@ export default {
   'Hire from the Kaamyab network: workers who called you or other agencies before and said they want work. Kaamyab calls the ones you pick; you get their number when they say yes.': { hi: 'Kaamyab नेटवर्क से भर्ती करें: वे कामगार जिन्होंने पहले आपको या दूसरी एजेंसियों को कॉल किया और कहा कि उन्हें काम चाहिए। आप जिन्हें चुनें, Kaamyab उन्हें कॉल करता है; हाँ कहने पर आपको उनका नंबर मिलता है।', mr: 'Kaamyab नेटवर्कमधून भरती करा: ज्या कामगारांनी आधी तुम्हाला किंवा इतर एजन्सींना कॉल केला आणि काम हवं असं सांगितलं. तुम्ही निवडलेल्यांना Kaamyab कॉल करतं; ते हो म्हणाले की तुम्हाला त्यांचा नंबर मिळतो.' },
   // Callers view, and callers who wanted none of the open jobs (Today card, caller page)
   'Callers': { hi: 'कॉल करने वाले', mr: 'कॉल करणारे' },
+  'Finished': { hi: 'पूरा हुआ', mr: 'पूर्ण झाला' },
+  'Ended early': { hi: 'बीच में कटा', mr: 'मध्येच कट झाला' },
+  'Distance': { hi: 'दूरी', mr: 'अंतर' },
+  '{met} of {total} met': { hi: '{total} में से {met} पूरी', mr: '{total} पैकी {met} पूर्ण' },
+  '{km} km': { hi: '{km} किमी', mr: '{km} किमी' },
+  'More calls': { hi: 'और कॉल', mr: 'आणखी कॉल' },
   'Everyone who called your hiring line. Open a caller to see their answers and the call.': { hi: 'जिन्होंने भी आपकी भर्ती लाइन पर कॉल किया। जवाब और कॉल देखने के लिए किसी पर क्लिक करें।', mr: 'ज्यांनी तुमच्या भरती लाइनवर कॉल केला ते सर्व. उत्तरं आणि कॉल पाहण्यासाठी कोणावरही क्लिक करा.' },
   'Interested in a listed job': { hi: 'लिस्ट की नौकरी चाहिए', mr: 'यादीतली नोकरी हवी' },
   'Interested in a listed job?': { hi: 'लिस्ट की नौकरी चाहिए?', mr: 'यादीतली नोकरी हवी?' },
