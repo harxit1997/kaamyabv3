@@ -60,7 +60,7 @@ function Inner() {
         <>
           <button type="button" className="back-pill" style={{ marginBottom: 16 }} onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate(`/admin/jobs/${id}/candidates`))}><ChevronLeft size={18} /> {t('Back')}</button>
           <div className="ag-head">
-            <div><div className="crumb"><span className="num-tag">{d.job.number}</span>{d.job.label}</div><h1>{t('Calls to past callers')}</h1></div>
+            <div><div className="crumb"><span className="num-tag">{d.job.number}</span>{d.job.label}</div><h1>{t('Kaamyab calls for this job')}</h1></div>
           </div>
           <div className="kpis">
             <div className="kpi"><div className="k">{t('Requested')}</div><div className="v">{list.length}</div><div className="s">{t('Leads for job {num}', { num: d.job.number })}</div></div>

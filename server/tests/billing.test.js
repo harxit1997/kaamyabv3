@@ -88,19 +88,17 @@ test('contact balance: each use takes from the oldest live purchase; a purchase 
   assert.equal(contactBalance([{ at: t0, contacts: 10 }], [t0 + 40 * DAY], t0 + DAY).left, 10);
 });
 
-test('calling network workers needs contacts; own past callers are free; calling the same worker again is free', () => {
+test('calling network workers needs contacts; calling the same worker again is free', () => {
   const ag = 'quickstaff';
   const { own, network } = net.softLeads(ag, 'job-214');
-  assert.ok(network.length >= 2 && own.length >= 1, 'seed has own and network leads for 214');
+  assert.ok(network.length >= 2, 'seed has network leads for 214');
+  assert.equal(own.length, 0, "the agency's own callers are under its jobs, never in the network");
   assert.equal(contactsView(ag).left, 3, '3 free contacts to try the network');
   // Use up the free ones elsewhere; then a network worker cannot be called.
   for (let i = 0; i < 3; i++) net.logBilling(ag, 'contact_used', `job-x:w${i}`, 0, Date.now());
   assert.equal(contactsView(ag).left, 0);
   assert.throws(() => callLeads(ag, 'job-214', [network[0].id]), (e) => e.status === 402);
   assert.equal(net.softLeads(ag, 'job-214').network.length, network.length, 'refused: nobody was called');
-  // Own callers need no contacts.
-  assert.equal(callLeads(ag, 'job-214', [own[0].id]).length, 1);
-  assert.equal(contactsView(ag).left, 0);
   // Buy 10, call two network workers: 2 used.
   assert.throws(() => buyContacts(ag, 'c999'), /Unknown plan/);
   assert.equal(buyContacts(ag, 'c10').left, 10);
@@ -112,6 +110,17 @@ test('calling network workers needs contacts; own past callers are free; calling
   // Too many picked for what is left: the whole request is refused.
   const rest = net.softLeads(ag, 'job-214').network.map((r) => r.id);
   if (rest.length > 8) assert.throws(() => callLeads(ag, 'job-214', rest), (e) => e.status === 402);
+});
+
+test("the network never lists a worker who called this agency's hiring line", () => {
+  const direct = net.directCallers('quickstaff');
+  assert.ok(direct.size > 0, 'the seed has direct callers');
+  for (const j of ['job-214', 'job-215', 'job-216']) {
+    const { network } = net.softLeads('quickstaff', j);
+    assert.ok(network.every((r) => !direct.has(r.id) && r.source === 'network'));
+  }
+  const { workers } = net.tradeLeads('quickstaff');
+  assert.ok(workers.every((w) => w.call || !direct.has(w.id)));
 });
 
 test('fit warning: names the must-have most callers fail, only when fewer than 1 in 3 pass', () => {

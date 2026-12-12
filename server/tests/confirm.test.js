@@ -298,9 +298,14 @@ test('lead call: an unclear answer is asked once more in simpler words, then the
 
 /** A lead request for job 214 with its availability call, run as on the phone. */
 function leadCall(answers) {
-  const job = 'job-214';
-  const { own, network } = net.softLeads('quickstaff', job);
-  const lead = [...own, ...network].find((x) => !net.leadRequestsForJob('quickstaff', job).some((l) => l.name === x.name));
+  // The first open job that still has a network worker nobody called.
+  let job = null;
+  let lead = null;
+  for (const j of ['job-214', 'job-215', 'job-216', 'job-217', 'job-218', 'job-220', 'job-221']) {
+    const { network } = net.softLeads('quickstaff', j);
+    lead = network.find((x) => !net.leadRequestsForJob('quickstaff', j).some((l) => l.name === x.name));
+    if (lead) { job = j; break; }
+  }
   assert.ok(lead, 'a lead to call');
   const [lr] = net.requestLeads('quickstaff', job, [lead.id]);
   const call = cf.createLeadCall('quickstaff', lr.id);
@@ -308,27 +313,27 @@ function leadCall(answers) {
   cf.startCall(call.id);
   let r;
   for (const a of answers) r = cf.turn(call.id, { text: a });
-  return { lr: net.getLeadRequest(lr.id), worker: net.getWorker(lead.id), candidate: store.getCandidate(lr.candidate_id), r };
+  return { job, lr: net.getLeadRequest(lr.id), worker: net.getWorker(lead.id), candidate: store.getCandidate(lr.candidate_id), r };
 }
 
 test('lead call -> yes: the lead is accepted (number unlocks), the worker is marked available with the date', () => {
-  const { lr, worker, candidate, r } = leadCall(['हाँ', 'हाँ', 'सोमवार से']);
+  const { job, lr, worker, candidate, r } = leadCall(['हाँ', 'हाँ', 'सोमवार से']);
   assert.equal(r.done, true);
   assert.equal(lr.status, 'accepted');
   assert.equal(worker.availability.status, 'available');
   assert.ok(worker.availability.at > 0);
   assert.equal(candidate.status, 'review');
-  const row = net.leadRequestsForJob('quickstaff', 'job-214').find((x) => x.id === lr.id);
+  const row = net.leadRequestsForJob('quickstaff', job).find((x) => x.id === lr.id);
   assert.ok(row.phone, 'number unlocked');
   assert.equal(row.checked.status, 'available');
 });
 
 test('lead call -> not looking: the worker is not_available, out of soft leads, with the date checked', () => {
-  const { lr, worker } = leadCall(['नहीं']);
+  const { job, lr, worker } = leadCall(['नहीं']);
   assert.equal(lr.status, 'declined');
   assert.equal(worker.status, 'not_looking');
   assert.equal(worker.availability.status, 'not_available');
-  const { own, network } = net.softLeads('quickstaff', 'job-214');
+  const { own, network } = net.softLeads('quickstaff', job);
   assert.ok(![...own, ...network].some((x) => x.id === worker.id));
 });
 

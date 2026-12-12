@@ -52,7 +52,6 @@ function Inner() {
           <h1>{w.name}</h1>
           <div className="card-sub">{[w.roles.join(', '), w.experience ? t(w.experience === 1 ? '1 year' : '{n} years', { n: w.experience }) : null, w.area].filter(Boolean).join(' · ')}</div>
         </div>
-        <span className={`src-tag ${w.source === 'network' ? 'net' : ''}`}>{w.source === 'network' ? t('Called another agency') : t('Called you before')}</span>
       </div>
 
       <div className="kpis">

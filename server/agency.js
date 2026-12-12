@@ -32,7 +32,7 @@ export function agencyInfo(agencyId) {
 }
 
 // Where a caller heard about the job: their own answer on the call ("Where did you get this number?").
-// Every caller reaches us on the hiring line; Kaamyab's own calls (network, past callers) are not a source.
+// Every caller reaches us on the hiring line; Kaamyab's own calls to network workers are not a source.
 const SOURCE_LABEL = {
   whatsapp: 'WhatsApp', poster: 'Poster or banner', friend: 'Friend or relative', portal: 'Job portal or app', facebook: 'Facebook or Instagram',
   newspaper: 'Newspaper', agency: 'Agency office', other: 'Somewhere else', unknown: 'Not known',
@@ -470,7 +470,7 @@ export function candidatesForJob(agencyId, jobId) {
       pay: payLabel(j), openings: Number(j.openings) || 0, filled: byTab.joined.length, confirmed: byTab.joined.length + byTab.shortlisted.length,
     },
     counts, tabs: { ...byTab, new: rows.filter((r) => r.isNew) },
-    // Kaamyab-leads calls for this job (their own page: Calls to past callers).
+    // Kaamyab-leads calls for this job (their own page: Kaamyab calls for this job).
     leadCalls: store.db.prepare('SELECT COUNT(*) n FROM lead_requests WHERE agency_id = ? AND job_id = ?').get(agencyId, jobId).n,
   };
 }

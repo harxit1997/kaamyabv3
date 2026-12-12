@@ -4,7 +4,7 @@ import Shell from './Shell.jsx';
 import { ForJob } from './SoftLeads.jsx';
 import { useT } from './lang.jsx';
 
-// Hire from the Kaamyab network: past callers and workers who called other agencies, best fit first,
+// Hire from the Kaamyab network: workers open to work who never called this agency directly, best fit first,
 // for one job (?job=; else the open job with the most workers to call). Opened from the Jobs screen.
 export default function HireNetwork() {
   return <Shell><Inner /></Shell>;

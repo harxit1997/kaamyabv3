@@ -132,7 +132,7 @@ function SoftLeadsInner({ shop = false }) {
       <div className="ag-head">
         <div>
           <h1>{t('Kaamyab leads')}</h1>
-          <p>{shop ? t('Workers near you who called Kaamyab and are looking for work now.') : t('Workers who called Kaamyab and are looking for work now, from your past callers and the Kaamyab network.')}</p>
+          <p>{shop ? t('Workers near you who called Kaamyab and are looking for work now.') : t('Workers in the Kaamyab network who are looking for work now.')}</p>
         </div>
       </div>
       {/* One list: skilled and unskilled workers together, picked by role. */}
@@ -181,7 +181,7 @@ export function ForJob({ jobId: wanted, onPick }) {
     }).catch((e) => setError(e.message));
   }, [jobId]);
 
-  // Two tabs: To call (your past callers and other agencies' callers together, best fit first, then
+  // Two tabs: To call (Kaamyab network workers; this agency's own callers are under its jobs), best fit first, then
   // intent, filtered by check-in) and Called: see results (everyone Kaamyab already called for this job, with how the call went).
   const recent = (r) => !since || Date.now() - r.lastActive <= since * DAY;
   const called = d ? [...(d.called || [])].sort((a, b) => b.call.at - a.call.at) : [];
@@ -262,7 +262,7 @@ export function ForJob({ jobId: wanted, onPick }) {
       <ErrorBox error={error} />
       {lc.modal}
       {(!jobs || !summary) && !error && <Loading />}
-      {summary && summary.length === 0 && <p className="card-sub">{t('You have no open jobs. Add a job first; Kaamyab then finds past callers who fit it.')}</p>}
+      {summary && summary.length === 0 && <p className="card-sub">{t('You have no open jobs. Add a job first; Kaamyab then finds workers in the network who fit it.')}</p>}
       {summary && summary.length > 0 && (
         <>
           <StepCards steps={STEPS} on={onStep} />
@@ -345,7 +345,7 @@ export function ForJob({ jobId: wanted, onPick }) {
 
               {f ? (
                 <section className="card card-pad lead-side" aria-live="polite">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><h2 style={{ fontSize: 24 }}>{f.name}</h2><span className={`src-tag ${f.source === 'network' ? 'net' : ''}`}>{f.source === 'network' ? t('Called another agency') : t('Called you before')}</span></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><h2 style={{ fontSize: 24 }}>{f.name}</h2></div>
                   <div className="card-sub">{f.roles.join(', ')}{f.experience ? ` · ${t(f.experience === 1 ? '1 year' : '{n} years', { n: f.experience })}` : ''}</div>
                   <div className="kv">
                     <div><span className="k">{t('Lives in')}</span><span className="v">{f.area}{f.km !== null ? `, ${t('{km} km from {area}', { km: f.km, area: job?.area || '' })}` : ''}</span></div>
@@ -438,7 +438,7 @@ function Trades({ kind = 'skilled', shop = false }) {
   const jobById = (id) => (jobs || []).find((j) => j.id === id);
   const left = d?.contacts?.left ?? 0;
   const fee = rupees(d?.contacts?.yesFee || 499);
-  // Network workers need a contact each; calling one again is free; own past callers are free.
+  // Network workers need a contact each; calling one again is free.
   const needs = (ids) => ids.filter((id) => { const w = (d?.workers || []).find((x) => x.id === id); return w?.source === 'network' && !w.call; }).length;
   // A shop's yes has no job number; an agency's names the job.
   const said = (w, v) => (shop
@@ -607,7 +607,7 @@ function Trades({ kind = 'skilled', shop = false }) {
 
               {f ? (
                 <section className="card card-pad lead-side" aria-live="polite">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><h2 style={{ fontSize: 24 }}>{f.name}</h2>{!shop && <span className={`src-tag ${f.source === 'network' ? 'net' : ''}`}>{f.source === 'network' ? t('Called another agency') : t('Called you before')}</span>}</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><h2 style={{ fontSize: 24 }}>{f.name}</h2></div>
                   <div className="card-sub">{[f.trade, years(f.experience), LEVEL[f.level] ? t(LEVEL[f.level]) : null].filter(Boolean).join(' · ')}</div>
                   {f.phoneChecked && <span className="check-badge" style={{ marginTop: 10 }}><PhoneCall size={12} /> {t('Phone checked')}</span>}
                   {(skills.length > 0 || f.tools) && (

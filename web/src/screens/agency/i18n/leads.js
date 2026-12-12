@@ -275,4 +275,8 @@ export default {
   'See shortlist': { hi: 'शॉर्टलिस्ट देखें', mr: 'शॉर्टलिस्ट पहा' },
   'No answer.': { hi: 'जवाब नहीं मिला।', mr: 'उत्तर मिळालं नाही.' },
   'Not reached yet.': { hi: 'अभी बात नहीं हुई।', mr: 'अजून बोलणं झालं नाही.' },
+  'Workers in the Kaamyab network who are looking for work now.': { hi: 'Kaamyab नेटवर्क के कामगार जो अभी काम ढूँढ रहे हैं।', mr: 'Kaamyab नेटवर्कमधील कामगार जे आत्ता काम शोधत आहेत.' },
+  'You have no open jobs. Add a job first; Kaamyab then finds workers in the network who fit it.': { hi: 'आपकी कोई खुली नौकरी नहीं है। पहले नौकरी डालें; फिर Kaamyab नेटवर्क में फिट कामगार ढूँढता है।', mr: 'तुमची कोणतीही उघडी नोकरी नाही. आधी नोकरी टाका; मग Kaamyab नेटवर्कमधील फिट कामगार शोधतो.' },
+  'Kaamyab calls for this job': { hi: 'इस नौकरी के लिए Kaamyab के कॉल', mr: 'या नोकरीसाठी Kaamyab चे कॉल' },
+  'Each worker Kaamyab calls from the network uses 1 contact, whatever they answer. If they say yes, it is {fee} and you get their number and the full call.': { hi: 'नेटवर्क से Kaamyab जिस भी कामगार को कॉल करता है, उसमें 1 कॉन्टैक्ट लगता है, जवाब कुछ भी हो। हाँ कहने पर {fee} लगते हैं और आपको उनका नंबर और पूरा कॉल मिलता है।', mr: 'नेटवर्कमधून Kaamyab ज्या कामगाराला कॉल करतो त्यासाठी 1 कॉन्टॅक्ट लागतो, उत्तर काहीही असो. हो म्हटल्यास {fee} लागतात आणि तुम्हाला त्यांचा नंबर आणि पूर्ण कॉल मिळतो.' },
 };

@@ -7,7 +7,7 @@
 //   - A candidate counts when the engine shortlists them (status fit or rematched).
 //   - A worker from the Kaamyab network who says yes costs YES_FEE (₹499) and does not use the pack.
 //   - Calling a worker from the Kaamyab network needs a contacts plan (CONTACT_PLANS): each worker
-//     Kaamyab calls for a job uses 1 contact. The agency's own past callers are free to call.
+//     Kaamyab calls for a job uses 1 contact.
 //     Every agency gets FREE_CONTACTS (3) once, to try it; they do not run out.
 //   - Unused candidates carry over for one period (not from the free trial).
 //   - Past the pack: ₹100 per extra candidate, ₹25 per extra call.
@@ -207,7 +207,7 @@ export function buyContacts(agencyId, key, now = Date.now()) {
 
 /**
  * Kaamyab calls the picked workers about a job. Workers from the Kaamyab network need a contact each
- * (calling the same worker again for the same job is free); the agency's own past callers are free.
+ * (calling the same worker again for the same job is free).
  * Refuses the whole request (402) when there are too few contacts left.
  */
 export function callLeads(agencyId, jobId, workerIds, now = Date.now(), { any = false } = {}) {

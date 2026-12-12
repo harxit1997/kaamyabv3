@@ -480,7 +480,7 @@ admin.get('/jobs/:id/soft-leads', wrap((req, res) => res.json({ ...net.softLeads
 admin.post('/jobs/:id/lead-requests', wrap(async (req, res) => {
   const ids = Array.isArray(req.body?.workerIds) ? req.body.workerIds.map(String) : [];
   if (!ids.length) return res.status(400).json({ error: 'Pick at least one worker' });
-  // Workers from the Kaamyab network need a contact each (server/billing.js); own callers are free.
+  // Workers from the Kaamyab network need a contact each (server/billing.js).
   const made = billing.callLeads(AG(), req.params.id, ids);
   const browser = await callMadeLeads(AG(), made, req);
   res.status(201).json({ requested: made.length, skipped: ids.length - made.length, browser });

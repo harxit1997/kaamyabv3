@@ -81,7 +81,7 @@ function PlanInner() {
 
           <section id="contacts" style={{ scrollMarginTop: 24 }}>
             <h2 style={{ fontSize: 20, margin: '8px 0 6px' }}>{t('Contacts for the Kaamyab network')}</h2>
-            <p className="card-sub" style={{ marginTop: 0 }}>{t('Anyone can see Kaamyab leads. To have Kaamyab call a worker who first called another agency, you need a contact: each worker Kaamyab calls uses 1, whatever they answer. If they say yes, it is {fee} and you get their number and the full call. Your own past callers are free to call.', { fee: inr(d.contacts.yesFee) })}</p>
+            <p className="card-sub" style={{ marginTop: 0 }}>{t('Each worker Kaamyab calls from the network uses 1 contact, whatever they answer. If they say yes, it is {fee} and you get their number and the full call.', { fee: inr(d.contacts.yesFee) })}</p>
             <div className="contacts-bar">
               <span><b className="mono">{d.contacts.left}</b> {t(d.contacts.left === 1 ? 'contact left' : 'contacts left')}{d.contacts.expiresOn ? ` · ${t('the oldest run out on {date}', { date: dateText(d.contacts.expiresOn) })}` : ''}</span>
               <span className="card-sub" style={{ margin: 0 }}>{t('Every agency gets {n} free contacts to try the network.', { n: d.contacts.free })}</span>

@@ -217,6 +217,19 @@ const roleMatches = (w, job) => {
 const PHONE_CHANNELS = new Set(['inbound_call', 'missed_call', 'call_me', 'referral', 'whatsapp_link', 'portal', 'network', 'pool_invite']);
 
 /**
+ * Workers who phoned this agency's hiring line themselves (not a call Kaamyab made for the agency).
+ * They are this agency's own callers: they show under the agency's jobs, never in the Kaamyab network
+ * lists. Everyone else who is open to work is the Kaamyab network.
+ */
+export function directCallers(agencyId) {
+  const rows = db.prepare("SELECT worker_id, phone FROM candidates WHERE agency_id = ? AND lead_request_id IS NULL AND (channel IS NULL OR channel NOT IN ('network', 'pool_invite'))").all(agencyId);
+  const ids = new Set(rows.map((r) => r.worker_id).filter(Boolean));
+  const phones = new Set(rows.map((r) => r.phone).filter(Boolean));
+  if (phones.size) for (const w of listWorkers()) if (phones.has(w.phone)) ids.add(w.id);
+  return ids;
+}
+
+/**
  * Skilled trades on the Kaamyab network (barbers, cooks, carpenters, plumbers, electricians): masked
  * profiles any agency can browse. Same rules as soft leads: consent, available, active in 6 months.
  * The only check shown is that the worker called from this number.
@@ -232,11 +245,14 @@ export function tradeLeads(agencyId, { trade = null, kind = 'all', now = Date.no
   const jobs = shop ? [] : store.listJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId && j.status === 'open' && !j.private);
   // A shop's request that is closed (the demo reset closes it) no longer counts as asked.
   const asked = latestCalls(agencyId, null, { openOnly: shop });
+  const direct = directCallers(agencyId);
   const rows = [];
   for (const w of listWorkers()) {
     const mine = (w.roles || []).filter((r) => trades.includes(r));
     if (!mine.length || (trade && !mine.includes(trade))) continue;
     const call = asked.get(w.id) || null;
+    // This agency's own callers are under its jobs, not in the network.
+    if (!call && direct.has(w.id)) continue;
     // Someone this agency already asked Kaamyab to call stays on the list, with how the call went.
     if (w.status === 'placed' || hasOpenPlacement(w.id) || (!call && !eligibleForLeads(w, { now }))) continue;
     const job = jobs.find((j) => mine.includes(j.role_key));
@@ -249,7 +265,7 @@ export function tradeLeads(agencyId, { trade = null, kind = 'all', now = Date.no
       expectedPay: w.expected_pay, joinKey: w.join_key, lastActive: w.last_active_at,
       // The last availability call: { status: 'available'|'not_available', at } (null: never checked).
       checked: w.availability || null, wantedWork: w.wanted_work || null, workHistory: w.work_history || null,
-      phoneChecked: PHONE_CHANNELS.has(w.source), source: (w.first_agency_id || 'quickstaff') === agencyId ? 'own' : 'network',
+      phoneChecked: PHONE_CHANNELS.has(w.source), source: 'network',
       // The job Kaamyab calls them about: this agency's open job for their work. A call that did not
       // get through can be tried again; a yes or a no stands.
       jobId: job?.id || null, asked: !!call, call,
@@ -273,7 +289,7 @@ export function leadSummary(agencyId, now = Date.now()) {
 /** A shop's private jobs (its call requests) that are still open. */
 export const agencyOpenPrivateJobs = (agencyId) => store.listJobs().filter((j) => j.agency_id === agencyId && j.private && j.status === 'open');
 
-/** Masked soft leads for a job: the agency's own callers (free) and the Kaamyab network (lead pack). */
+/** Masked leads for a job from the Kaamyab network: everyone open to work except this agency's own callers. */
 export function softLeads(agencyId, jobId, now = Date.now()) {
   const job = store.getJob(jobId);
   if (!job || (job.agency_id || 'quickstaff') !== agencyId) throw httpError(404, 'Job not found');
@@ -281,6 +297,8 @@ export function softLeads(agencyId, jobId, now = Date.now()) {
   const already = new Set(db.prepare('SELECT worker_id FROM candidates WHERE (job_id = ? OR rematch_job_id = ?) AND worker_id IS NOT NULL AND lead_request_id IS NULL').all(jobId, jobId).map((r) => r.worker_id));
   // Workers this agency already asked Kaamyab to call about this job stay in the list, with the call's status.
   const asked = latestCalls(agencyId, jobId);
+  // This agency's own callers are under its jobs, not in the network.
+  const direct = directCallers(agencyId);
   const all = listWorkers();
   let hiddenPlaced = 0;
   const rows = [];
@@ -289,7 +307,7 @@ export function softLeads(agencyId, jobId, now = Date.now()) {
     const call = asked.get(w.id) || null;
     if (!call) {
       if (!eligibleForLeads(w, { now })) continue;
-      if (already.has(w.id) || !roleMatches(w, job)) continue;
+      if (already.has(w.id) || direct.has(w.id) || !roleMatches(w, job)) continue;
     }
     const fit = profileFit(w, job);
     if (!call && fit.km !== null && fit.km > Math.max(30, (job.max_km || 10) * 2)) continue;
@@ -309,7 +327,7 @@ export function softLeads(agencyId, jobId, now = Date.now()) {
       intent: w.intent_pct ?? 0,
       intentDetail: w.intent || '',
       lastActive: w.last_active_at,
-      source: (w.first_agency_id || 'quickstaff') === agencyId ? 'own' : 'network',
+      source: 'network',
     });
   }
   rows.sort((a, b) => b.fit - a.fit || b.intent - a.intent || b.lastActive - a.lastActive);
@@ -394,7 +412,7 @@ export function anyEligible(agencyId, jobId, workerIds, now = Date.now()) {
     const call = asked.get(wid);
     if (!w || w.status === 'placed' || hasOpenPlacement(wid) || !eligibleForLeads(w, { now })) continue;
     if (call && !CALL_AGAIN.has(call.status)) continue;
-    out.set(wid, { id: wid, source: (w.first_agency_id || 'quickstaff') === agencyId ? 'own' : 'network' });
+    out.set(wid, { id: wid, source: 'network' });
   }
   return out;
 }
