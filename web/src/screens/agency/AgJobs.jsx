@@ -26,6 +26,7 @@ const dates = (j, t) => (j.endDate && j.endDate !== j.startDate ? t('{from} to {
 const startsIn = (n, t) => (n === null ? '' : n < 0 ? t('Started') : n === 0 ? t('Starts today') : n === 1 ? t('Starts tomorrow') : t('Starts in {n} days', { n }));
 
 const SORTS = {
+  latest: { label: 'Latest call', fn: (a, b) => (b.lastCall || 0) - (a.lastCall || 0) || Number(b.number) - Number(a.number) },
   new: { label: 'Most new calls', fn: (a, b) => b.newCalls - a.newCalls || b.review - a.review || b.calls - a.calls || Number(b.number) - Number(a.number) },
   newest: { label: 'Newest first', fn: (a, b) => Number(b.number) - Number(a.number) },
   review: { label: 'Most to review', fn: (a, b) => b.review - a.review || Number(b.number) - Number(a.number) },
@@ -102,11 +103,11 @@ function JobsInner() {
   const role = params.get('role') || '';
   const area = params.get('area') || '';
   const lang = params.get('lang') || '';
-  const sort = SORTS[params.get('sort')] ? params.get('sort') : 'new';
+  const sort = SORTS[params.get('sort')] ? params.get('sort') : 'latest';
   const setParam = (patch) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) {
-      if (!v || (k === 'tab' && v === 'open') || (k === 'sort' && v === 'new')) next.delete(k);
+      if (!v || (k === 'tab' && v === 'open') || (k === 'sort' && v === 'latest')) next.delete(k);
       else next.set(k, v);
     }
     setParams(next, { replace: true });

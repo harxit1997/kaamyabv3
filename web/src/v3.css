@@ -655,10 +655,44 @@
 .score-pair .sp.fit { color: var(--fit-fg); background: var(--fit-bg); }
 .score-pair .sp.intent { color: var(--pen-fg); background: var(--pen-bg); }
 
-/* Scorecard: a white header, so the dark call panel is the only dark block on the page */
-.sc-head { background: var(--card); color: var(--ink); border: 1px solid var(--border); border-radius: 18px; padding: 22px 24px; }
-.sc-head .avatar { background: var(--primary); color: #fff; width: 56px; height: 56px; font-size: 19px; }
-.sc-head h1 { font-size: 28px; font-weight: 700; }
-.sc-head .meta { color: var(--muted); }
-.sc-head .pill { background: var(--pen-bg); color: var(--pen-fg); font-weight: 600; }
-.sc-head .when { color: var(--ink); font-weight: 600; }
+/* Scorecard: the person in navy; the call as a white sheet with an orange edge */
+.sc-head { background: var(--primary); color: var(--accent-on); border: 0; border-radius: 18px; padding: 22px 24px; }
+.sc-head .avatar { background: var(--card); color: var(--primary); width: 56px; height: 56px; font-size: 19px; }
+.sc-head h1 { font-size: 28px; font-weight: 700; color: var(--accent-on); }
+.sc-head .meta { color: var(--on-dark-muted); }
+.sc-head .pill { background: var(--card); color: var(--primary); font-weight: 600; }
+.sc-head .when { color: var(--accent-on); font-weight: 600; }
+.ag-main .rec { background: var(--card); color: var(--ink); border: 1.5px solid var(--accent); box-shadow: none; border-radius: 18px; }
+.ag-main .rec .play-btn { background: var(--accent); color: var(--accent-on); }
+.ag-main .rec .rec-wave, .ag-main .rec .rec-label { color: var(--muted); }
+.ag-main .rec .wave i { background: var(--accent-line); }
+.ag-main .rec .wave.active i { background: var(--accent); }
+.ag-main .rec .bubble.bot { background: var(--fill); color: var(--ink); }
+.ag-main .rec .bubble.bot .gloss { color: var(--muted); }
+.ag-main .rec .bubble.me { background: var(--accent-tint); color: var(--ink); border: 1px solid var(--accent-line); }
+.ag-main .rec .bubble.me .gloss { color: var(--muted); }
+.ag-main .rec .rec-foot { color: var(--muted); }
+.ag-main .rec .rec-scroll { scrollbar-color: var(--track) transparent; }
+.ag-main .rec .agent-note { color: var(--muted); }
+.tile-detail { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+
+/* Recruiter login: the pitch on navy beside the form, so the demo opens on the one-line story */
+.admin-login.split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); place-items: stretch; padding: 0; }
+.login-pitch { background: var(--primary); color: var(--accent-on); padding: 40px 56px; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; }
+.lp-brand { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.lp-body h2 { font-size: 44px; line-height: 1.08; letter-spacing: -0.03em; font-weight: 700; margin: 0; max-width: 14ch; }
+.lp-body p { font-size: 18px; line-height: 1.5; color: var(--on-dark-muted); margin: 18px 0 0; max-width: 34ch; }
+.lp-steps { list-style: none; padding: 0; margin: 36px 0 0; display: grid; gap: 14px; }
+.lp-steps li { display: flex; align-items: center; gap: 14px; font-size: 16px; font-weight: 600; }
+.lp-n { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--on-dark-muted); display: grid; place-items: center; font-family: var(--mono); font-size: 13px; flex: none; }
+.lp-n.lp-on { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+.lp-foot { font-size: 14px; color: var(--on-dark-muted); }
+.login-side { display: grid; place-items: center; padding: 24px 16px; }
+@media (max-width: 860px) {
+  .admin-login.split { grid-template-columns: 1fr; }
+  .login-pitch { padding: 28px 24px; }
+  .lp-body h2 { font-size: 30px; }
+  .lp-steps, .lp-foot { display: none; }
+}
+.admin-login.split .admin-card { border: 0; background: transparent; }
+.admin-login.split .admin-card .logo { visibility: hidden; }

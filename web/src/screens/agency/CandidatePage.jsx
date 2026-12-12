@@ -171,6 +171,7 @@ function Inner() {
                     {m.label}
                   </div>
                   <div className="tile-value">{m.evidence}</div>
+                  {m.detail && <div className="tile-detail">{m.detail}</div>}
                 </div>
               ))}
             </div>
@@ -252,7 +253,7 @@ function Inner() {
                   style={turn.kind === 'readback' ? { border: '1.5px solid var(--accent)' } : undefined}>
                   <div lang={c.lang}>{turn.text}</div>
                   {showGloss && turn.text_en && <div className="gloss">{turn.text_en}</div>}
-                  {turn.agent?.type === 'understood' && <div className="agent-note" title={t('The rules could not parse this reply; the AI read it, then the same rules decided.')}><Sparkles size={11} /> {t('AI understood: {value}', { value: turn.agent.value })}</div>}
+                  {turn.agent?.type === 'understood' && <div className="agent-note" title={t('The rules could not parse this reply; the AI read it, then the same rules decided.')}><Sparkles size={11} /> {t('AI understood: {value}', { value: turn.agent.value === 'true' || turn.agent.value === true ? t('Yes') : turn.agent.value === 'false' || turn.agent.value === false ? t('No') : turn.agent.value })}</div>}
                   {turn.agent?.type === 'answer' && <div className="agent-note"><Sparkles size={11} /> {t('Answered from the job record')}</div>}
                 </div>
               ))}

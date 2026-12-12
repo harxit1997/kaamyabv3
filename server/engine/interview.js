@@ -328,7 +328,8 @@ function rankJobs(state, jobs) {
   const home = AREA_BY_KEY[state.answers.area?.key];
   return jobs
     .map((j) => ({ j, km: home ? distanceKm(home, AREA_BY_KEY[j.area_key]) ?? 99 : 99 }))
-    .sort((a, b) => a.km - b.km || String(a.j.number || '').localeCompare(String(b.j.number || '')))
+    // Nearest first; at the same distance the newest job (highest number) first, so a job just posted is read out first.
+    .sort((a, b) => a.km - b.km || String(b.j.number || '').localeCompare(String(a.j.number || '')))
     .slice(0, 3)
     .map(({ j }) => j.id);
 }

@@ -114,3 +114,14 @@ test('a new job keeps the site type, duration, dates, pay per day and must or pr
   assert.deepEqual(j.must_haves, { distance: true, shift: false, aadhaar: 'preferred', age: true, read: true, police: true });
   assert.throws(() => createJob({ role_key: 'bouncer', area_key: 'baner', languages: ['hi'], slots: ['mon 11:00'], duration: 'temporary' }), /dates/);
 });
+
+test('a new job with no upper age ("18 to any") accepts a 32-year-old', () => {
+  const base = { role_key: 'security_guard', area_key: 'wakad', languages: ['hi'], slots: ['mon 11:00'], pay: 16000 };
+  const j = createJob({ ...base, age_min: 18, age_max: null });
+  assert.equal(j.age_max, null, 'null stays "no upper age", never 18');
+  assert.equal(createJob({ ...base, age_min: 18, age_max: '' }).age_max, null);
+  assert.equal(createJob({ ...base, age_min: 18 }).age_max, null);
+  assert.equal(createJob({ ...base, age_min: 21, age_max: 45 }).age_max, 45);
+  const r = evaluateMustHaves({ ...createState({ job: j, lang: 'hi' }), answers: { area: { key: 'wakad' }, shift: true, aadhaar: true, age: { value: 32, adult: true } } }, j);
+  assert.equal(r.evidence.age.pass, true, 'a 32-year-old meets "18 or more"');
+});

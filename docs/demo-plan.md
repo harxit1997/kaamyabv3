@@ -254,3 +254,150 @@ available now."
 
 **[Click See applicants on Security guard, Wakad.]**
 "Let's open the security guard job and see who called."
+
+## Frozen flow: login to the scorecard (12 Dec walk-through)
+
+Walked end to end on a fresh seed at 1440 x 900, with a scripted Hindi caller standing in for the
+iPhone call. Everything below is what the screens and the call actually showed.
+
+### Before going on stage
+
+- Open `https://kaamyab.onrender.com/admin/login` directly. Do not start at the home page: it is the
+  worker app, in Hindi, on a phone-sized card.
+- Close every job posted during rehearsals (Jobs, the job, Close job). The caller hears the newest
+  matching job first, so a leftover rehearsal job would be read before the one posted on stage.
+- Jobs posted on the live site before the age fix (commit after 2483596) only accept 18-year-olds. Close them.
+- Opening a job marks its calls as seen, so its "N new calls" chip and New tab reset after a rehearsal.
+  The live caller is always new, so this does not affect the stage flow.
+- Language switch on English for every agency screen.
+
+### 1. Login (10 s)
+
+Screen: navy panel on the left, "One phone number that interviews every caller. In Hindi, Marathi or
+English. Day or night. You meet only the people who fit." Login form on the right.
+
+**[Pause on the navy panel.]**
+"Small staffing agencies in Pune fill security, housekeeping and waiter jobs for their clients. Kaamyab
+gives them one phone number that interviews every caller."
+
+**[Type the email and password, Log in.]** Lands on Today.
+
+### 2. Today (60 s)
+
+Unchanged: see "Script: Today" above.
+
+### 3. Post a job (50 s)
+
+Unchanged: see "Script: Post a job (final)" above. The form now opens as a complete demo job: Security
+guard, Wakad, Silver Oak Society, 16,000 a month, night shift 20:00 to 08:00, 26 days a month with a
+weekly off, PF, 5 people. Add the question "Have you worked in a residential society before?" (press
+Return or Add). In "What callers hear first", click the Hindi tab before reading it.
+
+**[Click Publish job 222.]** Lands on Share job.
+
+### 4. Share job (15 s, new)
+
+Screen: "Workers call" and the hiring number in large type, WhatsApp text in Marathi, Hindi and English.
+
+**[Point at the number.]**
+"The job is live. The agency shares this one number wherever it already advertises: WhatsApp groups,
+posters, job portals. Nobody needs a job ID. Kaamyab asks where they live and what work they want, and
+reads the newest matching jobs first. Let's call it."
+
+### 5. The live call (about 3 minutes)
+
+From the iPhone, call the hiring number. One short answer per question. Say the area alone; if the
+area and the work come in one sentence, Riya asks for the work again.
+
+| Riya asks (in Hindi) | Say |
+|---|---|
+| Greeting, recorded, never asks for money, which language | "Hindi" |
+| Your name | "Mera naam Amit Yadav hai" |
+| Where do you live | "Wakad" |
+| What work do you want | "Security guard" |
+| 3 jobs: 1 Security guard Wakad 16,000 night, 2 Security guard Wakad 16,500, 3 Security supervisor Baner | "Ek" |
+| Job 222, night shift 8 pm to 8 am, okay? | "Haan, raat ki duty chalegi" |
+| Aadhaar card? | "Haan, hai" |
+| Your age? | "Battis saal" |
+| Read-back: Wakad, night shift fine, Aadhaar, 32. Correct? | "Haan, sab theek hai" |
+| Done security or gate duty before? Where? | "Haan, do saal ek mall mein guard tha" |
+| Worked in a residential society before? (the question we added) | "Haan, ek saal Hinjewadi ki society mein gate par tha" |
+| Expected monthly pay? | "Solah hazaar" |
+| When can you join? | "Kal se" |
+| Would you also do housekeeping, warehouse or waiter work? | "Haan, housekeeping bhi kar lunga" |
+| Any questions? | "Hafte mein chhutti milegi?" Riya: one day off every week. |
+| Any other question? | "Nahi, bas" |
+| Read-back: 16,000 a month, night shift, 26 days, one day off a week, PF, no fee. Okay? | "Haan, theek hai" |
+| Can we call you about other jobs? | "Haan" |
+| Interview Monday 11 am, or Tuesday 11 am? | "Monday wala" |
+| Confirmed, Monday 11 am at Silver Oak Society, Wakad. Bring Aadhaar. | Hang up. |
+
+Narrate between turns, briefly: the read-back of must-haves, the question the agency typed in English
+being asked in Hindi, the job question answered from the job's own details, the read-back of pay and
+"no fee", the interview booked on the call.
+
+### 6. Jobs (15 s)
+
+Jobs are now sorted by latest call, so job 222 is first, with "1 new call".
+
+**[Point at job 222.]**
+"There is the job we posted two minutes ago, with the call that just came in."
+
+**[Click See applicants on job 222.]**
+
+### 7. Applications (15 s)
+
+Screen: four numbers (calls answered 1, shortlisted 1, interviews booked 1, needs your review 0), tabs
+New, Shortlisted, Needs review, Call back, Not fit, Joined. One row: Amit Yadav, Hindi, Shortlisted,
+the summary, fit 100% and intent 100%.
+
+**[Point at the row.]**
+"Amit is already shortlisted, with an interview booked. Nobody at the agency picked up the phone."
+
+**[Click the row.]**
+
+### 8. Scorecard (45 s)
+
+Screen: navy header with name, job, language, where they live and the call length; "Shortlisted ·
+4 of 4 must-haves" and the interview time. On the right, the call as a white panel with an orange
+border: play button and the transcript in Hindi with English under each line.
+
+**[Point at the header and the interview banner.]**
+"Everything the recruiter needs on one page. Amit picked Monday, 11 am on the call."
+
+**[Point at Fit and Intent.]**
+"Fit: four of four must-haves met. Intent: six of six signals, and here is why: he accepted the pay,
+shift and days, can join this week, asked a question, stayed to the end and is open to other work.
+Both scores are worked out by our engine from his answers, not by the AI."
+
+**[Point at the four requirement tiles.]**
+"Each requirement with the evidence: lives in Wakad, about 1 km away; night shift confirmed on the
+read-back; has Aadhaar; 32."
+
+**[Point at Past experience and Added question.]**
+"His answers to the screening questions, including the one we added, in his words and in English."
+
+**[Point at the transcript, press play for a few seconds.]**
+"And the full call, in Hindi with English, for anyone who wants to check."
+
+Stop here. Next: Confirm interview, or the shop flow.
+
+### Changes made during this walk-through
+
+- Scorecard: navy header; the call is a white panel with an orange border; each requirement tile shows
+  the answer in bold and the evidence on a small grey line ("Okay" / "Confirmed on read-back").
+- Recruiter login: navy pitch panel beside the form.
+- Bug: a job posted with no upper age ("18 to any") was saved with age_max 18, so every caller over 18
+  failed the age must-have and was moved to another job. Fixed in `server/service.js`, with a test.
+- The hiring line reads the newest job first when two matching jobs are the same distance away.
+- Post a job opens as a complete demo job (client Silver Oak Society, 26 days, weekly off, PF), so the
+  interview place is "Silver Oak Society, Wakad" and "Is there a weekly off?" has a clear answer.
+- Jobs: default sort is Latest call.
+- Share job: removed "A missed call gets a call back" (the hiring line does not call back missed calls).
+- Scorecard copy: "Came from" uses singular words ("Called the hiring line"); "AI understood: true"
+  now reads "AI understood: Yes"; summaries are cut at a whole word.
+
+Still open:
+- The first line of a hiring-line call is in Marathi in the browser stand-in while the transcript
+  label says Hindi; check on the real phone line.
+- The row summary quotes the worker in the first person ("I was at the gate of a society").

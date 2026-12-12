@@ -39,12 +39,12 @@ function Inner() {
           </div>
 
           <section className="card card-pad" style={{ marginBottom: 20 }}>
-            <div className="card-sub" style={{ marginTop: 0 }}>{t('Workers call or give a missed call to')}</div>
+            <div className="card-sub" style={{ marginTop: 0 }}>{t('Workers call')}</div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap', margin: '10px 0' }}>
               <span className="mono" style={{ fontSize: 52, letterSpacing: '0.01em' }}>{d.hiringNumber}</span>
               <span className="card-sub">{t('one number for all your jobs')}</span>
             </div>
-            <p className="card-sub" style={{ lineHeight: 1.6 }}>{t('Kaamyab asks the caller where they live and what work they want, then reads your matching jobs. Nobody needs a job ID. A missed call gets a call back.')}</p>
+            <p className="card-sub" style={{ lineHeight: 1.6 }}>{t('Kaamyab asks the caller where they live and what work they want, then reads your matching jobs, newest first. Nobody needs a job ID.')}</p>
             <p className="card-sub">{t('On a poster for this job only, add: "Say {n} when asked which job." Callers who say it skip the job list.', { n: d.job.number })}</p>
             <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
               <button className="btn btn-white" onClick={() => copy(d.hiringNumber, 'number')}><Copy size={16} /> {copied === 'number' ? t('Copied') : t('Copy number')}</button>

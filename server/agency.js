@@ -19,6 +19,9 @@ const SHORT = { referral: 'Referrals', whatsapp_link: 'WhatsApp', missed_call: '
 const SHORTLISTED = new Set(['fit', 'rematched']);
 const label = (j) => (j ? `${roleName(j.role_key, reqLang())} · ${areaName(j.area_key, reqLang())}` : '');
 const chan = (key, fallback = 'Direct call') => (SHORT[key] ? tx(SHORT[key]) : fallback ? tx(fallback) : '');
+// One caller's source (scorecard, worker rows): singular words.
+const ONE = { referral: 'Referral', whatsapp_link: 'WhatsApp', missed_call: 'Missed call', portal: 'Job portal', network: 'Kaamyab lead', inbound_call: 'Called the hiring line', pool_invite: 'Own pool', app: 'Job link', call_me: 'Asked for a call' };
+const chanOne = (key, fallback = 'Direct call') => (ONE[key] ? tx(ONE[key]) : fallback ? tx(fallback) : '');
 
 export const agencyJobs = (agencyId) => allJobs().filter((j) => (j.agency_id || 'quickstaff') === agencyId);
 const agencyCands = (agencyId) => {
@@ -399,7 +402,7 @@ export function candidatesForJob(agencyId, jobId) {
     return {
       id: c.id, name: c.name, initials: c.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase(),
       language: langName(c.lang) || undefined, area: area ? areaName(area, reqLang()) : null,
-      channel: chan(c.channel), channelKey: c.channel, referrer: ref ? ref.name : null,
+      channel: chanOne(c.channel), channelKey: c.channel, referrer: ref ? ref.name : null,
       at: c.called_at || c.applied_at, status: c.status, decision: c.decision,
       fit: c.fit_pct ?? c.scorecard?.fit?.pct ?? null, intent: c.intent_pct ?? c.scorecard?.intent?.pct ?? null,
       summary: c.summary || '',
@@ -477,7 +480,7 @@ export function scorecard(agencyId, id, { recordings = false } = {}) {
   const ref = c.referred_by ? net.getWorker(c.referred_by) : null;
   const area = c.state?.answers?.area?.key;
   const labels = j ? MUST_LABEL(j) : {};
-  const must = (sc.must || []).map((m) => ({ key: m.key, label: labels[m.key] || m.label || m.key, pass: m.pass ?? null, evidence: [m.value, m.detail].filter((x) => x && x !== 'Unclear').join(', ') || tx('Not answered') }));
+  const must = (sc.must || []).map((m) => ({ key: m.key, label: labels[m.key] || m.label || m.key, pass: m.pass ?? null, evidence: (m.value && m.value !== 'Unclear' ? m.value : m.detail && m.detail !== 'Unclear' ? m.detail : null) || tx('Not answered'), detail: m.value && m.value !== 'Unclear' && m.detail !== 'Unclear' ? m.detail || null : null }));
   const lr = c.lead_request_id ? net.getLeadRequest(c.lead_request_id) : null;
   const locked = !!lr && lr.status !== 'accepted';
   // A worker Kaamyab called for this agency who has not said yes: name and number stay hidden. Until
@@ -501,7 +504,7 @@ export function scorecard(agencyId, id, { recordings = false } = {}) {
     workerId: c.worker_id || net.workerByPhone(c.phone)?.id || null,
     area: area ? areaName(area, reqLang()) : null,
     km: area && j ? distanceKm(AREA_BY_KEY[area], AREA_BY_KEY[j.area_key]) : null,
-    channel: chan(c.channel),
+    channel: chanOne(c.channel),
     referrer: ref?.name || null,
     job: j ? { id: j.id, number: j.number, label: label(j), slots: (j.slots || []).map((s) => ({ value: s, label: slotText(s, reqLang()) })) } : null,
     fit: sc.fit && reqLang() !== 'en' ? { ...sc.fit, items: (sc.fit.items || []).map((i) => ({ ...i, label: tx(i.label) })) } : sc.fit || null,

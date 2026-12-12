@@ -38,7 +38,16 @@ function AdminLoginInner() {
   };
 
   return (
-    <div className="admin-login">
+    <div className="admin-login split">
+      <section className="login-pitch" aria-label={t('What Kaamyab does')}>
+        <div className="lp-brand">kaamyab</div>
+        <div className="lp-body">
+          <h2>{t('One phone number that interviews every caller.')}</h2>
+          <p>{t('In Hindi, Marathi or English. Day or night. You meet only the people who fit.')}</p>
+        </div>
+        <div className="lp-foot">{t('For staffing agencies and shops in Pune')}</div>
+      </section>
+      <div className="login-side">
       <form className="admin-card" onSubmit={submit}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <Logo to="/admin/login" />
@@ -68,6 +77,7 @@ function AdminLoginInner() {
         <Link to="/shop/login" className="w-recruiter">{t('Shop or small business? Log in here')}</Link>
         <Link to="/" className="w-recruiter">{t('Looking for work? Call a hiring line')}</Link>
       </form>
+      </div>
     </div>
   );
 }

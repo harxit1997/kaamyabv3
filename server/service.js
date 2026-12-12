@@ -155,7 +155,7 @@ export function createJob(input) {
     id,
     role_key: input.role_key,
     area_key: input.area_key,
-    address: String(input.address || `${role.name.en} site, ${AREA_BY_KEY[input.area_key].en}`).slice(0, 120),
+    address: String(input.address || (String(input.client || '').trim() ? `${String(input.client).trim()}, ${AREA_BY_KEY[input.area_key].en}` : `${role.name.en} site, ${AREA_BY_KEY[input.area_key].en}`)).slice(0, 120),
     shift_type: input.shift_type === 'night' ? 'night' : 'day',
     shift_start: /^\d{2}:\d{2}$/.test(input.shift_start) ? input.shift_start : role.defaults.shift_start,
     shift_end: /^\d{2}:\d{2}$/.test(input.shift_end) ? input.shift_end : role.defaults.shift_end,
@@ -191,7 +191,8 @@ export function createJob(input) {
   job.pay_unit = input.pay_unit === 'day' ? 'day' : 'month';
   for (const k of ['weekly_off', 'esic', 'insurance', 'room', 'food', 'overtime_paid']) job[k] = typeof input[k] === 'boolean' ? input[k] : null;
   // v3: the agency, its client, a 3-digit job number callers can say, and the read-back facts.
-  const int = (v, lo, hi) => (Number.isFinite(Number(v)) && String(v).trim() !== '' ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : null);
+  // Empty, null or not a number is "not set" (Number(null) is 0, which would clamp to the minimum).
+  const int = (v, lo, hi) => (v !== null && v !== undefined && String(v).trim() !== '' && Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : null);
   job.agency_id = String(input.agency_id || 'quickstaff');
   job.number = nextJobNumber(job.agency_id);
   job.client = String(input.client || '').trim().slice(0, 80) || null;

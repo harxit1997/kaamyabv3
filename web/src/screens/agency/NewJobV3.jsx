@@ -31,10 +31,10 @@ const LEVELS = [[true, 'Must'], ['preferred', 'Nice to have'], [false, 'Off']];
 const MAX_Q = 3; // role questions on one call; each adds about 20 seconds
 
 const BLANK = {
-  role_key: 'security_guard', client: '', area_key: 'wakad', openings: 5,
+  role_key: 'security_guard', client: 'Silver Oak Society', area_key: 'wakad', openings: 5,
   duration: 'permanent', start_date: '', end_date: '',
-  pay: 16000, pay_unit: 'month', shift_type: 'night', shift_start: '20:00', shift_end: '08:00', days_month: 30, weekly_off: false,
-  pf: false, esic: false, insurance: false, room: false, food: false, overtime_paid: false,
+  pay: 16000, pay_unit: 'month', shift_type: 'night', shift_start: '20:00', shift_end: '08:00', days_month: 26, weekly_off: true,
+  pf: true, esic: false, insurance: false, room: false, food: false, overtime_paid: false,
   max_km: 10, age_min: 18, age_max: '',
   must: { distance: true, shift: true, aadhaar: true, age: true, read: false, police: false },
   question_ids: [], interview_at: '', slots: ['mon 11:00', 'tue 11:00'], languages: ['mr', 'hi', 'en'],

@@ -89,8 +89,11 @@ export function buildScorecard(state, job, jobs) {
 
 function firstClause(text, max = 60) {
   if (!text) return '';
-  const s = text.split(/[.;:]/)[0].trim();
-  return s.length > max ? `${s.slice(0, max - 1).trim()}…` : s;
+  const s = text.split(/[.;:]/)[0].trim().replace(/[,\s]+$/, '');
+  if (s.length <= max) return s;
+  // Cut at a whole word, never mid-word.
+  const cut = s.slice(0, max);
+  return cut.slice(0, cut.lastIndexOf(' ') > 20 ? cut.lastIndexOf(' ') : max).replace(/[,\s]+$/, '');
 }
 
 /** Rule-based one-line summary for the dashboard row. */
@@ -103,7 +106,7 @@ export function summarize(sc, job) {
 
   switch (sc.outcome) {
     case 'fit': {
-      const exp = sc.answers[1]?.text_en ? firstClause(sc.answers[1].text_en.replace(/^(yes|no)[,.]?\s*/i, ''), 48) : '';
+      const exp = sc.answers[1]?.text_en ? firstClause(sc.answers[1].text_en.replace(/^(yes|no)[,.]?\s*/i, ''), 64) : '';
       const expText = exp ? exp[0].toUpperCase() + exp.slice(1) : '';
       const day = sc.join && /day$/.test(sc.join) && !/^(Today)$/.test(sc.join) ? sc.join : sc.join?.toLowerCase();
       const tail = sc.join ? `Can join ${day}.` : '';
@@ -116,7 +119,7 @@ export function summarize(sc, job) {
     }
     case 'not_fit': {
       const failed = sc.must.find((m) => m.pass === false);
-      const why = { distance: 'Lives too far', shift: 'Shift does not suit', aadhaar: 'No Aadhaar yet', age: 'Under 18' }[failed?.key] || 'Must-have not met';
+      const why = { distance: 'Lives too far', shift: 'Shift does not suit', aadhaar: 'No Aadhaar yet', age: 'Age outside the range' }[failed?.key] || 'Must-have not met';
       return `${why}. No other open job matched.`;
     }
     case 'review': {

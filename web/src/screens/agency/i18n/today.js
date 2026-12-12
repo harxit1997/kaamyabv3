@@ -158,6 +158,13 @@ export default {
 
   // ---- Admin login
   'Recruiter login': { hi: 'रिक्रूटर लॉग इन', mr: 'रिक्रूटर लॉग इन' },
+  'What Kaamyab does': { hi: 'कामयाब क्या करता है', mr: 'कामयाब काय करते' },
+  'One phone number that interviews every caller.': { hi: 'एक फ़ोन नंबर, जो हर कॉल करने वाले का इंटरव्यू लेता है।', mr: 'एक फोन नंबर, जो प्रत्येक कॉल करणाऱ्याची मुलाखत घेतो.' },
+  'In Hindi, Marathi or English. Day or night. You meet only the people who fit.': { hi: 'हिंदी, मराठी या इंग्लिश में। दिन हो या रात। आप सिर्फ़ उनसे मिलते हैं जो फ़िट हैं।', mr: 'हिंदी, मराठी किंवा इंग्रजीत. दिवस असो वा रात्र. तुम्ही फक्त योग्य लोकांना भेटता.' },
+  'Share one hiring number': { hi: 'एक हायरिंग नंबर शेयर करें', mr: 'एक हायरिंग नंबर शेअर करा' },
+  'Kaamyab interviews every caller': { hi: 'कामयाब हर कॉल करने वाले का इंटरव्यू लेता है', mr: 'कामयाब प्रत्येक कॉल करणाऱ्याची मुलाखत घेते' },
+  'Meet the shortlist': { hi: 'शॉर्टलिस्ट से मिलें', mr: 'शॉर्टलिस्टला भेटा' },
+  'For staffing agencies and shops in Pune': { hi: 'पुणे की स्टाफ़िंग एजेंसियों और दुकानों के लिए', mr: 'पुण्यातील स्टाफिंग एजन्सी आणि दुकानांसाठी' },
   'Post jobs, see every screening call and book interviews.': { hi: 'नौकरियाँ डालें, हर जाँच कॉल देखें और इंटरव्यू बुक करें।', mr: 'नोकऱ्या टाका, प्रत्येक तपासणी कॉल पहा आणि मुलाखती बुक करा.' },
   'Your session ended. Please log in again.': { hi: 'आपका लॉग इन खत्म हो गया। फिर से लॉग इन करें।', mr: 'तुमचं लॉग इन संपलं. पुन्हा लॉग इन करा.' },
   'Email': { hi: 'ईमेल', mr: 'ईमेल' },
