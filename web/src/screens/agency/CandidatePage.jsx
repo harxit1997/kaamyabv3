@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, CalendarClock, Check, ChevronDown, ChevronLeft, Copy, HelpCircle, Lock, MessageCircle, Pause, Phone, PhoneCall, Play, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Check, ChevronDown, ChevronLeft, Copy, HelpCircle, Lock, MessageCircle, Minus, Pause, Phone, PhoneCall, Play, Sparkles, X } from 'lucide-react';
 import { api } from '../../api.js';
 import { Avatar, Waveform, fmtClock, fmtDuration, seedOf } from '../../components.jsx';
 import { createVoice } from '../../voice.js';
@@ -82,7 +82,6 @@ function Inner() {
   const must = pf ? pf.must : c.must || [];
   const headPill = !pf && c.fit?.total ? t('{status} · {met} of {total} must-haves', { status: label, met: c.fit.met, total: c.fit.total }) : label;
   const canBook = ['fit', 'rematched', 'review'].includes(c.status) && c.slot;
-  const intentWhy = c.intent ? t('{met} of {total} signals: {list}.', { met: c.intent.met, total: c.intent.total, list: c.intent.signals.filter((x) => x.met).map((x) => (t.lang === 'en' ? x.why.charAt(0).toLowerCase() + x.why.slice(1) : x.why)).join(', ') }) : '';
 
   // "Play the call": the recording when the phone line kept one, otherwise a replay with a synthesised voice.
   const toggleReplay = async () => {
@@ -162,6 +161,16 @@ function Inner() {
             <div className="sc-note" role="note"><HelpCircle size={18} /><span>{t('Missed a must-have for this job, so Kaamyab offered the {job} job on the same call, and {name} said yes.', { job: sc.rematch.label, name: firstName })}</span></div>
           )}
 
+          {c.slot && !c.placed && c.status !== 'not_fit' && (
+            <section className={`sc-ivbar${c.decision === 'confirmed' ? ' done' : ''}`}>
+              <CalendarClock size={20} />
+              <div>
+                <div className="k">{c.decision === 'confirmed' ? t('Interview confirmed') : t('Interview scheduled')}: <b>{c.slotLabel}</b></div>
+                <div className="s">{c.decision === 'confirmed' ? t('After they join, mark them as joined.') : t('{name} picked this time on the call. Confirm it, or call them to change it.', { name: firstName })}</div>
+              </div>
+            </section>
+          )}
+
           <section className="sc-sec sc-scores">
             <div className="sc-score">
               <div className="k">{t('Fit')}<span className="est">{t('estimate')}</span></div>
@@ -171,30 +180,31 @@ function Inner() {
             <div className="sc-score">
               <div className="k">{t('Intent')}<span className="est">{t('estimate')}</span></div>
               <div className="v">{pf ? pf.intent ?? '–' : c.intent?.pct ?? '–'}{(pf ? pf.intent !== null : c.intent) ? '%' : ''}</div>
-              <div className="s">{(pf ? pf.intentWhy : intentWhy) || t('Not reached on the call')}</div>
+              {!pf && c.intent ? (
+                <>
+                  <div className="s">{t('{met} of {total} signals', { met: c.intent.met, total: c.intent.total })}</div>
+                  <ul className="sc-signals">
+                    {c.intent.signals.map((x) => (
+                      <li key={x.key} className={x.met ? 'ok' : 'no'}>{x.met ? <Check size={14} strokeWidth={3} /> : <Minus size={14} strokeWidth={3} />}<span>{x.why}</span></li>
+                    ))}
+                  </ul>
+                </>
+              ) : <div className="s">{(pf && pf.intentWhy) || t('Not reached on the call')}</div>}
             </div>
-            {c.slot && !c.placed && c.status !== 'not_fit' && (
-              <div className="sc-iv">
-                <div className="k"><CalendarClock size={15} /> {c.decision === 'confirmed' ? t('Interview confirmed') : t('Interview scheduled')}</div>
-                <div className="v">{c.slotLabel}</div>
-                <div className="s">{c.decision === 'confirmed' ? t('After they join, mark them as joined.') : t('{name} picked this time on the call. Confirm it, or call them to change it.', { name: firstName })}</div>
-              </div>
-            )}
           </section>
 
           {pf && <p className="sc-sec tab-help" style={{ margin: 0 }}>{t("This call did not reach the job's must-haves, so fit, intent and must-haves below are from their last call to Kaamyab.")}</p>}
           {must.length > 0 && (
             <section className="sc-sec">
               <h3 className="sc-h">{t('Must-haves')}</h3>
-              <ul className="sc-must">
+              <div className="kv sc-must">
                 {must.map((m) => (
-                  <li key={m.key} className={m.pass === false ? 'fail' : m.pass === null ? 'unknown' : 'ok'}>
-                    <span className="ic">{m.pass === true ? <Check size={15} strokeWidth={3} /> : m.pass === false ? <X size={15} strokeWidth={3} /> : <HelpCircle size={15} />}</span>
-                    <span className="lbl">{m.label}</span>
-                    <span className="ans">{m.evidence}{m.detail && <span className="det">{m.detail}</span>}</span>
-                  </li>
+                  <div key={m.key} className={m.pass === false ? 'fail' : m.pass === null ? 'unknown' : 'ok'}>
+                    <span className="k"><span className="ic">{m.pass === true ? <Check size={14} strokeWidth={3} /> : m.pass === false ? <X size={14} strokeWidth={3} /> : <HelpCircle size={14} />}</span>{m.label}</span>
+                    <span className="v"><b>{m.evidence}</b>{m.detail && <span className="det"> · {m.detail}</span>}</span>
+                  </div>
                 ))}
-              </ul>
+              </div>
             </section>
           )}
 
@@ -226,7 +236,7 @@ function Inner() {
               <>
                 {canBook && c.decision !== 'confirmed' && <button className="btn btn-black btn-lg" disabled={busy} onClick={() => act('confirm')}>{t('Confirm interview')}</button>}
                 {c.decision === 'confirmed' && <button className="btn btn-black btn-lg" disabled={busy} onClick={() => act('joined')}><Check size={18} /> {t('Mark as joined')}</button>}
-                {c.decision !== 'not_fit' && c.status !== 'not_fit' && <button className="btn btn-outline btn-lg" disabled={busy} onClick={() => setAskReason((v) => !v)}>{t('Mark not fit (reason needed)')}</button>}
+                {c.decision !== 'not_fit' && c.status !== 'not_fit' && <button className="btn btn-outline btn-lg" disabled={busy} onClick={() => setAskReason((v) => !v)}>{t('Mark not fit')}</button>}
               </>
             )}
           </div>}

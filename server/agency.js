@@ -340,9 +340,9 @@ export function parseListing(text) {
 // ------------------------------------------------------------------ Get candidates
 
 const WA = {
-  mr: (j, n) => `${areaName(j.area_key, 'mr')}मध्ये ${roleName(j.role_key, 'mr')}ची नोकरी. ₹${Number(j.pay).toLocaleString('en-IN')} महिना, ${j.shift_type === 'night' ? 'रात्रपाळी' : 'दिवसपाळी'}. ${n} वर कॉल करा किंवा मिस्ड कॉल द्या. कोणतीही फी नाही.`,
-  hi: (j, n) => `${areaName(j.area_key, 'hi')} में ${roleName(j.role_key, 'hi')} की नौकरी. ₹${Number(j.pay).toLocaleString('en-IN')} महीना, ${j.shift_type === 'night' ? 'रात की शिफ्ट' : 'दिन की शिफ्ट'}. ${n} पर कॉल करें या मिस्ड कॉल दें. कोई फीस नहीं.`,
-  en: (j, n) => `${roleName(j.role_key, 'en')} job in ${areaName(j.area_key, 'en')}. ₹${Number(j.pay).toLocaleString('en-IN')} a month, ${j.shift_type === 'night' ? 'night shift' : 'day shift'}. Call or give a missed call on ${n}. No fee.`,
+  mr: (j, n) => `${areaName(j.area_key, 'mr')}मध्ये ${roleName(j.role_key, 'mr')}ची नोकरी. ₹${Number(j.pay).toLocaleString('en-IN')} महिना, ${j.shift_type === 'night' ? 'रात्रपाळी' : 'दिवसपाळी'}. कधीही ${n} वर कॉल करा. कोणतीही फी नाही.`,
+  hi: (j, n) => `${areaName(j.area_key, 'hi')} में ${roleName(j.role_key, 'hi')} की नौकरी. ₹${Number(j.pay).toLocaleString('en-IN')} महीना, ${j.shift_type === 'night' ? 'रात की शिफ्ट' : 'दिन की शिफ्ट'}. कभी भी ${n} पर कॉल करें. कोई फीस नहीं.`,
+  en: (j, n) => `${roleName(j.role_key, 'en')} job in ${areaName(j.area_key, 'en')}. ₹${Number(j.pay).toLocaleString('en-IN')} a month, ${j.shift_type === 'night' ? 'night shift' : 'day shift'}. Call ${n} any time. No fee.`,
 };
 
 export function shareKit(agencyId, jobId, now = Date.now(), baseUrl = '') {

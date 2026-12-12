@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Copy, Globe, Layers, MessageSquare } from 'lucide-react';
+import { Copy, Layers, MessageSquare } from 'lucide-react';
 import { api } from '../../api.js';
 import Shell, { ErrorBox, Loading } from './Shell.jsx';
 import { useT } from './lang.jsx';
@@ -38,38 +38,43 @@ function Inner() {
             <div className="actions"><Link className="btn btn-white" to={`/admin/jobs/${id}/candidates`}>{t('See applications ({n} shortlisted)', { n: d.shortlisted })}</Link></div>
           </div>
 
-          <section className="card card-pad" style={{ marginBottom: 20 }}>
-            <div className="card-sub" style={{ marginTop: 0 }}>{t('Workers call')}</div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap', margin: '10px 0' }}>
-              <span className="mono" style={{ fontSize: 52, letterSpacing: '0.01em' }}>{d.hiringNumber}</span>
-              <span className="card-sub">{t('one number for all your jobs')}</span>
+          <section className="card share-line">
+            <div className="share-line-main">
+              <div className="share-line-label">{t('Your hiring line')} <span className="share-live">{t('Answers 24x7')}</span></div>
+              <div className="share-line-num mono">{d.hiringNumber}</div>
+              <p>{t('One number for every job. Callers say where they live and the work they want; Kaamyab reads the matching jobs, newest first.')}</p>
             </div>
-            <p className="card-sub" style={{ lineHeight: 1.6 }}>{t('Kaamyab asks the caller where they live and what work they want, then reads your matching jobs, newest first. Nobody needs a job ID.')}</p>
-            <p className="card-sub">{t('On a poster for this job only, add: "Say {n} when asked which job." Callers who say it skip the job list.', { n: d.job.number })}</p>
-            <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
+            <div className="share-line-actions">
               <button className="btn btn-white" onClick={() => copy(d.hiringNumber, 'number')}><Copy size={16} /> {copied === 'number' ? t('Copied') : t('Copy number')}</button>
               <button className="btn btn-white" onClick={() => copy(d.link, 'link')}><Copy size={16} /> {copied === 'link' ? t('Copied') : t('Copy job link')}</button>
             </div>
+            <p className="share-line-tip">{t('Poster for this job only? Add "Say {n} when asked which job" and callers skip the list.', { n: d.job.number })}</p>
           </section>
 
-          <div className="grid-4" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+          <div className="share-row">
             <section className="card card-pad">
-              <h2 style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 16 }}><MessageSquare size={18} strokeWidth={1.6} /> {t('WhatsApp groups')}</h2>
-              <div className="seg seg-fit" style={{ marginTop: 12 }} role="group" aria-label={t('Message language')}>
-                {[['mr', 'मराठी'], ['hi', 'हिंदी'], ['en', 'English']].map(([k, l]) => <button key={k} aria-pressed={lang === k} onClick={() => setLang(k)} lang={k}>{l}</button>)}
+              <div className="share-card-head">
+                <h2><MessageSquare size={18} strokeWidth={1.6} /> {t('Post in WhatsApp groups')}</h2>
+                <div className="seg seg-fit seg-sm" role="group" aria-label={t('Message language')}>
+                  {[['mr', 'मराठी'], ['hi', 'हिंदी'], ['en', 'English']].map(([k, l]) => <button key={k} aria-pressed={lang === k} onClick={() => setLang(k)} lang={k}>{l}</button>)}
+                </div>
               </div>
-              <p lang={lang} style={{ background: 'var(--fill)', borderRadius: 12, padding: 12, fontSize: 15, lineHeight: 1.6, margin: 0, wordBreak: 'break-word' }}>{d.whatsapp[lang]}</p>
-              <a className="btn btn-black btn-block" style={{ marginTop: 12 }} href={`https://wa.me/?text=${encodeURIComponent(d.whatsapp[lang])}`} target="_blank" rel="noreferrer">{t('Share on WhatsApp')}</a>
-              <p className="card-sub">{t('Includes a link that rings the worker back')}</p>
+              <p className="share-msg" lang={lang}>{d.whatsapp[lang]}</p>
+              <div className="share-msg-foot">
+                <a className="btn btn-black" href={`https://wa.me/?text=${encodeURIComponent(d.whatsapp[lang])}`} target="_blank" rel="noreferrer">{t('Share on WhatsApp')}</a>
+                <button className="btn btn-white" onClick={() => copy(d.whatsapp[lang], 'msg')}><Copy size={16} /> {copied === 'msg' ? t('Copied') : t('Copy message')}</button>
+                <span className="card-sub">{t('The link opens this job; one tap starts the call.')}</span>
+              </div>
             </section>
-            <section className="card card-pad" style={{ display: 'flex', flexDirection: 'column' }}>
-              <h2 style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 16 }}><Globe size={18} strokeWidth={1.6} /> {t('Job portals')}</h2>
-              <p className="card-sub" style={{ lineHeight: 1.6 }}>{t('Put the hiring line as the HR number in your Apna and Job Hai listings. Portal callers land in the same interview.')}</p>
-</section>
-            <section className="card card-pad tint" style={{ display: 'flex', flexDirection: 'column' }}>
-              <h2 style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 16 }}><Layers size={18} strokeWidth={1.6} /> {t('People who already called')}</h2>
-              <p style={{ fontSize: 15, lineHeight: 1.6 }}>{t('{n} workers fit this job: {own} of your past callers, {network} who called other agencies. Kaamyab calls the ones you pick; you get the number of each one who says yes.', { n: d.softLeads.own + d.softLeads.network, own: d.softLeads.own, network: d.softLeads.network })}</p>
-              <Link className="btn btn-white btn-block" style={{ marginTop: 'auto' }} to={`/admin/jobs/network?job=${id}`}>{t('Find more on Kaamyab')}</Link>
+            <section className="card card-pad tint share-leads">
+              <h2><Layers size={18} strokeWidth={1.6} /> {t('Workers who already called')}</h2>
+              <div className="share-leads-n"><span className="mono">{d.softLeads.own + d.softLeads.network}</span> {t('fit this job')}</div>
+              <ul>
+                <li><b className="mono">{d.softLeads.own}</b> {t('called you before')}</li>
+                <li><b className="mono">{d.softLeads.network}</b> {t('called other agencies')}</li>
+              </ul>
+              <p className="card-sub">{t('Kaamyab calls the ones you pick. You get a number only after they say yes.')}</p>
+              <Link className="btn btn-white btn-block" to={`/admin/jobs/network?job=${id}`}>{t('Pick who to call')}</Link>
             </section>
           </div>
 

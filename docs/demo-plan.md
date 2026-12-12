@@ -359,8 +359,9 @@ the summary, fit 100% and intent 100%.
 ### 8. Scorecard (45 s)
 
 Screen: one card. Navy header with name, job, language, where they live and the call length, and
-"Shortlisted · 4 of 4 must-haves". Under it a closed "See contact info" line, then Fit, Intent and the
-interview time side by side, then the must-haves as a list, then their answers. On the right, the call
+"Shortlisted · 4 of 4 must-haves". Under it a closed "See contact info" line, the interview banner
+(Monday, 11 am), then two cards, Fit and Intent (the intent signals as a ticked list), then the
+must-haves as field and value rows, then their answers. On the right, the call
 as a white panel with an orange border.
 
 **[Click See contact info.]**
@@ -370,7 +371,8 @@ copy the number from here, and his full history with us."
 **[Point at Fit, Intent and the interview.]**
 "Fit: four of four must-haves met. Intent: six of six signals: he accepted the pay, shift and days,
 can join this week, asked a question, stayed to the end and is open to other work. Both are worked out
-by our engine from his answers, not by the AI. And the interview he booked on the call: Monday, 11 am."
+by our engine from his answers, not by the AI. And the banner above: the interview he booked on the
+call, Monday, 11 am."
 
 **[Point at the must-haves list.]**
 "Why he fits, one line each: lives in Wakad, about 1 km away; night shift confirmed on the read-back;
@@ -382,7 +384,7 @@ has Aadhaar; 32."
 **[Point at the transcript, press play for a few seconds.]**
 "And the full call, in Hindi with English, for anyone who wants to check."
 
-Optional, 15 s: Back to job, then Share job, scroll to "Best places to share, by kind of work".
+Optional, 15 s: Back to job, then Share job (hiring line, WhatsApp message, workers who already called), scroll to "Best places to share, by kind of work".
 "Because every caller is asked where they got the number, the agency learns where each kind of worker
 looks: guards and waiters on WhatsApp groups, warehouse pickers from posters at the gate."
 

@@ -156,4 +156,6 @@ export default {
   'After they join, mark them as joined.': { hi: 'जॉइन करने के बाद, जॉइन हुआ मार्क करें।', mr: 'रुजू झाल्यावर, रुजू झाले असे मार्क करा.' },
   'Must-haves': { hi: 'ज़रूरी शर्तें', mr: 'आवश्यक अटी' },
   'Their answers': { hi: 'उनके जवाब', mr: 'त्यांची उत्तरे' },
+  'Mark not fit': { hi: 'फिट नहीं मार्क करें', mr: 'फिट नाही म्हणून नोंदवा' },
+  '{met} of {total} signals': { hi: '{total} में से {met} संकेत', mr: '{total} पैकी {met} संकेत' },
 };
