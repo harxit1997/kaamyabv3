@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { AREAS, AREA_BY_KEY, areaName, distanceKm } from './areas.js';
 import { extractArea, extractJoinDate, extractNumbers, extractYesNo, normalize } from './extract.js';
 import { PERKS, ROLES, offDaysText, roleName, shiftText, slotText, workDaysOf } from './i18n.js';
-import { promptFor } from './interview.js';
+import { QUESTION_WORDS, promptFor } from './interview.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_TEMPLATE = readFileSync(join(here, '..', 'prompts', 'interviewer_system.md'), 'utf8');
@@ -221,7 +221,7 @@ function parseNumber(value) {
 }
 
 /** Checks one slot. Returns { value } or { reason }. */
-function checkSlot(slot, transcript, lang) {
+export function checkSlot(slot, transcript, lang) {
   if (!slot || !SLOT_NAMES.includes(slot.name)) return { reason: 'unknown slot' };
   if (typeof slot.confidence !== 'number' || slot.confidence < MIN_CONFIDENCE) return { reason: 'low confidence' };
   if (typeof slot.evidence !== 'string' || !evidenceInTranscript(slot.evidence, transcript)) return { reason: 'evidence not in transcript' };
@@ -237,6 +237,11 @@ function checkSlot(slot, transcript, lang) {
         const heard = extractYesNo(`${clauseOf(transcript, text)} ${text}`);
         if (heard.value === false || (heard.value === null && heard.confidence > 0)) return { reason: 'yes contradicted by a no-word' };
       }
+      // A question back ("aap robot ho kya?") answers nothing: neither a yes nor a no.
+      const clause = `${clauseOf(transcript, text)} ${text}`;
+      if (QUESTION_WORDS.test(clause) && extractYesNo(clause).value === null) return { reason: 'a question, not an answer' };
+      // A "no" needs a no in the caller's words ("नहीं", "nako", "not yet"), never just the model's reading.
+      if (v === 'no' && extractYesNo(clause).value !== false && !NO_WORDS.test(clause)) return { reason: 'no without a no-word' };
       return { value: slot.name === 'shift_ok' ? { ok: v === 'yes', text } : { has: v === 'yes', text } };
     }
     case 'age': {
@@ -328,7 +333,7 @@ function allowedNumbers(job, state, transcript, lang) {
   const allow = new Set([0, 1, 2, Number(job.pay), workDaysOf(job).length, 7 - workDaysOf(job).length]);
   for (const l of ['en', 'hi', 'mr']) for (const h of hoursOf(shiftText(job, l))) allow.add(h);
   for (const s of job.slots || []) for (const h of hoursOf(slotText(s, 'en'))) allow.add(h);
-  for (const n of extractNumbers(transcript, lang)) allow.add(n);
+  for (const n of extractNumbers(transcript, lang)) if (n < 1000) allow.add(n); // never the caller's pay ask
   const a = state.answers || {};
   for (const n of [a.age?.value, a.pay?.value, a.area?.km]) if (n != null) allow.add(Number(n));
   const home = a.area?.key || state.pending?.area?.key;
@@ -477,3 +482,238 @@ export function composeReply(prevState, result, turn, ctx) {
   return withPrefix({ ...m, text: prompt.text, text_en: prompt.text_en });
 }
 
+
+// ------------------------------------------------------------------ speaking: the engine decides, the model words it
+//
+// After the engine has decided the turn (next step, must-haves, outcome), a second Sarvam call
+// words the engine's line as a person would: it reacts to what the caller said, then gets the
+// line across in its own words. checkSpoken() makes sure nothing was lost or added: every number,
+// day and key term of the engine's line is still there, no other facts, one question (or none),
+// no promises, rejections or judging. A line that fails is spoken as the engine wrote it.
+
+const SPEAKER_TEMPLATE = readFileSync(join(here, '..', 'prompts', 'speaker_system.md'), 'utf8');
+
+export const SPEAK_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['reply_text', 'reply_english'],
+  properties: { reply_text: { type: 'string' }, reply_english: { type: 'string' } },
+};
+
+/** Words for one thing (if the engine's line says it, the spoken line must say it too). */
+const CONCEPTS = {
+  fee: /फीस|फ़ीस|\bफी\b|\bfees?\b/i,
+  pf: /\bpf\b|पीएफ|पी एफ|पी\.एफ/i,
+  aadhaar: /आधार|aadhaa?r/i,
+  off: /छुट्टी|सुट्टी|\bday off\b|weekly off|\boff\b/i,
+  person: /व्यक्ति|इंसान|माणूस|\bperson\b|टीम|\bteam\b|रिक्रूटर|recruiter/i,
+  // "I will ask the agency": a question the job record cannot answer is never answered by the model.
+  ask: /पूछ|विचार|\bask\b|\bcheck\b|confirm/i,
+};
+const WEEKDAYS = [
+  ['mon', /सोमवार|मंडे|monday/i], ['tue', /मंगलवार|मंगळवार|ट्यूसडे|tuesday/i], ['wed', /बुधवार|वेडनेसडे|वेन्सडे|wednesday/i], ['thu', /गुरुवार|गुरूवार|थर्सडे|thursday/i],
+  ['fri', /शुक्रवार|फ्राइडे|फ्रायडे|friday/i], ['sat', /शनिवार|सैटरडे|सॅटरडे|saturday/i], ['sun', /रविवार|संडे|sunday/i], ['today', /\bआज\b|\btoday\b/i], ['tomorrow', /\bकल\b|\bउद्या\b|tomorrow/i],
+];
+/** Kinds of work named in a text, in any language or script. */
+function rolesIn(text) {
+  const norm = ` ${normalize(text)} `;
+  const out = new Set();
+  for (const k of Object.keys(ROLES)) {
+    for (const l of ['en', 'hi', 'mr']) {
+      const n = normalize(roleName(k, l));
+      if (n && n.length > 3 && norm.includes(` ${n}`)) out.add(k);
+    }
+  }
+  return out;
+}
+const NO_WORDS = /नहीं|नही|नाही|नको|मत|\bnahi|\bnahin|\bnako|\bno\b|\bnot\b|n't\b|never|कभी नहीं|बन रहा|बना रहा|बनवा|apply kiya/i;
+const conceptsIn = (text) => Object.entries(CONCEPTS).filter(([, re]) => re.test(text)).map(([k]) => k);
+const daysIn = (text) => WEEKDAYS.filter(([, re]) => re.test(text)).map(([k]) => k);
+
+/** Every banned word or phrase in a text (bannedIn() gives only the first). */
+function bannedAll(text) {
+  const out = BANNED_EN.filter((re) => re.test(text)).map((re) => re.source);
+  const toks = normalize(text).split(' ');
+  out.push(...toks.filter((t) => BANNED_WORDS.includes(t) || BANNED_STEMS.some((s) => t.startsWith(s))));
+  const padded = ` ${normalize(text)} `;
+  out.push(...BANNED_PHRASES.filter((p) => padded.includes(` ${normalize(p)}`)));
+  return out;
+}
+
+/**
+ * What the speaker gets for one turn.
+ * @param prev the state before this turn, result what respond() returned, turns the stored turns
+ */
+export function buildSpeakContext(prev, result, ctx, transcript, turns = []) {
+  const state = result.state;
+  const msgs = result.messages || [];
+  const job = state.jobId || ctx.job ? currentJob(state, ctx) : null;
+  const name = state.answers?.name?.value || state.name || null;
+  // The name now and then, not every line: only if none of the last 3 lines used it.
+  const recentBot = turns.filter((t) => t.speaker === 'bot').slice(-3).map((t) => t.text).join(' ');
+  const first = name ? String(name).split(' ')[0] : null;
+  return {
+    lang: state.lang,
+    language: LANG_NAME[state.lang] || 'Hindi',
+    agency: ctx.agency?.name || 'QuickStaff',
+    job,
+    state,
+    transcript: String(transcript || ''),
+    // The job's facts go to the model only when the caller asked something: otherwise it has
+    // nothing to add, so it cannot add a wrong fact.
+    asked: QUESTION_WORDS.test(String(transcript || '')),
+    name: first && !recentBot.includes(first) ? name : null,
+    next: msgs.map((m) => m.text).join(' '),
+    nextEn: msgs.map((m) => m.text_en || '').join(' ').trim(),
+    retry: state.step === prev.step,
+    facts: job ? jobFacts(job, ctx.agency) : { agency: ctx.agency?.name || 'QuickStaff' },
+    // Only the last exchange: with more, the model reacts to older answers again.
+    lastTurns: turns.slice(-2).map((t) => ({ speaker: t.speaker === 'bot' ? 'Riya' : 'Caller', text: t.text })),
+  };
+}
+
+const SCRIPT = {
+  hi: {
+    script: 'Devanagari', words: 'नाइट शिफ्ट, पीएफ, आधार, सिक्योरिटी गार्ड, जॉब',
+    example: [
+      'Caller: "हाँ, रात की ड्यूटी चलेगी"  NEXT: "क्या आपके पास आधार कार्ड है?"  You: "ठीक है, रात की ड्यूटी हो जाएगी। और आधार कार्ड है आपके पास?"',
+      'Caller: "दो साल एक मॉल में गार्ड था"  NEXT: "आप महीने की कितनी तनख्वाह चाहते हैं?"  You: "मॉल में दो साल, अच्छा। तो महीने की कितनी तनख्वाह सोच रहे हैं?"',
+      'Caller: "हाँ"  NEXT: "आपकी उम्र कितनी है?"  You: "और आपकी उम्र कितनी है?"',
+    ].join('\n'),
+  },
+  mr: {
+    script: 'Devanagari', words: 'नाईट शिफ्ट, पीएफ, आधार, सिक्युरिटी गार्ड, जॉब',
+    example: [
+      'Caller: "हो, चालेल"  NEXT: "तुमच्याकडे आधार कार्ड आहे का?"  You: "बरं, शिफ्ट चालेल. आणि आधार कार्ड आहे का तुमच्याकडे?"',
+      'Caller: "एक वर्ष गोडाऊनमध्ये काम केलं"  NEXT: "तुम्हाला महिन्याला किती पगार अपेक्षित आहे?"  You: "गोडाऊनचा एक वर्षाचा अनुभव, बरं. मग महिन्याला किती पगार अपेक्षित आहे?"',
+      'Caller: "हो"  NEXT: "तुमचं वय किती आहे?"  You: "आणि तुमचं वय किती आहे?"',
+    ].join('\n'),
+  },
+  en: {
+    script: 'English letters', words: 'night shift, PF, Aadhaar',
+    example: [
+      'Caller: "yes, that works"  NEXT: "Do you have an Aadhaar card?"  You: "Okay, the shift works for you. And do you have an Aadhaar card?"',
+      'Caller: "one year in a restaurant in Kothrud"  NEXT: "What daily pay do you expect?"  You: "A year in Kothrud, okay. What daily pay are you looking for?"',
+      'Caller: "yes"  NEXT: "How old are you?"  You: "And how old are you?"',
+    ].join('\n'),
+  },
+};
+
+export function speakSystemPrompt(sc) {
+  const L = SCRIPT[sc.lang] || SCRIPT.hi;
+  const fill = {
+    agency: sc.agency,
+    language: sc.language,
+    script: L.script,
+    examples: L.words,
+    example: L.example,
+    answer_rule: sc.asked
+      ? '- If the caller asked something about the job and NEXT does not already answer it, add one short answer from JOB FACTS only. If JOB FACTS do not have it, say you will ask the agency and tell them. Never guess.'
+      : '',
+    facts_clause: sc.asked ? ' or in JOB FACTS' : '',
+    name_rule: sc.name ? 'You may use the caller\'s name once in this line.' : 'Do not use the caller\'s name in this line.',
+    job_facts: sc.asked ? `JOB FACTS: ${JSON.stringify(sc.facts)}` : '',
+  };
+  return SPEAKER_TEMPLATE.replace(/\{(\w+)\}/g, (m, k) => (k in fill ? String(fill[k]) : m)).trim();
+}
+
+export function speakUserMessage(sc) {
+  return JSON.stringify({
+    caller_just_said: sc.transcript.slice(0, 600),
+    caller_name: sc.name || undefined,
+    last_exchange: sc.lastTurns,
+    NEXT: sc.next,
+    NEXT_in_english: sc.nextEn,
+    NEXT_is_a_repeat_of_the_last_question: sc.retry || undefined,
+  });
+}
+
+/**
+ * Checks a spoken line against the engine's line it stands for. Returns the problems (empty = OK).
+ */
+export function checkSpoken(reply, sc) {
+  const issues = [];
+  const text = String(reply || '').trim();
+  const base = sc.next;
+  if (!text) return ['empty'];
+  if (text.length > base.length * 1.7 + 90) issues.push('too long');
+  const dev = (text.match(DEVANAGARI) || []).length;
+  if (sc.lang === 'en' ? dev > 0 : dev < text.replace(/[^\p{L}\p{M}]/gu, '').length * 0.4) issues.push('wrong script');
+  if (text.split(/\s+/).some((w) => /[A-Za-z]/.test(w) && /[ऀ-ॿ]/.test(w))) issues.push('garbled word');
+  // Nothing banned, unless the engine's own line says it ("So to confirm" in the read-back).
+  const allowedBanned = new Set(bannedAll(base));
+  const banned = bannedAll(text).filter((b) => !allowedBanned.has(b));
+  if (banned.length) issues.push(`banned wording (${banned[0]})`);
+  // Asked "are you a robot / a person?": the line must say plainly that Riya is automated.
+  if (/robot|रोबोट|रोबॉट|\bbot\b|कंप्यूटर|computer|मशीन|machine|\bai\b|असली|real person|इंसान हो|इंसान हैं|माणूस आहात/i.test(sc.transcript)
+    && !/ऑटोमेटेड|ऑटोमॅटिक|ऑटोमेटिक|automated|स्वचालित|एआई|\bAI\b|कंप्यूटर|computer|असिस्टंट|असिस्टेंट|assistant/i.test(text)) issues.push('not honest about being automated');
+  // Numbers: all of the engine's, and no others (except the caller's own and known answers).
+  const baseNums = extractNumbers(base, sc.lang);
+  const nums = extractNumbers(text, sc.lang);
+  const missing = baseNums.filter((n) => n > 2 && !nums.includes(n));
+  if (missing.length) issues.push(`dropped a number (${missing.join(', ')})`);
+  // The caller's own numbers may be repeated ("दो साल"), but never a rupee amount the job does not
+  // have: repeating "18,000" back sounds like agreeing to it.
+  const allow = new Set([0, 1, 2, ...baseNums, ...extractNumbers(sc.transcript, sc.lang).filter((n) => n < 1000)]);
+  if (sc.job) for (const n of allowedNumbers(sc.job, sc.state, sc.transcript, sc.lang)) allow.add(n);
+  const stray = nums.filter((n) => !allow.has(n));
+  if (stray.length) issues.push(`number not in the line or the job (${stray.join(', ')})`);
+  // Key terms and days stay; no other days appear.
+  const lost = conceptsIn(base).filter((k) => !conceptsIn(text).includes(k));
+  if (lost.length) issues.push(`dropped (${lost.join(', ')})`);
+  const baseDays = daysIn(base);
+  const days = daysIn(text);
+  if (baseDays.some((d) => !days.includes(d))) issues.push('dropped a day');
+  const saidDays = daysIn(sc.transcript);
+  if (days.some((d) => !baseDays.includes(d) && !saidDays.includes(d) && !['today', 'tomorrow'].includes(d))) issues.push('added a day');
+  // One question when the engine asks one, none when it asks none.
+  // ("कहाँ रहते हैं? इलाके का नाम बताइए।" is one question said twice: as many as the engine's.)
+  const asks = sentencesOf(text).filter(asksSomething).length;
+  const baseCount = sentencesOf(base).filter(asksSomething).length;
+  const baseAsks = baseCount > 0;
+  if (baseAsks && asks === 0) issues.push('the question is missing');
+  if (baseAsks && asks > baseCount) issues.push('more than one question');
+  if (!baseAsks && asks > 0) issues.push('asks something the engine did not');
+  // Places and jobs: only the ones in the line, the job, or what the caller said.
+  const okAreas = new Set([...areasIn(base), ...areasIn(sc.transcript), sc.job?.area_key, ...areasIn(sc.job?.address || ''), sc.state.answers?.area?.key, sc.state.pending?.area?.key].filter(Boolean));
+  const badArea = [...areasIn(text)].find((k) => !okAreas.has(k));
+  if (badArea) issues.push(`wrong place (${badArea})`);
+  // Jobs by kind of work, in any script: "waiter" and "वेटर" are the same job.
+  const okRoles = new Set([...rolesIn(base), ...rolesIn(sc.transcript), sc.job?.role_key].filter(Boolean));
+  const ownWords = sc.job ? normalize(['en', 'hi', 'mr'].map((l) => ROLES[sc.job.role_key]?.description?.[l] || '').join(' ')) : '';
+  const otherRole = [...rolesIn(text)].find((k) => !okRoles.has(k) && !['en', 'hi', 'mr'].some((l) => ownWords.includes(normalize(roleName(k, l)))));
+  if (otherRole) issues.push(`wrong job (${otherRole})`);
+  if (sc.job) {
+    // A shift the engine's line names (an offer of another job) may be said; any other must be this job's.
+    const NIGHT = /night shift|नाइट शिफ्ट|नाईट शिफ्ट|रात की शिफ्ट|रात्रपाळी/i;
+    const DAY = /day shift|डे शिफ्ट|दिन की शिफ्ट|दिवसपाळी/i;
+    const night = NIGHT.test(text) && !NIGHT.test(base);
+    const day = DAY.test(text) && !DAY.test(base);
+    if ((night && sc.job.shift_type !== 'night') || (day && sc.job.shift_type !== 'day')) issues.push('wrong shift');
+    if (!conceptsIn(base).includes('pf') && CONCEPTS.pf.test(text) && !sc.asked) issues.push('added PF');
+    // PF said as given or not given must match: the engine's line when it says one way or the other
+    // ("PF मिलेगा"), otherwise the job. Only the words right after "PF" count ("PF, और कोई फीस नहीं"
+    // is PF given, no fee); "No PF" in English puts the "no" before it. A plain mention ("जैसे PF,
+    // छुट्टी") is neither.
+    const pfClaims = (t) => [...t.matchAll(/(\bno\s+)?(\bpf\b|पीएफ|पी एफ)([^,،।.?!]*)/gi)]
+      .map((m) => (m[1] || /नहीं|नाही|\bnot\b|\bno\b/i.test(m[3]) ? false : /मिलेगा|मिलता|मिळेल|मिळतो|है|आहे|given|is there|included|\bwith\b/i.test(m[3]) ? true : null))
+      .filter((v) => v !== null);
+    const basePf = pfClaims(base);
+    const truth = basePf.length ? basePf[0] : !!sc.job.pf;
+    if (pfClaims(text).some((v) => v !== truth)) issues.push('wrong PF');
+  }
+  return issues;
+}
+
+/**
+ * Puts the spoken line in place of the engine's messages (one message, with the last one's
+ * step, kind and expect). The engine's wording is kept on it for the record.
+ */
+export function applySpoken(result, reply, replyEn, ms = null) {
+  const msgs = result.messages;
+  const last = msgs[msgs.length - 1];
+  const template = { text: msgs.map((m) => m.text).join(' '), text_en: msgs.map((m) => m.text_en || '').join(' ').trim() };
+  const agent = msgs.find((m) => m.agent)?.agent || last.agent || null;
+  result.messages = [{ ...last, text: reply.trim(), text_en: (replyEn || '').trim() || template.text_en, agent: { ...(agent || {}), spoken: true, template, ...(ms != null ? { speakMs: ms } : {}) } }];
+  return result;
+}

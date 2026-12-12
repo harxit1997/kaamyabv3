@@ -10,7 +10,7 @@ import { AREA_BY_KEY, areaName, distanceKm } from './engine/areas.js';
 import { DAY_KEYS, PERKS, ROLES, roleName, shiftText, slotText, slotShort, LANGS, offDaysText, workDaysOf, daysText, datesText } from './engine/i18n.js';
 import { createState, findOffers, PROGRESS_STEPS, progressOf, promptFor, respond, start } from './engine/interview.js';
 import { buildScorecard, summarize } from './engine/scorecard.js';
-import { STEP_OF_SLOT, buildTurnContext, checkReply, composeReply, currentJob, validateTurn } from './engine/conversation.js';
+import { STEP_OF_SLOT, applySpoken, buildSpeakContext, buildTurnContext, checkReply, checkSpoken, composeReply, currentJob, validateTurn } from './engine/conversation.js';
 import { extractName, extractYesNo } from './engine/extract.js';
 import { fitScore, intentScore } from './engine/scores.js';
 import * as net from './network.js';
@@ -346,7 +346,8 @@ function agentJob(job) {
  * The engine still makes every decision; the agent only turns free speech into a clear answer.
  */
 async function respondWithAgent(c, input, ctx, agent) {
-  const first = respond(c.state, input, ctx);
+  // With the agent, a question the rules miss goes to it; without, the rules answer known topics.
+  const first = respond(c.state, agent ? { ...input, hasAgent: true } : input, ctx);
   if (!agent || !first.missed || !input.text || input.action) return first;
   const state = c.state;
   const job = agentJob(findJob(state.jobId || c.job_id));
@@ -422,13 +423,35 @@ async function respondWithLlm(c, input, ctx, converse) {
 }
 
 /**
+ * The engine has decided the turn; the model words its line as a person would (reacting to what
+ * the caller said). checkSpoken() keeps every fact; a line that fails is spoken as the engine wrote it.
+ */
+async function speakResult(c, input, result, ctx, speak, onSpeak) {
+  if (!input.text?.trim() || input.action || !result.messages?.length) return;
+  // Asking again after an answer it could not use: the engine's simpler line is spoken as it is
+  // (a reaction to words it did not understand would sound like it did).
+  if ((result.state.tries || 0) > (c.state.tries || 0)) return;
+  const sc = buildSpeakContext(c.state, result, ctx, input.text, store.listTurns(c.id));
+  if (!sc.next.trim()) return;
+  const res = await speak(sc).catch((e) => ({ ok: false, reason: e?.message || 'error', ms: 0 }));
+  const issues = res.ok ? checkSpoken(res.reply, sc) : [res.reason];
+  if (!issues.length) applySpoken(result, res.reply, res.reply_en, res.ms);
+  else {
+    // On the record (and the live log): the model's line was not used, and why.
+    const last = result.messages[result.messages.length - 1];
+    last.agent = { ...(last.agent || {}), spoken: false, speakIssues: issues, speakMs: res.ms };
+  }
+  onSpeak?.({ ms: res.ms, used: !issues.length, issues, reply: res.reply || null, template: sc.next, step: result.state.step });
+}
+
+/**
  * One candidate turn. `translate` (optional) fills the English gloss of free answers when a
  * translation service is configured. With `converse` (CONVERSATION_MODE=llm) one Sarvam chat call
  * per turn drives the conversation and the engine decides. Otherwise the rules run, and `agent`
  * (optional, the Sarvam AI agent) helps only when they could not understand the answer.
  * `onLlm` (optional) receives what the LLM did on this turn.
  */
-export async function submitTurn(id, input, { now = Date.now(), translate = null, agent = null, converse = null, onLlm = null } = {}) {
+export async function submitTurn(id, input, { now = Date.now(), translate = null, agent = null, converse = null, onLlm = null, speak = null, onSpeak = null } = {}) {
   const c = requireCandidate(id);
   if (c.status !== 'on_call') throw httpError(409, 'This call is not active');
   const ctx = ctxFor(c.job_id, c.agency_id);
@@ -440,6 +463,7 @@ export async function submitTurn(id, input, { now = Date.now(), translate = null
   } else {
     result = await respondWithAgent(c, input, ctx, agent);
   }
+  if (speak) await speakResult(c, input, result, ctx, speak, onSpeak);
   if (result.candidate) {
     if (!result.candidate.text_en && translate && c.lang !== 'en') {
       result.candidate.text_en = await translate(result.candidate.text, c.lang).catch(() => null);
@@ -496,7 +520,7 @@ export function finalize(id, state, now = Date.now()) {
     rematch_job_id: state.rematchJobId,
     ended_at: now,
     scorecard: sc,
-    summary: job ? summarize(sc, job) : state.endReason === 'human' ? 'Asked for a person before picking a job.' : state.endReason === 'opt_out' ? 'Asked not to be called again.' : state.endReason === 'silence' ? 'The call dropped before they picked a job.' : 'No open job matched what they want.',
+    summary: job ? summarize(sc, job) : state.endReason === 'human' ? 'Asked for a person before picking a job.' : state.endReason === 'opt_out' ? 'Asked not to be called again.' : state.endReason === 'silence' ? 'The call dropped before they picked a job.' : state.endReason === 'later' ? 'Was busy and asked for a call later.' : state.endReason === 'wrong_number' ? 'Said it was a wrong number.' : 'No open job matched what they want.',
     human_callback: state.human ? 1 : 0,
   };
   if (state.human) patch.note = 'Asked for a person';

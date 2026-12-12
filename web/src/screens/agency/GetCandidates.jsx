@@ -83,7 +83,7 @@ function Inner() {
                   <tr key={s.key}>
                     <td>{s.label}</td>
                     <td><div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><div style={{ height: 6, borderRadius: 3, width: `${(s.calls / max) * 80}%`, background: i === 0 ? 'var(--accent)' : 'var(--border-strong)' }} /><span className="mono" style={{ fontSize: 13 }}>{s.calls}</span></div></td>
-                    <td className="r">{s.shortlisted}</td>
+                    <td className="r">{s.shortlisted}{s.calls > 0 && <span className="mono muted" style={{ marginLeft: 6, fontSize: 13 }}>{Math.round((s.shortlisted / s.calls) * 100)}%</span>}</td>
                     <td className="r">{s.joined}</td>
                   </tr>
                 ))}

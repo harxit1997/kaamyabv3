@@ -14,6 +14,7 @@
     "start": "node --no-warnings server/index.js",
     "test": "node --no-warnings --test \"server/tests/*.test.js\"",
     "sarvam:check": "node --env-file=.env scripts/sarvam-check.mjs",
+    "eval:calls": "node --no-warnings --env-file-if-exists=.env scripts/eval-calls.mjs",
     "eval:conversation": "node --no-warnings --env-file-if-exists=.env scripts/eval-conversation.mjs",
     "tts:warm": "node --no-warnings --env-file-if-exists=.env scripts/tts-warm.mjs"
   },

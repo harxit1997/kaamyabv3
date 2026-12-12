@@ -47,6 +47,8 @@ export const streamSpeech = sarvam.streamSpeechCached;
 export const openRealtimeStt = sarvam.openRealtimeStt;
 export const conversationMode = converse.mode;
 export const converseTurn = converse.converse;
+/** The speaking call (engine decides, the model words the line), or null when it is off. */
+export const speakTurn = () => (converse.speakOn() ? converse.speak : null);
 export const writeSummary = llm.writeSummary;
 export const llmConfigured = () => !!llm.provider();
 export const agentConfigured = agent.configured;

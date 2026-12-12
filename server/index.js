@@ -266,7 +266,7 @@ app.post('/api/line/:slug/try', wrap((req, res) => {
 const phoneOpts = () => {
   if (!providers.liveAvailable()) return {};
   return providers.conversationMode() === 'llm'
-    ? { translate: providers.translateToEnglish, converse: providers.converseTurn }
+    ? { translate: providers.translateToEnglish, converse: providers.converseTurn, speak: providers.speakTurn() }
     : { translate: providers.translateToEnglish, agent: providers.callAgent() };
 };
 app.post('/api/voice/sarvam/start', wrap(async (req, res) => {
@@ -316,7 +316,7 @@ app.post('/api/sessions/:id/turn', callAccess, wrap(async (req, res) => {
   const translate = live ? providers.translateToEnglish : null;
   // LLM mode: one Sarvam chat call per turn, the engine decides. Rules mode: rules + the AI agent on a miss.
   const llm = live && providers.conversationMode() === 'llm';
-  const opts = !live ? {} : llm ? { translate, converse: providers.converseTurn } : { translate, agent: providers.callAgent() };
+  const opts = !live ? {} : llm ? { translate, converse: providers.converseTurn, speak: providers.speakTurn() } : { translate, agent: providers.callAgent() };
   const view = await svc.submitTurn(req.params.id, input, opts);
   res.json(view);
   if (view.done && providers.llmConfigured()) improveSummary(req.params.id);

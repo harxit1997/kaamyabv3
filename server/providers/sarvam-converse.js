@@ -1,16 +1,16 @@
 // One Sarvam chat call per candidate turn (CONVERSATION_MODE=llm): POST /v1/chat/completions with
 // sarvam-105b-conversations, non-thinking (no reasoning_effort sent), temperature 0.3, max_tokens
-// 400, a 5 second timeout and a strict json_schema TurnResult (see engine/conversation.js).
+// 400, a 3.5 second timeout (SARVAM_CONVERSE_TIMEOUT_MS) and a strict json_schema TurnResult (see engine/conversation.js).
 // Any error, timeout, invalid JSON or HTTP 402 (credits used up) returns { ok: false, reason } and the
 // turn runs on the rule-based classifier and templates instead, silently for the worker.
 
 import { configured as sarvamConfigured } from './sarvam.js';
-import { TURN_SCHEMA, systemPrompt, userMessage } from '../engine/conversation.js';
+import { SPEAK_SCHEMA, TURN_SCHEMA, speakSystemPrompt, speakUserMessage, systemPrompt, userMessage } from '../engine/conversation.js';
 import { creditsAvailable, markCreditsExhausted } from '../limits.js';
 
 const URL = 'https://api.sarvam.ai/v1/chat/completions';
 export const MODEL = 'sarvam-105b-conversations';
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = Number(process.env.SARVAM_CONVERSE_TIMEOUT_MS) || 3500;
 
 /** "llm" or "rules". Default: llm when a Sarvam key is set. */
 export function mode() {
@@ -100,4 +100,67 @@ export function parseTurnJson(content) {
   } catch {
     return null;
   }
+}
+
+// ------------------------------------------------------------------ the speaking call
+// After the engine decides a turn, a second Sarvam call words its line as a person would
+// (engine/conversation.js: buildSpeakContext, checkSpoken). SPEAK=off turns it off; any failure
+// speaks the engine's own line.
+
+export const SPEAK_MODEL = () => (process.env.SARVAM_SPEAK_MODEL || '').trim() || 'sarvam-105b-conversations';
+const SPEAK_TIMEOUT_MS = () => Number(process.env.SARVAM_SPEAK_TIMEOUT_MS) || 2500;
+
+/** On by default whenever the LLM conversation mode is on. */
+export function speakOn() {
+  return (process.env.SPEAK || '').trim().toLowerCase() !== 'off' && mode() === 'llm';
+}
+
+/**
+ * @param sc from buildSpeakContext()
+ * @param opts { model, reasoning } to compare models (the eval script)
+ * @returns {Promise<{ ok: true, reply: string, reply_en: string, ms: number } | { ok: false, reason: string, ms: number }>}
+ */
+export async function speak(sc, opts = {}) {
+  const t0 = Date.now();
+  const fail = (reason) => { warn(`speak: ${reason}`); return { ok: false, reason, ms: Date.now() - t0 }; };
+  if (!sarvamConfigured()) return fail('no key');
+  const key = process.env.SARVAM_API_KEY.trim();
+  const model = opts.model || SPEAK_MODEL();
+  let res;
+  try {
+    res = await fetch(URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}`, 'api-subscription-key': key },
+      body: JSON.stringify({
+        model,
+        temperature: 0.5,
+        max_tokens: opts.reasoning ? 1500 : 350,
+        ...(opts.reasoning ? { reasoning_effort: opts.reasoning } : {}),
+        messages: [
+          { role: 'system', content: speakSystemPrompt(sc) },
+          { role: 'user', content: speakUserMessage(sc) },
+        ],
+        response_format: { type: 'json_schema', json_schema: { name: 'spoken_line', strict: true, schema: SPEAK_SCHEMA } },
+      }),
+      signal: AbortSignal.timeout(opts.timeoutMs || SPEAK_TIMEOUT_MS()),
+    });
+  } catch (e) {
+    return fail(e?.name === 'TimeoutError' ? 'timeout' : 'network error');
+  }
+  if (res.status === 402) {
+    markCreditsExhausted();
+    return fail('credits used up (402)');
+  }
+  if (!res.ok) return fail(`HTTP ${res.status}`);
+  let content;
+  try {
+    content = (await res.json())?.choices?.[0]?.message?.content;
+  } catch {
+    return fail('invalid response');
+  }
+  const text = typeof content === 'string' ? content.replace(/[\u0000-\u001F]+/g, ' ').trim() : '';
+  let data = null;
+  try { data = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { /* below */ }
+  if (!data || typeof data.reply_text !== 'string') return fail('invalid JSON');
+  return { ok: true, reply: data.reply_text, reply_en: typeof data.reply_english === 'string' ? data.reply_english : '', ms: Date.now() - t0 };
 }

@@ -102,6 +102,35 @@ Narrate briefly between turns, only these four:
   agency. She never promises anything the job does not say."
 - "The pay, the shift and 'no fee' are read word for word, and his yes is saved with the time."
 
+## 5b. A second call that does not fit (60 s, if time allows)
+
+Call again from a second phone. Answer as before, except:
+
+| Riya asks | Say |
+|---|---|
+| Night shift 8 pm to 8 am, okay? | "Nahi, raat mein nahi kar sakta, din ki duty chahiye" |
+| Read-back: night shift does not work for you. Correct? | "Haan" |
+| Another job near you, want to hear it? | "Haan", then pick one |
+
+Narrate: "A no stays a no; the engine decides, not the AI. He is not a fit for this job, so on the
+same call Riya offers the other open jobs near him. The agency did nothing."
+
+## If a mentor asks or tries to break it
+
+- **Try to break it:** let them call and say anything: "wrong number", "busy, call later", "are you a
+  robot?", "I live in Mumbai", "give me 18,000", "khana milega?". Each ends politely or is answered from
+  the job. 26 such callers are tested on every change (`npm run eval:calls`).
+- **Guardrails:** "Every line Riya speaks is checked against the job record before the caller hears it.
+  Asked for 18,000, the AI once said 'haan, 18,000…'. The check caught it and the engine's own line was
+  spoken instead. A question the job does not answer is always 'I will ask the agency'."
+- **If the AI is slow or down:** that turn runs on the rules and templates; the caller does not notice.
+  With no key at all, the whole call runs in the browser.
+- **Tests:** 270 unit tests, one for every decision (must-haves, fit, intent, outcome, billing).
+- **Where to share:** Share job shows, for each channel, how many callers and what share were
+  shortlisted.
+
+Full detail: `docs/voice-engine.md`.
+
 ## 6. Jobs and applications (20 s)
 
 **[Click Jobs. The new job is first, with "1 new call".]**

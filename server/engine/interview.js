@@ -25,7 +25,7 @@
 import { AREA_BY_KEY, areaName, distanceKm } from './areas.js';
 import {
   extractAge, extractArea, extractChoice, extractCorrectionTarget, extractJoinDate, extractPay,
-  extractTopics, extractYesNo, wantsHuman, wantsRepeat, normalize, DAY_WORDS,
+  extractTopics, extractYesNo, wantsHuman, wantsLater, wantsRepeat, wrongNumber, outsidePune, normalize, DAY_WORDS,
   extractLanguage, extractRoles, extractJobNumber, extractPick, extractKm, extractName, wantsOptOut, WAREHOUSE_ROLES,
   extractJobChange,
   aboutQuestions,
@@ -34,6 +34,9 @@ import {
 import { ROLES, jobVars, joinText, roleName, shiftText, slotText, t, workDaysOf } from './i18n.js';
 
 const JOIN_KEYS = ['today', 'tomorrow', 'dayafter', 'immediately', 'nextweek', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+// Words that make a sentence a question, in Hindi, Marathi, English and Hinglish.
+export const QUESTION_WORDS = /\?|कितन|क्या|कब|कहाँ|कहां|कौन|कैसे|किती|काय|कधी|कुठे|कोणत|kitn|\bkya\b|\bkab\b|kahan|kaun|kaise|\bhow\b|\bwhat\b|\bwhen\b|\bwhere\b|\bwhich\b/i;
 
 export const MUST_HAVES = ['distance', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police'];
 const STEP_FOR_MUST = { distance: 'area', dates: 'dates', shift: 'shift', aadhaar: 'aadhaar', age: 'age', read: 'read', police: 'police' };
@@ -567,9 +570,9 @@ function finish(state, endReason) {
 
 export function computeOutcome(state) {
   if (state.human) return 'review';
-  if (state.endReason === 'opt_out' || state.endReason === 'no_jobs') return 'not_fit';
+  if (state.endReason === 'opt_out' || state.endReason === 'no_jobs' || state.endReason === 'wrong_number') return 'not_fit';
   if (state.endReason === 'declined' && state.flow === 'invite') return 'not_fit'; // not interested in this job
-  if (state.endReason === 'silence' || state.endReason === 'declined') return 'callback';
+  if (state.endReason === 'silence' || state.endReason === 'declined' || state.endReason === 'later') return 'callback';
   if (state.rematchJobId) return 'rematched';
   if (state.failed.length) return 'not_fit';
   if (state.review.length) return 'review';
@@ -902,6 +905,23 @@ export function respond(state, input, ctx) {
     return { state: s, candidate, messages, done: true };
   }
 
+  // ---- "busy, call me later" / "wrong number", any time: end politely
+  if (text && !input.action && (wantsLater(text) || wrongNumber(text))) {
+    const later = wantsLater(text);
+    candidate.text_en = candidate.text_en || (later ? 'I am busy, call me later.' : 'Wrong number.');
+    messages.push({ ...bot(s, later ? 'later_end' : 'wrong_number_end', {}), kind: 'end' });
+    finish(s, later ? 'later' : 'wrong_number');
+    return { state: s, candidate, messages, done: true };
+  }
+
+  // ---- a place outside Pune, when asked where they live: say once that the jobs are in Pune
+  if (s.step === 'area' && text && !input.action && !s.outsideTold && outsidePune(text) && !extractArea(text).value) {
+    s.outsideTold = true;
+    candidate.text_en = candidate.text_en || 'Lives outside Pune.';
+    messages.push({ ...bot(s, 'area_outside', {}), expect: 'free', progress: PROGRESS[s.step] });
+    return { state: s, candidate, messages, done: false };
+  }
+
   // ---- talk to a person, any time
   // The model's "wants a person" ends the call only if the words are about a person ("aap robot
   // ho kya?" is a question about Kaamyab, not a request to hand over).
@@ -959,15 +979,18 @@ export function respond(state, input, ctx) {
   // "kaam kya hai?" / "kahan hai?" / "kaunse documents?" are questions even if the model called
   // the turn an answer (LLM mode only; these phrases are always questions).
   const phraseQuestion = !!turn && extractTopics(text).some((tp) => ['work', 'location', 'documents'].includes(tp));
-  const asideOk = ai?.intent === 'offtopic' || phraseQuestion || (ai?.intent === 'question' && (scripted.length || !input.agentAvailable));
-  if (ai && asideOk && ASIDE_STEPS.has(s.step) && currentJob(s, ctx)
+  // Without any model (no key), a clear question about a known topic ("tankhwah kitni milegi?") is
+  // still answered from the job record instead of "sorry, I didn't catch that".
+  const ruleQuestion = !ai && !input.hasAgent && QUESTION_WORDS.test(text) && extractTopics(text).some((tp) => tp !== 'other');
+  const asideOk = ai?.intent === 'offtopic' || phraseQuestion || ruleQuestion || (ai?.intent === 'question' && (scripted.length || !input.agentAvailable));
+  if ((ai || ruleQuestion) && asideOk && ASIDE_STEPS.has(s.step) && currentJob(s, ctx)
     && (s.asides || 0) < MAX_ASIDES && !rulesHeardAnswer(s, text, lang, payUnit)) {
     s.asides = (s.asides || 0) + 1;
     let reply;
-    if (ai.intent === 'question' || phraseQuestion) {
+    if (ai?.intent === 'question' || phraseQuestion || ruleQuestion) {
       // The rules' reading of the topic wins over the model's ("kaam kya hai?" is about the work).
       const ruleTopics = extractTopics(text);
-      const topics = (ruleTopics.length ? ruleTopics : ai.topics).filter((tp) => tp !== 'other');
+      const topics = (ruleTopics.length ? ruleTopics : ai?.topics || []).filter((tp) => tp !== 'other');
       if (!topics.length) s.answers.otherQuestions.push(text);
       reply = topicReply(s, ctx, topics.length ? topics : ['other']);
       candidate.text_en = candidate.text_en || 'Asked a question about the job.';

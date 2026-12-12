@@ -8,7 +8,7 @@
 import { evaluateMustHaves } from './interview.js';
 
 const SOON = new Set(['today', 'tomorrow', 'dayafter', 'immediately', 'thisweek', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']);
-const UNFINISHED = new Set(['silence', 'human', 'declined', 'opt_out']);
+const UNFINISHED = new Set(['silence', 'human', 'declined', 'opt_out', 'later', 'wrong_number']);
 const MUST_LABEL = { distance: 'Lives close enough', shift: 'Shift suits', aadhaar: 'Has Aadhaar', age: 'Age in range', dates: 'Free on the dates', read: 'Can read', police: 'Will do police verification' };
 
 /** Fit for a job from a finished (or partial) interview state. */

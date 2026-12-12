@@ -61,6 +61,7 @@ const STRONG_YES = new Set([
   'हाँ', 'हां', 'हा', 'हाॅं', 'हो', 'होय', 'हांजी', 'हाँजी',
 ]);
 // Other positive words. When these appear with a negative ("theek nahi"), the answer is "no".
+const VERB_YES = new Set(['hai', 'hain', 'hoon', 'hu', 'aahe', 'ahe', 'ahet', 'है', 'हैं', 'हूँ', 'हूं', 'आहे', 'आहेत', 'have', 'got']);
 const SOFT_YES = new Set([
   'ok', 'okay', 'okk', 'sure', 'fine', 'correct', 'right', 'alright', 'agreed', 'definitely', 'absolutely', 'have', 'got',
   'theek', 'thik', 'sahi', 'chalega', 'chalta', 'bilkul', 'zaroor', 'jarur', 'pakka', 'hai', 'hain', 'hoon', 'hu',
@@ -98,7 +99,9 @@ export function extractYesNo(text) {
   let neg = toks.some((t) => NEG_WORDS.has(t));
   if (!neg && toks.length > 0 && toks.every((t) => NEG_ALONE.has(t) || HONORIFIC.has(t))) neg = true;
   const strong = toks.some((t) => STRONG_YES.has(t));
-  const soft = toks.some((t) => SOFT_YES.has(t));
+  // "है" / "हूँ" / "aahe" are also just "is" / "am": they count as a yes only in a short answer
+  // ("हाँ, है", "आधार है"), never inside a sentence ("अभी मैं बिज़ी हूँ, बाद में कॉल करो").
+  const soft = toks.some((t) => SOFT_YES.has(t) && (!VERB_YES.has(t) || toks.length <= 4));
   const honorificOnly = toks.some((t) => HONORIFIC.has(t)) && !strong && !soft;
 
   if (neg) {
@@ -134,6 +137,11 @@ const HI_NUM = {
   'ikkis': 21, 'baais': 22, 'bais': 22, 'teis': 23, 'tees': 30, 'chaubis': 24, 'chobis': 24, 'pachis': 25, 'pachchis': 25, 'pacchis': 25,
   'chhabbis': 26, 'chabbis': 26, 'sattais': 27, 'satais': 27, 'atthais': 28, 'athais': 28, 'untis': 29, 'tis': 30, 'battis': 32, 'paintis': 35,
   'chhattis': 36, 'chattis': 36, 'chalis': 40, 'chaalis': 40, 'pachas': 50, 'pachaas': 50,
+  // Long-vowel spellings people type or speech-to-text writes ("pachees saal").
+  'unnees': 19, 'ikkees': 21, 'baaees': 22, 'baees': 22, 'teees': 23, 'tehees': 23, 'chaubees': 24, 'chaubbees': 24, 'pachees': 25, 'pacchees': 25, 'pachchees': 25,
+  'chhabbees': 26, 'chabbees': 26, 'sattaees': 27, 'sattaies': 27, 'atthaees': 28, 'athaees': 28, 'untees': 29, 'ikattees': 31, 'iktees': 31, 'battees': 32,
+  'tetees': 33, 'taintees': 33, 'chautees': 34, 'chauntees': 34, 'paintees': 35, 'pentees': 35, 'chhattees': 36, 'saintees': 37, 'adtees': 38, 'artees': 38,
+  'untalees': 39, 'chalees': 40, 'chaalees': 40, 'iktalees': 41, 'bayalees': 42, 'paintalees': 45, 'pachaas': 50,
 };
 const MR_NUM = {
   'एक': 1, 'दोन': 2, 'तीन': 3, 'चार': 4, 'पाच': 5, 'सहा': 6, 'सात': 7, 'आठ': 8, 'नऊ': 9, 'दहा': 10,
@@ -313,13 +321,13 @@ export function extractArea(text) {
 // ---------------------------------------------------------------- joining date
 
 const DAYS = [
-  { key: 'monday', words: ['monday', 'mon', 'somvar', 'somwar', 'सोमवार', 'सोमवारी', 'सोमवारपासून', 'सोमवारसे'] },
-  { key: 'tuesday', words: ['tuesday', 'tue', 'mangalvar', 'mangalwar', 'मंगलवार', 'मंगळवार', 'मंगळवारी'] },
-  { key: 'wednesday', words: ['wednesday', 'wed', 'budhvar', 'budhwar', 'बुधवार', 'बुधवारी'] },
-  { key: 'thursday', words: ['thursday', 'thu', 'guruvar', 'guruwar', 'गुरुवार', 'गुरूवार', 'गुरुवारी', 'बृहस्पतिवार'] },
-  { key: 'friday', words: ['friday', 'fri', 'shukravar', 'shukrawar', 'शुक्रवार', 'शुक्रवारी'] },
-  { key: 'saturday', words: ['saturday', 'sat', 'shanivar', 'shaniwar', 'शनिवार', 'शनिवारी'] },
-  { key: 'sunday', words: ['sunday', 'sun', 'ravivar', 'raviwar', 'itvaar', 'itwar', 'रविवार', 'इतवार', 'रविवारी'] },
+  { key: 'monday', words: ['monday', 'mon', 'somvar', 'somwar', 'सोमवार', 'सोमवारी', 'सोमवारपासून', 'सोमवारसे', 'मंडे', 'मन्डे'] },
+  { key: 'tuesday', words: ['tuesday', 'tue', 'mangalvar', 'mangalwar', 'मंगलवार', 'मंगळवार', 'मंगळवारी', 'ट्यूसडे', 'ट्यूज़डे', 'ट्युसडे'] },
+  { key: 'wednesday', words: ['wednesday', 'wed', 'budhvar', 'budhwar', 'बुधवार', 'बुधवारी', 'वेडनेसडे', 'वेन्सडे', 'वेनसडे'] },
+  { key: 'thursday', words: ['thursday', 'thu', 'guruvar', 'guruwar', 'गुरुवार', 'गुरूवार', 'गुरुवारी', 'बृहस्पतिवार', 'थर्सडे', 'थर्स्डे'] },
+  { key: 'friday', words: ['friday', 'fri', 'shukravar', 'shukrawar', 'शुक्रवार', 'शुक्रवारी', 'फ्राइडे', 'फ्रायडे'] },
+  { key: 'saturday', words: ['saturday', 'sat', 'shanivar', 'shaniwar', 'शनिवार', 'शनिवारी', 'सैटरडे', 'सॅटरडे', 'सटरडे'] },
+  { key: 'sunday', words: ['sunday', 'sun', 'ravivar', 'raviwar', 'itvaar', 'itwar', 'रविवार', 'इतवार', 'रविवारी', 'संडे'] },
 ];
 const RELATIVE = [
   { key: 'immediately', words: ['immediately', 'right away', 'anytime', 'any time', 'abhi', 'turant', 'turat', 'fauran', 'lagech', 'aatach', 'अभी', 'तुरंत', 'फौरन', 'लगेच', 'आत्ताच', 'आताच', 'कधीही', 'कभी भी', 'jab bolo', 'जब बोलो'] },
@@ -590,6 +598,26 @@ const OPT_OUT = [
 // "I don't want a job" opts out only when no kind of work is named: "सिक्योरिटी की नौकरी नहीं
 // चाहिए" turns down security work, not every call.
 const NO_JOB = [/naukri nahi chahiye/, /नौकरी नहीं चाहिए/, /नोकरी नको/];
+const LATER = [/baad (me|mein|main) (call|phone|baat)/, /abhi busy/, /call (me )?later/, /\bbusy\b.*\blater\b/, /बाद में (कॉल|फ़ोन|फोन|बात)/, /अभी (मैं )?(बिज़ी|बिजी|व्यस्त)/, /नंतर (कॉल|फोन|बोलू)/, /आत्ता (मी )?(बिझी|बिजी|व्यस्त)/];
+/** "I'm busy, call me later": not an answer, a request for a call back. */
+export function wantsLater(text) {
+  const norm = normalize(text);
+  return LATER.some((re) => re.test(norm));
+}
+const OUTSIDE_PUNE = ['mumbai', 'bombay', 'thane', 'navi mumbai', 'nashik', 'nasik', 'nagpur', 'aurangabad', 'sambhajinagar', 'solapur', 'kolhapur', 'satara', 'sangli', 'ahmednagar', 'latur', 'delhi', 'bangalore', 'bengaluru', 'hyderabad', 'surat', 'gaon', 'village',
+  'मुंबई', 'मुम्बई', 'बॉम्बे', 'ठाणे', 'नाशिक', 'नासिक', 'नागपुर', 'नागपूर', 'औरंगाबाद', 'संभाजीनगर', 'सोलापुर', 'सोलापूर', 'कोल्हापुर', 'कोल्हापूर', 'सातारा', 'सांगली', 'अहमदनगर', 'लातूर', 'दिल्ली', 'बैंगलोर', 'बंगलौर', 'हैदराबाद', 'सूरत', 'गाँव', 'गांव', 'गावी', 'गावाला'];
+/** A place outside Pune ("मुंबई में रहता हूँ", "gaon mein"): the jobs are all in Pune. */
+export function outsidePune(text) {
+  const norm = ` ${normalize(text)} `;
+  return OUTSIDE_PUNE.some((w) => norm.includes(` ${normalize(w)} `));
+}
+const WRONG_NUMBER = [/wrong number/, /galat number/, /गलत नंबर/, /रॉन्ग नंबर/, /राँग नंबर/, /चुकीचा नंबर/, /chukicha number/];
+/** "Wrong number": they did not mean to call. */
+export function wrongNumber(text) {
+  const norm = normalize(text);
+  return WRONG_NUMBER.some((re) => re.test(norm));
+}
+
 /** "Stop calling me": the worker opts out of every future call. */
 export function wantsOptOut(text) {
   const norm = normalize(text);
