@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as store from '../db.js';
 import { seedIfEmpty } from '../seed.js';
 import { answerCall, startLineCall, submitTurn } from '../service.js';
-import { extractJoinDate, extractNumbers, extractYesNo, outsidePune, wantsLater, wrongNumber } from '../engine/extract.js';
+import { extractArea, extractJoinDate, extractNumbers, extractYesNo, outsidePune, wantsLater, wrongNumber } from '../engine/extract.js';
 
 await seedIfEmpty({ quiet: true });
 
@@ -154,4 +154,10 @@ test('a caller who wants none of the jobs is listed for the agency, with what th
   assert.ok(!net.tradeLeads('quickstaff').workers.some((l) => l.id === w.id), 'not in its own Kaamyab leads');
   assert.ok(net.tradeLeads('securserve').workers.some((l) => l.id === w.id), 'another agency sees them');
   assert.ok(net.tradeLeads('securserve', { shop: true }).workers.some((l) => l.id === w.id), 'a shop sees them');
+});
+
+test('area: "मैं वाकड़ नहीं, हिंजेवाड़ी में रहता हूँ" means Hinjewadi, not Wakad', () => {
+  assert.equal(extractArea('मैं वाकड़ नहीं, हिंजेवाड़ी में रहता हूँ').value, 'hinjewadi');
+  assert.equal(extractArea('not wakad, I live in baner').value, 'baner');
+  assert.equal(extractArea('वाकड़ में रहता हूँ').value, 'wakad');
 });

@@ -582,7 +582,7 @@ export function computeOutcome(state) {
 }
 
 /** Pre-written answers to the worker's questions (pay, timing, weekly off, PF; the rest are noted). */
-function topicReply(s, ctx, topics) {
+function topicReply(s, ctx, topics, text = '') {
   const job = currentJob(s, ctx);
   const keys = [];
   for (const topic of topics) {
@@ -596,6 +596,8 @@ function topicReply(s, ctx, topics) {
             : ['pay', 'timing', 'work', 'location', 'documents'].includes(topic) ? `topic_${topic}` : 'topic_other';
     if (!keys.includes(key)) keys.push(key);
   }
+  // Not in the job record ("I will ask the agency"): the question goes to the agency.
+  if (keys.includes('topic_other') && text && !s.answers.otherQuestions.includes(text)) s.answers.otherQuestions.push(text);
   const duties = (l) => ROLES[job.role_key]?.description?.[l] || ROLES[job.role_key]?.description?.en || '';
   const v = { ...vars(s, ctx, s.lang), duties: duties(s.lang), __en: { ...vars(s, ctx, 'en'), duties: duties('en') } };
   let msg = bot(s, keys[0] || 'topic_other', v);
@@ -1067,7 +1069,7 @@ export function respond(state, input, ctx) {
       const ruleTopics = extractTopics(text);
       const topics = (ruleTopics.length ? ruleTopics : ai?.topics || []).filter((tp) => tp !== 'other');
       if (!topics.length) s.answers.otherQuestions.push(text);
-      reply = topicReply(s, ctx, topics.length ? topics : ['other']);
+      reply = topicReply(s, ctx, topics.length ? topics : ['other'], text);
       candidate.text_en = candidate.text_en || 'Asked a question about the job.';
     } else {
       reply = bot(s, 'back_on_track', {});
@@ -1330,7 +1332,7 @@ export function respond(state, input, ctx) {
       const aiNoQuestions = ai && ai.intent === 'answer' && !extractTopics(text).length;
       if (topics.length) {
         s.questionRounds += 1;
-        const msg = topicReply(s, ctx, topics);
+        const msg = topicReply(s, ctx, topics, text);
         if (s.questionRounds < MAX_QUESTION_ROUNDS) {
           messages.push(combine(msg, promptFor(s, ctx)));
           break;

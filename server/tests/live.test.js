@@ -125,3 +125,15 @@ test('old events (seed data replays) stay out of the live log; a phone is masked
   assert.equal(live.maskPhone('9876543210'), '•••••••210');
   assert.equal(live.maskPhone(''), '');
 });
+
+test('live: a corrected area and a question not in the job record are reported as moments', async () => {
+  const id = await lineCall(['हिंदी', 'रमेश', 'वाकड़', 'सिक्योरिटी गार्ड', 'पहला वाला', 'हाँ रात की ड्यूटी चलेगी', 'हाँ आधार है', 'छब्बीस',
+    'मैं वाकड़ नहीं, हिंजेवाड़ी में रहता हूँ', 'दो साल', 'पंद्रह हज़ार', 'सोमवार से', 'हाँ', 'खाना मिलेगा क्या?']);
+  const ev = eventsOf(id);
+  const changed = ev.find((e) => e.type === 'changed');
+  assert.equal(changed?.data.what, 'area');
+  assert.equal(changed.data.from.en, 'Wakad');
+  assert.equal(changed.data.to.en, 'Hinjewadi');
+  assert.ok(ev.some((e) => e.type === 'question_flagged'), 'a question the job record cannot answer goes to the agency');
+  assert.ok(store.getCandidate(id).state.answers.otherQuestions.includes('खाना मिलेगा क्या?'));
+});

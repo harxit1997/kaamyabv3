@@ -39,6 +39,11 @@ export function turnEvents(prev, next, ctx) {
   if (!same(pa.join, na.join) && na.join?.key) push('join', { key: na.join.key });
   if (!same(pa.name, na.name) && na.name?.value) push('name', { value: na.name.value });
 
+  // The caller changed an earlier answer (a moment worth pointing at in a demo).
+  if (pa.area?.key && na.area?.key && pa.area.key !== na.area.key) push('changed', { what: 'area', from: areaNames(pa.area.key), to: areaNames(na.area.key) });
+  if (pa.name?.value && na.name?.value && pa.name.value !== na.name.value) push('changed', { what: 'name', from: pa.name.value, to: na.name.value });
+  if (pa.age?.value && na.age?.value && pa.age.value !== na.age.value) push('changed', { what: 'age', from: pa.age.value, to: na.age.value });
+
   // Jobs read out, picked or switched.
   if (!same(prev?.picks, next.picks) && next.picks?.length) {
     const home = na.area?.key;
@@ -53,7 +58,8 @@ export function turnEvents(prev, next, ctx) {
     const before = prev?.jobId === next.jobId ? evaluateMustHaves(structuredClone(prev), job).evidence : {};
     const after = evaluateMustHaves(structuredClone(next), job).evidence;
     for (const [key, e] of Object.entries(after)) {
-      if (e.pass === null || e.pass === undefined || before[key]?.pass === e.pass) continue;
+      // Reported again when the evidence changes too (a corrected area moves the distance).
+      if (e.pass === null || e.pass === undefined || (before[key]?.pass === e.pass && before[key]?.km === e.km && before[key]?.value === e.value)) continue;
       push('must', { key, pass: e.pass, preferred: !!e.preferred, ...(key === 'distance' ? { km: e.km, area: areaNames(e.area), max: job.max_km || 10 } : {}), ...(key === 'age' ? { value: e.value } : {}) });
     }
   }

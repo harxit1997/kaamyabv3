@@ -534,6 +534,8 @@ function emitTurn(c, who, input, result, llm, ctx, now) {
     if (result.missed && !cand?.agent) live.emit(ag, who, 'rule', { understood: false, step: c.state.step }, now);
     else if (cand?.extracted && cand.extracted.value != null) live.emit(ag, who, 'rule', { understood: true, step: c.state.step, value: typeof cand.extracted.value === 'object' ? JSON.stringify(cand.extracted.value) : cand.extracted.value, confidence: cand.extracted.confidence ?? null, by: cand.agent ? 'ai' : 'rules' }, now);
   }
+  // The caller's words in English, when the turn has them (shown under the caller's line).
+  if (input.text?.trim() && cand?.text_en && cand.text_en !== input.text && !/^(Asked a question|\(silence\))/.test(cand.text_en)) live.emit(ag, who, 'heard_en', { en: String(cand.text_en).slice(0, 300) }, now);
   live.emitAll(ag, who, turnEvents(c.state, result.state, ctx), now);
   if (result.messages?.length) live.emit(ag, who, 'said', saidData(result.messages), now);
 }

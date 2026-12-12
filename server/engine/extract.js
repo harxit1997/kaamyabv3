@@ -297,11 +297,15 @@ const AREA_INDEX = AREAS.flatMap((a) => [...a.aliases, a.en, a.hi, a.mr].map((al
  * Fuzzy-matches a Pune area in the answer.
  * @returns {{ value: string|null, confidence: number }} value is an area key from areas.js
  */
+const AREA_NOT = new Set(['नहीं', 'नही', 'नहि', 'नाही', 'nahi', 'nahin', 'nai', 'not', 'nahi,']);
 export function extractArea(text) {
   const words = normalize(text).split(' ').filter(Boolean);
   let best = { key: null, score: 0 };
   for (let size = 1; size <= 3; size++) {
     for (let i = 0; i + size <= words.length; i++) {
+      // "मैं वाकड़ नहीं, हिंजेवाड़ी में रहता हूँ": an area followed by "not" is the one they are
+      // correcting away from, never the answer.
+      if (AREA_NOT.has(words[i + size]) || words[i - 1] === 'not') continue;
       const chunk = normDev(words.slice(i, i + size).join(''));
       if (chunk.length < 3) continue;
       for (const { key, alias } of AREA_INDEX) {
