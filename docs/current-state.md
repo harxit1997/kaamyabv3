@@ -40,6 +40,7 @@ Logins:
 | `engine/interview.js` | The call state machine: greeting and trust, language, work and area, job pick (up to 3 matches, a spoken job number, or "any job"; the work question names only kinds of work with open jobs), a change of job at any step ("other than security", "leave this, any other job?": back to the list without that kind of work, or "we only have X; say yes, or tell us the work you want" and the wanted work is noted), must-haves, role questions, pay and join date, intent questions, the worker's questions, read-back of the terms, pool consent, outcome. Pure functions: `createState`, `start`, `respond`. |
 | `engine/extract.js` | Rule extractors. A "no" never becomes "yes". |
 | `engine/conversation.js` | LLM turn context, slot and reply validation (the LLM never decides) |
+| `live.js`, `engine/trace.js` | **Live engine log.** `trace.js` compares the state before and after each turn and lists what the engine decided (area, jobs matched, job picked, each must-have with its evidence, read-back, consent, review flags); `live.js` keeps the last 400 events per agency in memory (seed replays and other old events are skipped, phones masked to the last 3 digits) and streams them to `/api/admin/live` (server-sent events, 20 s heartbeat). Emitted from `answerCall`, `submitTurn` (heard, model proposal or fallback, rules, engine diff, reply), `finalize` (fit and intent from the scorecard, outcome) and the lead/confirm calls in `confirm-calls.js`. Reports only; never decides. Tests: `tests/live.test.js` |
 | `engine/scorecard.js`, `engine/scores.js` | Must-haves with evidence, fit %, intent % with stored signals |
 | `voice-line.js` | **Inbound hiring line.** Sarvam agent tools `start` / `turn`, the end-of-call webhook (stores the transcript, closes cut-off calls as a call back, replays the agent's variables if the tools were never used), the recording proxy, and the agent prompt and setup text |
 | `phone.js`, `providers/sarvam-phone.js` | Outbound calls through Sarvam Voice Agents |
@@ -63,7 +64,7 @@ Logins:
 | Public | `GET /api/status`, `GET /api/line/:slug/jobs/:num`, `POST /api/line/:slug/jobs/:num/call`, `POST /api/line/:slug/try` |
 | Sarvam | `POST /api/voice/sarvam/start`, `POST /api/voice/sarvam/turn` (header `X-Kaamyab-Key`), `POST /api/webhooks/sarvam-inbound`, `POST /api/webhooks/sarvam-voice/:id`, `POST /api/webhooks/sarvam-confirm/:id` |
 | Calls | `/api/sessions/:id/*`, allowed for that call's worker, the admin, or a per-call token |
-| Agency | `/api/admin/*`, covering today, board (Jobs screen), parse-listing, jobs, jobs/:id/seen, share, trades, candidates, scorecards, soft-leads, lead-requests, placements, plan, contacts (buy), callers, billing and phone-line |
+| Agency | `/api/admin/*`, covering today, live (event stream), board (Jobs screen), parse-listing, jobs, jobs/:id/seen, share, trades, candidates, scorecards, soft-leads, lead-requests, placements, plan, contacts (buy), callers, billing and phone-line |
 | Worker app | `/api/w/*` |
 
 ## Web (`web/src/`)
@@ -80,6 +81,7 @@ Agency screens and the admin login are in English, Hindi or Marathi, picked with
 | Calls Kaamyab made for a job, in the candidates layout; a row opens the scorecard, masked until yes (`leadRequestsForJob` in `server/network.js`, `scorecard` in `server/agency.js` adds `profile`) | `/admin/jobs/:id/lead-requests` → `/admin/jobs/:id/candidates/:cid` | `LeadRequests.jsx`, `CandidatePage.jsx` |
 | Kaamyab leads: Skilled trades, Unskilled trades (`tradeLeads(agency, { kind })` in `server/network.js`); calls to them | `/admin/leads`, `/admin/leads?view=unskilled`, `/admin/jobs/:id/lead-requests` | `SoftLeads.jsx`, `LeadRequests.jsx` |
 | Worker history: one worker's calls with this agency (theirs, Kaamyab's for you, each retry) and jobs joined, with Back. Workers already called stay in Kaamyab leads with the call status; only "no answer" can be called again (`workerHistory`, `softLeads().called` in `server/network.js`) | `/admin/workers/:id` | `WorkerHistory.jsx` |
+| Live engine: every call event by event (heard, model proposal or fallback, rules, must-have checks, code-computed scores, outcome); click a call to filter; pause and clear | `/admin/live` | `LiveEngine.jsx` (translations `i18n/live.js`) |
 | All callers | `/admin/callers` | `AllCallers.jsx` |
 | Plan (packs, contacts for the network) | `/admin/plan` (`#contacts`) | `Plan.jsx` |
 | Shop login | `/shop/login` | `ShopLogin.jsx` |

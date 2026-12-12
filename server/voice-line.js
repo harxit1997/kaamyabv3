@@ -23,7 +23,8 @@ import * as net from './network.js';
 import { answerCall, ctxFor, finalize, sessionView, startLineCall, submitTurn } from './service.js';
 import { missingAnswer, respond } from './engine/interview.js';
 
-const env = (k) => process.env[k]?.trim() || '';
+// A value pasted as the whole line ("SARVAM_VA_WORKSPACE_ID=0123...") still works: drop the "NAME=".
+const env = (k) => (process.env[k]?.trim() || '').replace(new RegExp(`^${k}\\s*=\\s*`), '').replace(/^(["'])(.*)\1$/, '$2').trim();
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 const LANG_NAME = { hi: 'Hindi', mr: 'Marathi', en: 'English' };
 

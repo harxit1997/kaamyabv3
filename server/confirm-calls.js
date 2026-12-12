@@ -21,6 +21,21 @@ import * as net from './network.js';
 import { findJob, jobSummary } from './service.js';
 import { createConfirm, resultOf, respond, start } from './engine/confirm.js';
 import { jobVars, shiftText } from './engine/i18n.js';
+import * as live from './live.js';
+import { jobBrief } from './engine/trace.js';
+
+/** Who a confirm or lead call is, for the Live engine log (the phone is masked there). */
+function liveWho(call) {
+  const c = store.getCandidate(call.candidate_id);
+  return { id: call.id, kind: call.state?.kind === 'lead' ? 'lead' : 'confirm', name: c?.name && c.name !== 'Caller' ? c.name : '', phone: call.phone };
+}
+/** The answers the confirm engine took this turn (looking, applied, available, interest, join, later). */
+function liveAnswers(call, prev, next, now) {
+  for (const [key, a] of Object.entries(next?.answers || {})) {
+    if (!a || a.value === undefined || a.value === null || JSON.stringify(prev?.answers?.[key]) === JSON.stringify(a)) continue;
+    live.emit(call.agency_id, liveWho(call), 'lead_answer', { key, value: a.value }, now);
+  }
+}
 
 const { db } = store;
 const httpError = (status, message) => Object.assign(new Error(message), { status });
@@ -159,6 +174,11 @@ export function startCall(id, { interactionId = null, now = Date.now() } = {}) {
   const transcript = messages.map((m) => ({ who: 'agent', text: m.text, en: m.text_en, at: now }));
   const tries = call.mode === 'browser' ? (call.tries || 0) + 1 : call.tries;
   const next = update(id, { status: 'on_call', state, transcript, tries, interaction_id: interactionId || call.interaction_id }, now);
+  try {
+    const who = liveWho(next);
+    live.emit(call.agency_id, who, 'call_start', { channel: state.kind === 'lead' ? 'lead_call' : 'confirm_call', mode: call.mode, lang: state.lang, job: jobBrief(job) }, now);
+    live.emit(call.agency_id, who, 'said', { lines: messages.map((m) => ({ text: m.text, en: m.text_en || null })) }, now);
+  } catch { /* the log never breaks a call */ }
   return { call: next, say: messages.map((m) => m.text).join(' '), done: false };
 }
 
@@ -171,6 +191,13 @@ export function turn(id, input, now = Date.now()) {
   const { state, messages } = respond(call.state, input?.action ? input : said ? { text: said, confidence: input?.confidence ?? 0.85 } : { silence: true });
   const transcript = [...call.transcript, ...(said ? [{ who: 'worker', text: said, at: now }] : []), ...messages.map((m) => ({ who: 'agent', text: m.text, en: m.text_en, at: now }))];
   let next = update(id, { state, transcript }, now);
+  try {
+    const who = liveWho(next);
+    if (said) live.emit(call.agency_id, who, 'heard', { text: said.slice(0, 300), confidence: input?.confidence ?? null }, now);
+    else if (!input?.action) live.emit(call.agency_id, who, 'silence', {}, now);
+    liveAnswers(next, call.state, state, now);
+    if (messages.length) live.emit(call.agency_id, who, 'said', { lines: messages.map((m) => ({ text: m.text, en: m.text_en || null })) }, now);
+  } catch { /* the log never breaks a call */ }
   if (state.done) next = finishCall(id, now);
   return { call: next, say: messages.map((m) => m.text).join(' '), done: state.done };
 }
@@ -210,6 +237,10 @@ export function finishCall(id, now = Date.now()) {
     }
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
+  try {
+    const lead = state.kind === 'lead';
+    live.emit(call.agency_id, liveWho(call), 'lead_result', { outcome: status, join: r.join || null, lead, unlocked: lead && status === 'confirmed', fee: lead && status === 'confirmed' ? 499 : 0 }, now);
+  } catch { /* the log never breaks a call */ }
   return getCall(id);
 }
 

@@ -132,7 +132,7 @@ The agency pays for shortlisted candidates, not for calls. Rules live in `server
 
 Agency (laptop):
 
-The menu has five items: Today, Jobs, Kaamyab leads, All callers, Plan. (A shop login has Kaamyab leads, Call results and Plans; see below.)
+The menu has six items: Today, Jobs, Kaamyab leads, Live engine, All callers, Plan. (A shop login has Kaamyab leads, Call results and Plans; see below.)
 
 - **Today:** real numbers for the last 7 days (calls answered and how many after office hours, shortlisted, interviews coming up, joined against openings), a needs-you list, upcoming interviews, open jobs with progress, the pack balance, and work callers asked for that the agency has no job for.
 - **Jobs:** a "Need more people for a job? Hire from our network" card at the top, then Long-term, Short-term and Closed. Long-term rows show new calls since the last visit, shortlisted, needs review, interviews and filled against openings. Short-term cards show the dates, when it starts and how many said yes against the headcount.
@@ -144,6 +144,7 @@ The menu has five items: Today, Jobs, Kaamyab leads, All callers, Plan. (A shop 
 - **Kaamyab leads:** three step cards at the top (1 find a worker, 2 Kaamyab calls them with contacts left and Buy contacts, 3 pay only for a yes, ₹499), then, as on Hire from the network, tabs To call and Called: see results, a table with tick boxes, Select all and "Call N selected workers" (each worker is called about the agency's open job for their work; none open means they cannot be ticked), and the picked worker's details on the right. Skilled and unskilled workers are one list (skilled trades such as cook or barber, and everyday work such as security guard or watchman, housekeeping, cleaner or sweeper, warehouse, delivery, hotel and shop helpers), with a Role dropdown grouped Skilled trades / Unskilled work; no tabs or chips. Old `/admin/leads?job=` links redirect to the job's network page.
 - **Worker history:** one worker's calls with this agency (calls they made, calls Kaamyab made for the agency, retries) and jobs joined, with a Back button. Calls to other agencies are never shown.
 - **All callers:** every call across jobs, including callers with no matching job.
+- **Live engine** (`/admin/live`, `LiveEngine.jsx`): every call of the agency as it happens, event by event: what was heard, what the model proposed or why the rules took over, what the rules understood, each must-have check with its evidence, and the fit and intent computed by code at the end. Click a call to filter. Server: `server/live.js` (in memory, server-sent events) and `server/engine/trace.js`; it only reports, never decides.
 - **Plan:** the packs, what this period used, and how it is counted.
 
 Shop or small business (`/shop/login`; a new cafe that needs people now, a salon, a kirana store):

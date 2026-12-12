@@ -444,13 +444,13 @@ export function extractLanguage(text) {
 // Work families the hiring line asks about. "any" means any work.
 const ROLE_WORDS = [
   { key: 'security_guard', words: ['security', 'guard', 'watchman', 'chowkidar', 'chaukidar', 'gate', 'सिक्योरिटी', 'सिक्युरिटी', 'सिक्यूरिटी', 'गार्ड', 'वॉचमन', 'चौकीदार', 'चौकीदारी', 'सुरक्षा', 'रखवाली', 'supervisor', 'सुपरवाइजर', 'सुपरवायझर'] },
-  { key: 'housekeeping', words: ['housekeeping', 'house keeping', 'cleaning', 'safai', 'saaf safai', 'हाउसकीपिंग', 'हाऊसकीपिंग', 'सफाई', 'साफसफाई', 'साफ सफाई', 'स्वच्छता', 'क्लीनिंग'] },
-  { key: 'warehouse', words: ['warehouse', 'godown', 'godam', 'picker', 'packer', 'packing', 'loader', 'loading', 'helper', 'वेयरहाउस', 'वेअरहाउस', 'वेअरहाऊस', 'गोदाम', 'गोडाउन', 'पिकर', 'पैकर', 'पॅकर', 'पैकिंग', 'पॅकिंग', 'लोडर', 'लोडिंग', 'हेल्पर', 'factory', 'फैक्ट्री', 'फॅक्टरी', 'कारखाना'] },
+  { key: 'housekeeping', words: ['झाड़ू', 'झाडू', 'पोछा', 'पोंछा', 'झाडलोट', 'jhadu', 'pocha', 'housekeeping', 'house keeping', 'cleaning', 'safai', 'saaf safai', 'हाउसकीपिंग', 'हाऊसकीपिंग', 'सफाई', 'साफसफाई', 'साफ सफाई', 'स्वच्छता', 'क्लीनिंग'] },
+  { key: 'warehouse', words: ['गोडाऊन', 'गोदाऊन', 'गोडावून', 'warehouse', 'godown', 'godam', 'picker', 'packer', 'packing', 'loader', 'loading', 'helper', 'वेयरहाउस', 'वेअरहाउस', 'वेअरहाऊस', 'गोदाम', 'गोडाउन', 'पिकर', 'पैकर', 'पॅकर', 'पैकिंग', 'पॅकिंग', 'लोडर', 'लोडिंग', 'हेल्पर', 'factory', 'फैक्ट्री', 'फॅक्टरी', 'कारखाना'] },
   { key: 'delivery_rider', words: ['delivery', 'rider', 'bike', 'डिलीवरी', 'डिलिव्हरी', 'राइडर', 'रायडर'] },
   { key: 'waiter', words: ['waiter', 'steward', 'hotel', 'restaurant', 'cafe', 'वेटर', 'होटल', 'हॉटेल', 'रेस्टोरेंट', 'रेस्टॉरंट', 'कैफे', 'कॅफे'] },
   { key: 'banquet_server', words: ['banquet', 'catering', 'caterer', 'server', 'serving', 'बैंक्वेट', 'बँक्वेट', 'कैटरिंग', 'केटरिंग', 'सर्वर', 'सर्व्हर', 'वाढप'] },
   { key: 'kitchen_helper', words: ['kitchen', 'bartan', 'किचन', 'रसोई', 'बर्तन', 'भांडी'] },
-  { key: 'cook', words: ['cook', 'chef', 'khana banana', 'rasoiya', 'कुक', 'शेफ', 'रसोइया', 'खाना बनाना', 'स्वयंपाक', 'आचारी'] },
+  { key: 'cook', words: ['खाना बनाने', 'खाना पकाने', 'जेवण बनवण', 'स्वैपाक', 'cooking', 'cook', 'chef', 'khana banana', 'rasoiya', 'कुक', 'शेफ', 'रसोइया', 'खाना बनाना', 'स्वयंपाक', 'आचारी'] },
   { key: 'shop_helper', words: ['shop', 'dukan', 'store', 'दुकान', 'शॉप', 'स्टोर'] },
   { key: 'bouncer', words: ['bouncer', 'bouncers', 'बाउंसर', 'बाउन्सर'] },
   { key: 'gardener', words: ['gardener', 'garden', 'mali', 'माली', 'माळी', 'गार्डन', 'बगीचा', 'बाग'] },

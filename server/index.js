@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { adminLangMiddleware } from './admin-lang.js';
+import * as live from './live.js';
 
 // Optional local .env (never required). Docker passes env vars directly.
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -468,6 +469,8 @@ const AG = () => process.env.ADMIN_AGENCY?.trim() || 'quickstaff';
 const baseUrl = (req) => (process.env.PUBLIC_URL?.trim().replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`);
 admin.get('/agency', wrap((req, res) => res.json({ ...agency.agencyInfo(AG()), tryJob: agency.agencyJobs(AG()).filter((j) => j.status === 'open').sort((a, b) => Number(b.number) - Number(a.number)).find((j) => j.role_key === 'security_guard')?.number || agency.agencyJobs(AG()).find((j) => j.status === 'open')?.number || '', line: { ready: line.inboundReady(), number: process.env.SARVAM_VA_AGENT_NUMBER || null } })));
 admin.get('/today', wrap((req, res) => res.json(agency.today(AG()))));
+// Live engine: what the engine does on every call of this agency, as it happens (server-sent events).
+admin.get('/live', live.sseHandler(() => AG()));
 admin.post('/parse-listing', wrap((req, res) => res.json(agency.parseListing(req.body?.text))));
 admin.get('/jobs/:id/share', wrap((req, res) => res.json(agency.shareKit(AG(), req.params.id, Date.now(), baseUrl(req)))));
 admin.get('/jobs/:id/candidates', wrap((req, res) => res.json(agency.candidatesForJob(AG(), req.params.id))));

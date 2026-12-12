@@ -13,6 +13,7 @@ import NewJobV3 from './screens/agency/NewJobV3.jsx';
 import GetCandidates from './screens/agency/GetCandidates.jsx';
 import Candidates from './screens/agency/Candidates.jsx';
 import SoftLeads, { ShopLeads } from './screens/agency/SoftLeads.jsx';
+import LiveEngine from './screens/agency/LiveEngine.jsx';
 import ShopLogin, { ShopLogout } from './screens/ShopLogin.jsx';
 import LeadRequests from './screens/agency/LeadRequests.jsx';
 import HireNetwork from './screens/agency/HireNetwork.jsx';
@@ -104,6 +105,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="/admin/plan" element={admin(<Plan />)} />
           <Route path="/admin/candidates/:id" element={admin(<CandidatePage />)} />
           <Route path="/admin/leads" element={admin(<SoftLeads />)} />
+          <Route path="/admin/live" element={admin(<LiveEngine />)} />
           <Route path="/admin/placements" element={<Navigate to="/admin/today" replace />} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
