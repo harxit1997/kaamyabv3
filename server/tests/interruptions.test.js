@@ -93,7 +93,7 @@ test('"are you a robot?" at the name question is answered, and is never saved as
   const { s, last } = play(['हिंदी', 'आप रोबोट हो क्या?']);
   assert.equal(s.step, 'name');
   assert.equal(s.name, '');
-  assert.match(last.text, /ऑटोमैटिक असिस्टेंट.*क्या इंटरव्यू आगे बढ़ाएँ, या आपका कोई और सवाल है\?$/);
+  assert.match(last.text, /ऑटोमैटिक असिस्टेंट.*क्या इंटरव्यू आगे बढ़ाएँ\?$/);
   const on = play(['हिंदी', 'आप रोबोट हो क्या?', 'हाँ']);
   assert.match(on.last.text, /आगे बढ़ते हैं। आपका नाम क्या है\?$/);
 });
@@ -101,13 +101,13 @@ test('"are you a robot?" at the name question is answered, and is never saved as
 test('"is there a fee?" anywhere: Kaamyab never asks for money, then "shall we continue?"', () => {
   const { s, last } = play(['हिंदी', 'रमेश', 'पैसे देने पड़ेंगे क्या?']);
   assert.equal(s.step, 'area');
-  assert.match(last.text, /कभी पैसे नहीं माँगते.*क्या इंटरव्यू आगे बढ़ाएँ, या आपका कोई और सवाल है\?$/);
+  assert.match(last.text, /कभी पैसे नहीं माँगते.*क्या इंटरव्यू आगे बढ़ाएँ\?$/);
 });
 
 test('a question with no fixed answer: "I don\'t have that, I will ask and call you back", noted for the agency', () => {
   const { s, last } = play(['हिंदी', 'रमेश', 'आपकी कंपनी कितने साल पुरानी है?']);
   assert.equal(s.step, 'area');
-  assert.match(last.text, /^माफ़ कीजिए, यह जानकारी अभी मेरे पास नहीं है। मैं QuickStaff से पूछकर आपको बताऊँगी। क्या इंटरव्यू आगे बढ़ाएँ, या आपका कोई और सवाल है\?$/);
+  assert.match(last.text, /^माफ़ कीजिए, यह जानकारी अभी मेरे पास नहीं है। मैं QuickStaff से पूछकर आपको बताऊँगी। क्या इंटरव्यू आगे बढ़ाएँ\?$/);
   assert.ok(s.answers.otherQuestions.includes('आपकी कंपनी कितने साल पुरानी है?'));
 });
 
@@ -267,7 +267,7 @@ test('"any job that pays 50,000?" is answered from the jobs\' pay, never "I don\
   const steps = ['English', 'Tanisha', 'Kharadi', 'driver', 'no', 'security guard in society, 3 years', 'yes', '25', '50000'];
   const none = play([...steps, 'Do you have any job which pays 50000 rupees?']);
   assert.match(none.last.text, /^There is no job paying ₹50,000 a month right now\. The best paid one: Security supervisor in Baner, 22,000 rupees a month/);
-  assert.match(none.last.text, /Shall we continue with the interview, or do you have another question\?$/);
+  assert.match(none.last.text, /Shall we continue with the interview\?$/);
   assert.match(play([...steps, 'Do you have any job which pays 50000 rupees?', 'yes, continue']).last.text, /let us continue\. When can you start work\?$/);
   const some = play(['English', 'Tanisha', 'Kharadi', 'security', 'Any job which pays 20000?']);
   assert.match(some.last.text, /paying ₹20,000 or more: Security supervisor in Baner/);
@@ -292,7 +292,7 @@ test('the read-back fills in the age limit, never "{ageMin}"', () => {
 // its records (or says plainly it does not have that), then asks "shall we continue, or another
 // question?" and goes on only when they say so. Never the next question straight after an answer.
 
-const CONTINUE_EN = /Shall we continue with the interview, or do you have another question\?$/;
+const CONTINUE_EN = /Shall we continue with the interview\?$/;
 
 test('after any answer the call pauses: "shall we continue, or another question?", at every kind of step', () => {
   const cases = [

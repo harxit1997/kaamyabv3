@@ -80,6 +80,8 @@ export function endEvents(sc, state) {
   const out = [];
   if (sc?.fit) out.push({ type: 'fit', data: { pct: sc.fit.pct, met: sc.fit.met, total: sc.fit.total, items: sc.fit.items.map((i) => ({ key: i.key, pass: i.pass, preferred: i.preferred })) } });
   if (sc?.intent) out.push({ type: 'intent', data: { pct: sc.intent.pct, met: sc.intent.met, total: sc.intent.total, signals: sc.intent.signals.map((s) => ({ key: s.key, met: s.met })) } });
-  out.push({ type: 'outcome', data: { outcome: state.outcome, endReason: state.endReason || null, slot: state.slot || null } });
+  // A caller who wanted none of the jobs is "Wanted other work", never "Not fit" (CLAUDE.md).
+  const outcome = state.general && !state.jobId ? 'other_work' : state.outcome;
+  out.push({ type: 'outcome', data: { outcome, endReason: state.endReason || null, slot: state.slot || null } });
   return out;
 }

@@ -31,7 +31,7 @@ function useLabels(t) {
     lang: { hi: t('Hindi'), mr: t('Marathi'), en: t('English') },
     must: { distance: t('Distance'), shift: t('Shift'), aadhaar: t('Aadhaar'), age: t('Age'), dates: t('Dates'), read: t('Reading'), police: t('Police verification') },
     signal: { wants_job: t('Wants this job'), starts_soon: t('Can start within 7 days'), accepts_pay: t('Accepts the pay'), asked_question: t('Asked about the job'), finished_call: t('Finished the call'), open_similar: t('Open to similar roles') },
-    outcome: { fit: t('Shortlisted'), not_fit: t('Not fit'), review: t('Needs review'), callback: t('Call back'), rematched: t('Matched to another job'), confirmed: t('Said yes'), not_available: t('Not available'), not_applied: t('Did not apply'), human: t('Wants a person'), unclear: t('Unclear') },
+    outcome: { other_work: t('Wanted other work'), fit: t('Shortlisted'), not_fit: t('Not fit'), review: t('Needs review'), callback: t('Call back'), rematched: t('Matched to another job'), confirmed: t('Said yes'), not_available: t('Not available'), not_applied: t('Did not apply'), human: t('Wants a person'), unclear: t('Unclear') },
     lead: { looking: t('Still looking for work'), applied: t('Applied'), available: t('Free to start'), interest: t('Wants this job'), join: t('Start day'), later: t('Can we call again later') },
     join: { today: t('today'), tomorrow: t('tomorrow'), dayafter: t('day after tomorrow'), immediately: t('right away'), thisweek: t('this week'), nextweek: t('next week') },
   }), [t]);

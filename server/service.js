@@ -11,6 +11,7 @@ import { DAY_KEYS, PERKS, ROLES, roleName, shiftText, slotText, slotShort, LANGS
 import { createState, findOffers, pauseAfterAnswer, PROGRESS_STEPS, progressOf, promptFor, respond, start } from './engine/interview.js';
 import { buildScorecard, summarize } from './engine/scorecard.js';
 import { STEP_OF_SLOT, applySpoken, buildSpeakContext, buildTurnContext, checkReply, checkSpoken, composeReply, currentJob, validateTurn } from './engine/conversation.js';
+import { buildUnderstandContext, validateUnderstand } from './engine/understand.js';
 import { extractName, extractYesNo } from './engine/extract.js';
 import { latinName } from './engine/romanize.js';
 import { fitScore, intentScore } from './engine/scores.js';
@@ -427,7 +428,7 @@ async function respondWithAgent(c, input, ctx, agent) {
  * failure the turn runs on the rules and templates alone.
  * @returns {{ result, llm }} llm describes what happened (for logs and the eval script)
  */
-async function respondWithLlm(c, input, ctx, converse) {
+async function respondWithLlm(c, input, ctx, converse, understand = null) {
   // Hiring-line calls have no job until the caller picks one (language, work, job pick): rules only.
   if (!input.text?.trim() || input.action || input.silence || !currentJob(c.state, ctx)) return { result: respond(c.state, input, ctx), llm: null };
   const context = buildTurnContext(c.state, ctx, store.listTurns(c.id));
@@ -435,6 +436,15 @@ async function respondWithLlm(c, input, ctx, converse) {
   if (!res.ok) return { result: respond(c.state, input, ctx), llm: { fallback: res.reason, ms: res.ms, sample: res.sample } };
   const turn = validateTurn(res.data, { state: c.state, ctx, transcript: input.text });
   if (!turn) return { result: respond(c.state, input, ctx), llm: { fallback: 'invalid TurnResult', ms: res.ms } };
+  // Not an answer and not a job question ("send it on WhatsApp", something unclear): the same
+  // understanding as before the job pick ("sorry, I cannot do this; shall we continue?").
+  // The interviewer model reads answers; a question about the job is answered by the same checked
+  // understanding call as before the pick (it once answered "WhatsApp?" with the food line).
+  if (understand && ['OFF_TOPIC', 'UNCLEAR', 'JOB_QUESTION', 'CLARIFICATION_NEEDED'].includes(turn.intent)) {
+    const out = await respondWithUnderstanding(c, input, ctx, understand);
+    // An answer after all (a vague area, say): the interviewer model's reading below stands.
+    if (!['ANSWER', 'UNCLEAR'].includes(out.llm?.understood?.kind)) return out;
+  }
   const result = respond(c.state, { ...input, turn }, ctx);
   const spoken = composeReply(c.state, result, turn, ctx);
   result.messages = spoken.messages;
@@ -444,6 +454,39 @@ async function respondWithLlm(c, input, ctx, converse) {
   if (used && result.candidate) result.candidate.agent = { type: 'understood', value: String(result.candidate.extracted.value) };
   if (turn.intent === 'JOB_QUESTION' && spoken.used && result.messages[0]) result.messages[0].agent = { type: 'answer' };
   return { result, llm: { ms: res.ms, intent: turn.intent, topic: turn.topic, slots: turn.slots, rejected: turn.rejected, replyIssues: turn.replyIssues, spoken: spoken.used, raw: res.data } };
+}
+
+/**
+ * One understanding call for this turn, then the engine. On any failure the rules run alone.
+ * @returns {{ result, llm }}
+ */
+async function respondWithUnderstanding(c, input, ctx, understand) {
+  const job = currentJob(c.state, ctx);
+  // The picked job; at the job list, the jobs read out ("is there food in this job?"); else all open jobs.
+  const listed = c.state.step === 'pick' ? (c.state.picks || []).map((pid) => ctx.jobs.find((j) => j.id === pid)).filter(Boolean) : [];
+  const jobs = job ? [job] : listed.length ? listed : ctx.jobs.filter((j) => j.status === 'open' && !j.private && (!j.languages || j.languages.includes(c.state.lang)));
+  const lastBot = [...store.listTurns(c.id)].reverse().find((t) => t.speaker === 'bot');
+  const uc = buildUnderstandContext(c.state, ctx, { question: lastBot?.text || '', jobs });
+  const res = await understand(uc, input.text).catch((e) => ({ ok: false, reason: e?.message || 'error', ms: 0 }));
+  const u = res.ok ? validateUnderstand(res.data, uc, input.text) : null;
+  if (!u) return { result: respond(c.state, input, ctx), llm: { fallback: res.ok ? 'invalid label' : res.reason, ms: res.ms } };
+  let result = respond(c.state, { ...input, understood: u }, ctx);
+  // An answer the rules could not read ("main security ka kaam karta tha" at the work question): the
+  // model's plain reading goes through the same rules. The caller's own words stay on the record.
+  // Never at the language or job pick ("yes" to a list of two is not a choice the model may make),
+  // the area (a guessed place is confirmed by the rules) or a role question, and a "no" never becomes
+  // a "yes" (the same safety rule as everywhere).
+  const heardNo = extractYesNo(input.text).value === false || (extractYesNo(input.text).value === null && extractYesNo(input.text).confidence > 0);
+  const valueOk = u.value && !['language', 'pick', 'area', 'name', 'q1', 'q2', 'q3', 'readback', 'correct'].includes(c.state.step)
+    && !(/^yes$/i.test(u.value) && heardNo);
+  if (result.missed && u.kind === 'ANSWER' && valueOk) {
+    const again = respond(c.state, { ...input, text: u.value, understood: u }, ctx);
+    if (!again.missed) {
+      if (again.candidate) again.candidate = { ...again.candidate, text: input.text, agent: { type: 'understood', value: u.value } };
+      result = again;
+    }
+  }
+  return { result, llm: { ms: res.ms, intent: u.kind, topic: null, slots: u.value ? { answer: u.value } : {}, replyIssues: u.issues, spoken: !!u.reply, understood: u } };
 }
 
 /**
@@ -457,6 +500,11 @@ async function speakResult(c, input, result, ctx, speak, onSpeak) {
   if ((result.state.tries || 0) > (c.state.tries || 0)) return;
   // A language switch or a fixed answer (no fee, "I will ask and call you back") is said as written.
   if (result.messages.some((m) => m.fixed)) return;
+  // Before a job is picked the engine's lines are said as written: a reaction there ("Okay, so you
+  // said Karate") would repeat words the call has not understood.
+  if (!currentJob(result.state, ctx)) return;
+  // "Shall we continue with the interview?" is said as written (a rewording turned it into the next question).
+  if (result.state.paused) return;
   const sc = buildSpeakContext(c.state, result, ctx, input.text, store.listTurns(c.id));
   if (!sc.next.trim()) return;
   const res = await speak(sc).catch((e) => ({ ok: false, reason: e?.message || 'error', ms: 0 }));
@@ -477,7 +525,7 @@ async function speakResult(c, input, result, ctx, speak, onSpeak) {
  * (optional, the Sarvam AI agent) helps only when they could not understand the answer.
  * `onLlm` (optional) receives what the LLM did on this turn.
  */
-export async function submitTurn(id, input, { now = Date.now(), translate = null, agent = null, converse = null, onLlm = null, speak = null, onSpeak = null } = {}) {
+export async function submitTurn(id, input, { now = Date.now(), translate = null, agent = null, converse = null, understand = null, onLlm = null, speak = null, onSpeak = null } = {}) {
   const c = requireCandidate(id);
   if (c.status !== 'on_call') throw httpError(409, 'This call is not active');
   const ctx = ctxFor(c.job_id, c.agency_id);
@@ -487,8 +535,17 @@ export async function submitTurn(id, input, { now = Date.now(), translate = null
   if (input.text?.trim()) live.emit(liveAgency(c), who, 'heard', { text: String(input.text).slice(0, 300), confidence: input.confidence ?? null }, now);
   else if (input.silence) live.emit(liveAgency(c), who, 'silence', {}, now);
   else if (input.action) live.emit(liveAgency(c), who, 'action', { action: String(input.action) }, now);
-  if (converse) {
-    const out = await respondWithLlm(c, input, ctx, converse);
+  // Before a job is picked, and whenever the call is paused after a question: the model labels the
+  // turn (an answer, a job question it answers from the jobs' facts, something it cannot do, yes or
+  // no to "shall we continue?"); the engine acts on the label.
+  const understandNow = understand && input.text?.trim() && !input.action && !input.silence && (!currentJob(c.state, ctx) || c.state.paused);
+  if (understandNow) {
+    const out = await respondWithUnderstanding(c, input, ctx, understand);
+    result = out.result;
+    llm = out.llm;
+    onLlm?.(out.llm);
+  } else if (converse) {
+    const out = await respondWithLlm(c, input, ctx, converse, understand);
     result = out.result;
     llm = out.llm;
     onLlm?.(out.llm);

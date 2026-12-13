@@ -62,13 +62,13 @@ test('a question from the worker is answered (job facts from the record, never t
   const after = store.getCandidate(id).state;
   assert.equal(after.tries, before.tries, 'retry ladder did not move');
   assert.equal(after.paused, true);
-  assert.match(v.newMessages[0].text, /क्या इंटरव्यू आगे बढ़ाएँ, या आपका कोई और सवाल है\?$/);
+  assert.match(v.newMessages[0].text, /क्या इंटरव्यू आगे बढ़ाएँ\?$/);
   // A question the record has no topic for goes to the helper; its checked answer, then the pause.
   const helper = { interpret: async () => ({ type: 'question', reply: 'यह मैं एजेंसी से पूछकर बताऊँगी।', reply_en: 'I will ask the agency.' }), answerQuestion: async () => null };
   const w = await submitTurn(id, { text: 'वहाँ गाड़ी खड़ी करने की जगह मिलेगी', confidence: 0.9 }, { agent: helper });
   assert.ok(w.newMessages[0].text.startsWith('यह मैं एजेंसी से पूछकर बताऊँगी।'), w.newMessages[0].text);
   assert.equal(w.newMessages[0].agent.type, 'answer');
-  assert.match(w.newMessages[0].text, /आपका कोई और सवाल है\?$/);
+  assert.match(w.newMessages[0].text, /क्या इंटरव्यू आगे बढ़ाएँ\?$/);
 });
 
 test('an agent answer that the rules still cannot use falls back to the normal retry', async () => {

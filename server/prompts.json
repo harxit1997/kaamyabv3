@@ -946,9 +946,9 @@
     "en": "There are {count} jobs paying ₹{amount} or more: {list}{more}"
   },
   "continue_ask": {
-    "hi": "क्या इंटरव्यू आगे बढ़ाएँ, या आपका कोई और सवाल है?",
-    "mr": "मुलाखत पुढे करूया का, की तुमचा अजून काही प्रश्न आहे?",
-    "en": "Shall we continue with the interview, or do you have another question?"
+    "hi": "क्या इंटरव्यू आगे बढ़ाएँ?",
+    "mr": "मुलाखत पुढे करूया का?",
+    "en": "Shall we continue with the interview?"
   },
   "continue_ok": {
     "hi": "ठीक है, आगे बढ़ते हैं।",
@@ -974,5 +974,15 @@
     "hi": "ठीक है। आप कहाँ रहते हैं? इलाके का नाम फिर से बोलिए।",
     "mr": "ठीक आहे. तुम्ही कुठे राहता? भागाचं नाव पुन्हा सांगा.",
     "en": "Okay. Where do you live? Please say the area name once more."
+  },
+  "cannot_do": {
+    "hi": "माफ़ कीजिए, यह मैं नहीं कर सकती।",
+    "mr": "माफ करा, हे मी करू शकत नाही.",
+    "en": "Sorry, I cannot do this."
+  },
+  "call_back_anytime": {
+    "hi": "ठीक है। नौकरी के लिए आप कभी भी इसी नंबर पर कॉल कर सकते हैं। धन्यवाद।",
+    "mr": "ठीक आहे. नोकरीसाठी तुम्ही कधीही याच नंबरवर कॉल करू शकता. धन्यवाद.",
+    "en": "Okay. You can call this number any time for jobs. Thank you."
   }
 }

@@ -602,6 +602,14 @@ export function findOffers(state, ctx) {
     .map(({ j }) => j.id);
 }
 
+/** "Shall we continue?" -> "no": they can call this number any time for jobs. The call ends. */
+function stopHere(s, ctx, candidate, messages) {
+  candidate.text_en = candidate.text_en || 'Does not want to continue.';
+  messages.push({ ...bot(s, 'call_back_anytime', vars(s, ctx, s.lang)), kind: 'end', fixed: true });
+  finish(s, 'stopped');
+  return { state: s, candidate, messages, done: true };
+}
+
 function finish(state, endReason) {
   state.endReason = endReason;
   state.done = true;
@@ -613,7 +621,7 @@ export function computeOutcome(state) {
   if (state.human) return 'review';
   if (state.endReason === 'opt_out' || state.endReason === 'no_jobs' || state.endReason === 'wrong_number') return 'not_fit';
   if (state.endReason === 'declined' && state.flow === 'invite') return 'not_fit'; // not interested in this job
-  if (state.endReason === 'silence' || state.endReason === 'declined' || state.endReason === 'later') return 'callback';
+  if (state.endReason === 'silence' || state.endReason === 'declined' || state.endReason === 'later' || state.endReason === 'stopped') return 'callback';
   if (state.rematchJobId) return 'rematched';
   if (state.failed.length) return 'not_fit';
   if (state.review.length) return 'review';
@@ -1013,12 +1021,12 @@ const monthlyPay = (j) => (j.pay_unit === 'day' ? (j.pay || 0) * 26 : j.pay || 0
  * later (or was told we have no such work) and asks about work we do have, the call goes back to
  * that job list. Returns { reply, moved } or null when it is not such a question.
  */
-function jobsAnswer(s, ctx, text, lang) {
+function jobsAnswer(s, ctx, text, lang, force = false) {
   if (currentJob(s, ctx)) return null; // a picked job: its own questions are answered from its record
   const norm = normalize(text);
   const named = [...new Set(extractRoles(text).filter((r) => r !== 'any').map(familyOf))];
   const area = extractArea(text).value;
-  const asked = soundsLikeQuestion(text);
+  const asked = force || soundsLikeQuestion(text);
   const aboutJobs = JOB_NOUN.test(norm);
   const count = aboutJobs && HOW_MANY.test(norm);
   const payAsk = asked && (PAY_ASK.test(norm) || extractTopics(text).includes('pay'));
@@ -1136,8 +1144,9 @@ function answeredHere(s, ctx, text, lang, payUnit) {
  * agency). Never a made-up answer. Returns the reply (before the question they were on) or null.
  * Questions about the picked job go to the job-question path instead (answered from the job record).
  */
-function generalAside(s, ctx, text, lang, payUnit, sttConf = 1) {
-  if (NO_GENERAL.has(s.step) || (s.generalAsks || 0) >= MAX_GENERAL || wantsRepeat(text)) return null;
+function generalAside(s, ctx, text, lang, payUnit, sttConf = 1, { force = false } = {}) {
+  // force: the model already said this is a question; the rules only find the answer.
+  if (!force && (NO_GENERAL.has(s.step) || (s.generalAsks || 0) >= MAX_GENERAL || wantsRepeat(text))) return null;
   const kinds = generalQuestions(text);
   // A question about the open jobs: answered from the job records ("paise dene padenge?" is about a
   // fee, answered below).
@@ -1147,7 +1156,7 @@ function generalAside(s, ctx, text, lang, payUnit, sttConf = 1) {
   // "Yes I have, but first tell me..." takes the answer only where the answer is a yes, a number or a
   // date; at the area or work question, a place or work named in a question is what they asked about.
   const keepAnswer = answered && !['language', 'name', 'area', 'work', 'g_work', 'pick'].includes(s.step);
-  const jobs = fixed ? null : jobsAnswer(s, ctx, text, lang);
+  const jobs = fixed ? null : jobsAnswer(s, ctx, text, lang, force);
   if (jobs) {
     s.generalAsks = (s.generalAsks || 0) + 1;
     if (s.step === 'language') s.mode = 'simpler';
@@ -1162,9 +1171,9 @@ function generalAside(s, ctx, text, lang, payUnit, sttConf = 1) {
   }
   // Free answers (a role question, their past work) often hold question words ("क्या करूँगा...");
   // there only a clear question with a fixed answer breaks in.
-  if (FREE_ANSWER.has(s.step) && !(kinds.length && soundsLikeQuestion(text))) return null;
-  if (!kinds.length && !soundsLikeQuestion(text)) return null;
-  if (answered) return null;
+  if (!force && FREE_ANSWER.has(s.step) && !(kinds.length && soundsLikeQuestion(text))) return null;
+  if (!force && !kinds.length && !soundsLikeQuestion(text)) return null;
+  if (!force && answered) return null;
   const job = currentJob(s, ctx);
   const replies = [];
   const company = vars(s, ctx, lang).company;
@@ -1282,7 +1291,10 @@ export function respond(state, input, ctx) {
 
   // ---- the language, at any step: "Hindi mein baat karo" switches the call; a language it does not
   // speak ("Punjabi aati hai?") gets one line of sorry. Then the question they were on, again.
-  const langAsk = text && !input.action && s.step !== 'end' ? languageRequest(text) : null;
+  const um = text && !input.action ? input.understood : null;
+  const langAsk = text && !input.action && s.step !== 'end'
+    ? languageRequest(text) || (um?.kind === 'LANGUAGE' ? { want: um.language } : um?.kind === 'CANNOT' && um.language ? { other: um.language } : null)
+    : null;
   if (langAsk) {
     const from = s.lang;
     let want = langAsk.want || (langAsk.not && langAsk.not === s.lang && s.lang !== 'hi' ? 'hi' : null);
@@ -1303,6 +1315,7 @@ export function respond(state, input, ctx) {
     } else {
       lead = bot(s, 'lang_unsupported', {});
       s.answers.otherLanguages = [...new Set([...(s.answers.otherLanguages || []), langAsk.other])];
+      if (!NO_PAUSE.has(s.step)) s.paused = true; // "sorry, I can't. Shall we continue?" 
       candidate.text_en = candidate.text_en || `Asked to talk in ${langAsk.other}.`;
     }
     if (s.step === 'language') s.mode = 'simpler';
@@ -1322,7 +1335,8 @@ export function respond(state, input, ctx) {
   // The model's "wants a person" ends the call only if the words are about a person ("aap robot
   // ho kya?" is a question about Kaamyab, not a request to hand over).
   const personWords = /insaa?n|इंसान|इन्सान|aadmi|आदमी|vyakti|व्यक्ति|माणूस|manus|person|human|manager|मैनेजर|recruiter|रिक्रूटर|किसी से बात|kisi se baat|कोणाशी/i;
-  if (input.action === 'human' || wantsHuman(text) || (ai?.intent === 'human' && personWords.test(text))) {
+  const u = text && !input.action && input.understood ? input.understood : null; // the model's label (understand.js)
+  if (input.action === 'human' || wantsHuman(text) || (ai?.intent === 'human' && personWords.test(text)) || u?.kind === 'HUMAN') {
     if (input.action === 'human' && !text) { candidate.text = lang === 'hi' ? 'इंसान से बात' : lang === 'mr' ? 'माणसाशी बोलायचं' : 'Talk to a person'; }
     candidate.text_en = candidate.text_en || 'I want to talk to a person.';
     s.human = true;
@@ -1351,7 +1365,55 @@ export function respond(state, input, ctx) {
   // hai?"): a fixed answer, or "I don't have that, I will ask and call you back". Never made up.
   // Then the question they were on, again. Questions about the picked job are answered further
   // down, from the job record.
-  let asideReplies = text && !input.action ? generalAside(s, ctx, text, lang, payUnit, sttConf) : null;
+  // ---- the model's label for this turn (with a key): the engine acts on it, the rules find answers
+  if (u) {
+    const out = (msg) => {
+      messages.push({ ...msg, progress: PROGRESS[s.step] });
+      return { state: s, candidate, messages, done: s.done, ...(s.done ? {} : {}) };
+    };
+    if (s.paused && u.kind === 'CONTINUE_YES') {
+      s.paused = false;
+      s.unclearAsked = false;
+      candidate.text_en = candidate.text_en || 'Wants to continue.';
+      return out({ ...combine(bot(s, 'continue_ok', {}), promptFor(s, ctx)), fixed: true });
+    }
+    if (s.paused && u.kind === 'CONTINUE_NO') return stopHere(s, ctx, candidate, messages);
+    if (u.kind === 'JOB_QUESTION' || u.kind === 'CANNOT') {
+      s.generalAsks = (s.generalAsks || 0) + 1;
+      let reply = null;
+      if (u.kind === 'CANNOT') reply = bot(s, 'cannot_do', {});
+      else if (u.reply) reply = botRaw(s, 'ai_answer', u.reply, u.reply_en || u.reply);
+      else {
+        // The model's answer was missing or failed a check: the rules answer from the records.
+        const r = generalAside(s, ctx, text, lang, payUnit, sttConf, { force: true });
+        if (r?.moved) {
+          candidate.text_en = candidate.text_en || 'Asked about the jobs.';
+          let msg = promptFor(s, ctx);
+          for (const x of [...r].reverse()) msg = combine(x, msg);
+          return out({ ...msg, fixed: true });
+        }
+        if (r?.length) reply = r.reduce((a, b) => combine(a, b));
+        else {
+          const tps = extractTopics(text).filter((tp) => tp !== 'other');
+          if (currentJob(s, ctx)) reply = topicReply(s, ctx, tps.length ? tps : ['other'], text);
+          else {
+            if (!s.answers.otherQuestions.includes(text)) s.answers.otherQuestions.push(text);
+            reply = bot(s, 'gq_unknown', vars(s, ctx, lang));
+          }
+        }
+      }
+      candidate.text_en = candidate.text_en || (u.kind === 'CANNOT' ? 'Asked for something Riya cannot do.' : 'Asked about the jobs.');
+      if (!NO_PAUSE.has(s.step)) s.paused = true;
+      if (s.step === 'language') s.mode = 'simpler';
+      return out({ ...combine(reply, promptFor(s, ctx)), fixed: true, ...(u.reply ? { agent: { type: 'answer' } } : {}) });
+    }
+    if (u.kind === 'UNCLEAR' && s.paused) {
+      return out({ ...combine(bot(s, 'not_understood', {}), promptFor(s, ctx)), fixed: true });
+    }
+    if (u.kind === 'ANSWER' && s.paused) s.paused = false; // they answered the question they were on
+  }
+
+  let asideReplies = text && !input.action && !u ? generalAside(s, ctx, text, lang, payUnit, sttConf) : null;
   // They answered and asked: the answer is taken below, the question is answered first.
   const answerFirst = asideReplies?.prefixOnly ? asideReplies : null;
   if (answerFirst) asideReplies = null;
@@ -1371,7 +1433,7 @@ export function respond(state, input, ctx) {
   }
 
   // ---- "Yes, I have a question" / "ek sawal hai": never a yes to the question asked; let them ask.
-  if (text && !input.action && s.step !== 'language' && s.step !== 'end' && HAS_QUESTION.test(normalize(text)) && !NO_MORE.test(normalize(text))
+  if (!u && text && !input.action && s.step !== 'language' && s.step !== 'end' && HAS_QUESTION.test(normalize(text)) && !NO_MORE.test(normalize(text))
     && !soundsLikeQuestion(text.replace(/\?/g, '')) && normalize(text).split(' ').length <= 8) {
     candidate.text_en = candidate.text_en || 'Has a question.';
     if (!NO_PAUSE.has(s.step)) s.paused = true;
@@ -1383,7 +1445,7 @@ export function respond(state, input, ctx) {
   // Another question while paused goes on to be answered (the job-question path below).
   const anotherQuestion = s.paused && !!text && (soundsLikeQuestion(text) || ai?.intent === 'question' || ai?.intent === 'offtopic')
     && !GO_ON.test(normalize(text)) && !wantsRepeat(text);
-  if (s.paused && text && !input.action && !NO_PAUSE.has(s.step) && !anotherQuestion) {
+  if (!u && s.paused && text && !input.action && !NO_PAUSE.has(s.step) && !anotherQuestion) {
     const norm = normalize(text);
     const yn = extractYesNo(text).value;
     const noMore = NO_MORE.test(norm);
@@ -1398,6 +1460,8 @@ export function respond(state, input, ctx) {
       messages.push({ ...bot(s, 'ask_what', {}, { expect: 'free' }), progress: PROGRESS[s.step] });
       return { state: s, candidate, messages, done: false };
     }
+    // "No" (not "no more questions", not "no, go on"): they do not want to go on.
+    if (yn === false && !noMore && !GO_ON.test(norm)) return stopHere(s, ctx, candidate, messages);
     if (go) {
       s.paused = false;
       s.unclearAsked = false;
@@ -1417,7 +1481,7 @@ export function respond(state, input, ctx) {
   // ---- "repeat that, please"
   const aiRepeat = ai?.intent === 'repeat' && !rulesHeardAnswer(s, text, lang, payUnit);
   // At most 2 repeats per step; a third "what?" counts as an unclear answer, so the step moves on.
-  const repeatAsk = (wantsRepeat(text) || aiRepeat) && !(s.step === 'questions' && extractTopics(text).length);
+  const repeatAsk = (wantsRepeat(text) || aiRepeat || u?.kind === 'REPEAT') && !(s.step === 'questions' && extractTopics(text).length);
   if (repeatAsk) { s.repeatCount = s.repeatStep === s.step ? (s.repeatCount || 0) + 1 : 1; s.repeatStep = s.step; }
   if (repeatAsk && s.repeatCount <= 2) {
     candidate.text_en = candidate.text_en || 'Could you repeat that?';
@@ -1969,6 +2033,12 @@ export function respond(state, input, ctx) {
           if (hits.length) picked = hits[0].j.id;
           else if (extractRoles(text).includes('any')) picked = jobs[0].id;
         }
+      }
+      // A job not in the list read out but named exactly, by its work and its area ("Security guard
+      // in Wakad", heard in an answer to a question): that job.
+      if (!picked) {
+        const all = namedJobs(openJobs(s, ctx).filter((j) => !j.private), text).filter((h) => h.score >= 3);
+        if (all.length === 1) picked = all[0].j.id;
       }
       // A kind of work that is open but was not in the list read out ("housekeeping?"): read those.
       if (!picked) {

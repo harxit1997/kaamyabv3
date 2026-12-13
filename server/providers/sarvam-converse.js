@@ -6,6 +6,7 @@
 
 import { configured as sarvamConfigured } from './sarvam.js';
 import { SPEAK_SCHEMA, TURN_SCHEMA, speakSystemPrompt, speakUserMessage, systemPrompt, userMessage } from '../engine/conversation.js';
+import { UNDERSTAND_SCHEMA, understandSystemPrompt, understandUserMessage } from '../engine/understand.js';
 import { creditsAvailable, markCreditsExhausted } from '../limits.js';
 
 const URL = 'https://api.sarvam.ai/v1/chat/completions';
@@ -163,4 +164,59 @@ export async function speak(sc, opts = {}) {
   try { data = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { /* below */ }
   if (!data || typeof data.reply_text !== 'string') return fail('invalid JSON');
   return { ok: true, reply: data.reply_text, reply_en: typeof data.reply_english === 'string' ? data.reply_english : '', ms: Date.now() - t0 };
+}
+
+// ------------------------------------------------------------------ the understanding call
+// Every hiring-line turn before a job is picked, and every turn while the call is paused after a
+// question: one Sarvam call labels what the caller said (engine/understand.js) and answers a
+// question about the jobs from their facts. Any failure: the turn runs on the rules.
+
+const UNDERSTAND_TIMEOUT_MS = () => Number(process.env.SARVAM_UNDERSTAND_TIMEOUT_MS) || 3500;
+
+/**
+ * @param uc from buildUnderstandContext()
+ * @param transcript what the caller just said
+ * @returns {Promise<{ ok: true, data: object, ms: number } | { ok: false, reason: string, ms: number }>}
+ */
+export async function understand(uc, transcript) {
+  const t0 = Date.now();
+  const fail = (reason) => { warn(`understand: ${reason}`); return { ok: false, reason, ms: Date.now() - t0 }; };
+  if (!sarvamConfigured()) return fail('no key');
+  const key = process.env.SARVAM_API_KEY.trim();
+  let res;
+  try {
+    res = await fetch(URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}`, 'api-subscription-key': key },
+      body: JSON.stringify({
+        model: MODEL,
+        temperature: 0.2,
+        max_tokens: 300,
+        messages: [
+          { role: 'system', content: understandSystemPrompt(uc) },
+          { role: 'user', content: understandUserMessage(transcript) },
+        ],
+        response_format: { type: 'json_schema', json_schema: { name: 'understood', strict: true, schema: UNDERSTAND_SCHEMA } },
+      }),
+      signal: AbortSignal.timeout(UNDERSTAND_TIMEOUT_MS()),
+    });
+  } catch (e) {
+    return fail(e?.name === 'TimeoutError' ? 'timeout' : 'network error');
+  }
+  if (res.status === 402) {
+    markCreditsExhausted();
+    return fail('credits used up (402)');
+  }
+  if (!res.ok) return fail(`HTTP ${res.status}`);
+  let content;
+  try {
+    content = (await res.json())?.choices?.[0]?.message?.content;
+  } catch {
+    return fail('invalid response');
+  }
+  const text = typeof content === 'string' ? content.replace(/[\u0000-\u001F]+/g, ' ').trim() : '';
+  let data = null;
+  try { data = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { /* below */ }
+  if (!data || typeof data.kind !== 'string') return { ...fail('invalid JSON'), sample: text.slice(0, 300) };
+  return { ok: true, data, ms: Date.now() - t0 };
 }

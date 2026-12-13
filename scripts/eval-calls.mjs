@@ -25,7 +25,7 @@ const live = MODE !== 'rules' && configured();
 const { seedIfEmpty } = await import('../server/seed.js');
 const svc = await import('../server/service.js');
 const store = await import('../server/db.js');
-const { converse, speak } = await import('../server/providers/sarvam-converse.js');
+const { converse, speak, understand } = await import('../server/providers/sarvam-converse.js');
 const { writeFileSync } = await import('node:fs');
 await seedIfEmpty({ quiet: true });
 
@@ -169,7 +169,7 @@ async function runCall(sc) {
     let llm = null;
     let spoken = null;
     const t0 = Date.now();
-    view = await svc.submitTurn(id, input, { converse: converseFn, speak: speakFn, onLlm: (x) => { llm = x; }, onSpeak: (x) => { spoken = x; } });
+    view = await svc.submitTurn(id, input, { converse: converseFn, understand: live ? (uc, text) => paced(() => understand(uc, text)) : null, speak: speakFn, onLlm: (x) => { llm = x; }, onSpeak: (x) => { spoken = x; } });
     log.push({ step, say, ms: (llm?.ms || 0) + (spoken?.ms || 0) + 5, llmMs: llm?.ms ?? null, llmFallback: llm?.fallback || null, speakMs: spoken?.ms ?? null, speakUsed: spoken?.used ?? null, speakIssues: spoken?.issues || [], template: spoken?.template || null, rejected: spoken && !spoken.used ? spoken.reply : null, bot: (view.newMessages || []).map((m) => m.text).join(' ') });
   }
   const c = store.getCandidate(id);

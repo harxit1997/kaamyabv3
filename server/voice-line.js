@@ -22,6 +22,7 @@ import * as store from './db.js';
 import * as net from './network.js';
 import { answerCall, ctxFor, finalize, sessionView, startLineCall, submitTurn } from './service.js';
 import { missingAnswer, respond } from './engine/interview.js';
+import { normalize } from './engine/extract.js';
 
 // A value pasted as the whole line ("SARVAM_VA_WORKSPACE_ID=0123...") still works: drop the "NAME=".
 const env = (k) => (process.env[k]?.trim() || '').replace(new RegExp(`^${k}\\s*=\\s*`), '').replace(/^(["'])(.*)\1$/, '$2').trim();
@@ -121,6 +122,21 @@ export function startPhone(body, now = Date.now()) {
 // the same reply, so one "हाँ" never answers two questions.
 const lastTurn = new Map();
 const REPEAT_MS = 1000;
+// The phone agent sometimes sends a sentence again a few seconds later, or first a piece of it
+// ("Yes I have but.") and then the whole ("Yes, I have, but first tell me..."). Within this window
+// that is one turn: the same sentence gets the same reply, and the whole replaces the piece.
+const MERGE_MS = 8000;
+const SAME_MS = 4000;
+
+/** Is `next` the same sentence as `prev` again (a real sentence, not a short "yes"), or `prev` with more words? */
+export function sameOrLonger(prev, next) {
+  const a = normalize(prev);
+  const b = normalize(next);
+  if (!a || !b) return null;
+  if (a === b) return b.split(' ').length >= 3 ? 'same' : null;
+  if (b.startsWith(`${a} `)) return 'longer';
+  return null;
+}
 
 /** run tool: the caller said something. Returns exactly what the agent must say next. */
 export async function phoneTurn(body, now = Date.now(), opts = {}) {
@@ -128,10 +144,24 @@ export async function phoneTurn(body, now = Date.now(), opts = {}) {
   const said = String(body.said ?? body.text ?? '').trim().slice(0, 500);
   const prev = key && lastTurn.get(key);
   if (prev && said && prev.said === said && (!prev.doneAt || now - prev.doneAt < REPEAT_MS)) return prev.promise;
+  let before = null;
+  if (prev && said && prev.doneAt && now - prev.doneAt < MERGE_MS && prev.stateBefore && !prev.done) {
+    const how = sameOrLonger(prev.said, said);
+    // The same sentence again only within 4 s: later, it is the caller repeating it on purpose
+    // (after "sorry, I didn't catch that"), and it is read again.
+    if (how === 'same' && now - prev.doneAt < SAME_MS) return prev.promise;
+    if (how === 'longer') {
+      // Undo the piece and read the whole sentence as one answer.
+      const c = findCall(body);
+      if (c && c.status === 'on_call') { store.updateCandidate(c.id, { state: prev.stateBefore }); before = prev.stateBefore; }
+    }
+  }
+  if (!before) { const c = said ? findCall(body) : null; before = c?.status === 'on_call' ? structuredClone(c.state) : null; }
   const started = Date.now();
   const promise = phoneTurnOnce(body, now, opts);
   if (key) {
-    const entry = { said, promise, doneAt: 0 };
+    const entry = { said, promise, doneAt: 0, stateBefore: before, done: false };
+    promise.then((r) => { entry.done = !!r?.done; }, () => {});
     lastTurn.set(key, entry);
     promise.then(() => { entry.doneAt = now + (Date.now() - started); }, () => lastTurn.delete(key));
     if (lastTurn.size > 500) lastTurn.delete(lastTurn.keys().next().value);
