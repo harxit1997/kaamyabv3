@@ -48,21 +48,27 @@ test('agent is not called when the rules understand the reply', async () => {
   assert.equal(called, 0);
 });
 
-test('a question from the worker gets an answer and the same question again, without using up a retry', async () => {
+test('a question from the worker is answered (job facts from the record, never the model), then "shall we continue?", without using up a retry', async () => {
   const id = newCall('hi');
   answerCall(id);
   await submitTurn(id, { text: 'हाँ', confidence: 1 });
   await submitTurn(id, { text: 'हडपसर', confidence: 1 });
   const before = store.getCandidate(id).state;
-  const agent = { interpret: async () => ({ type: 'question', reply: 'हाँ, PF मिलेगा।', reply_en: 'Yes, there is PF.' }), answerQuestion: async () => null };
+  let asked = 0;
+  const agent = { interpret: async () => { asked++; return { type: 'question', reply: 'हाँ, PF मिलेगा।', reply_en: 'Yes, there is PF.' }; }, answerQuestion: async () => null };
   const v = await submitTurn(id, { text: 'PF मिलेगा क्या?', confidence: 0.9 }, { agent });
   assert.equal(v.step, 'shift');
+  assert.equal(asked, 0, 'PF is a job fact: answered from the record, the model is not asked');
   const after = store.getCandidate(id).state;
   assert.equal(after.tries, before.tries, 'retry ladder did not move');
-  assert.equal(after.mode, before.mode);
-  assert.ok(v.newMessages[0].text.startsWith('हाँ, PF मिलेगा।'));
-  assert.equal(v.newMessages[0].agent.type, 'answer');
-  assert.equal(v.newMessages[0].expect, 'yesno', 'still a yes/no question');
+  assert.equal(after.paused, true);
+  assert.match(v.newMessages[0].text, /क्या इंटरव्यू आगे बढ़ाएँ, या आपका कोई और सवाल है\?$/);
+  // A question the record has no topic for goes to the helper; its checked answer, then the pause.
+  const helper = { interpret: async () => ({ type: 'question', reply: 'यह मैं एजेंसी से पूछकर बताऊँगी।', reply_en: 'I will ask the agency.' }), answerQuestion: async () => null };
+  const w = await submitTurn(id, { text: 'वहाँ गाड़ी खड़ी करने की जगह मिलेगी', confidence: 0.9 }, { agent: helper });
+  assert.ok(w.newMessages[0].text.startsWith('यह मैं एजेंसी से पूछकर बताऊँगी।'), w.newMessages[0].text);
+  assert.equal(w.newMessages[0].agent.type, 'answer');
+  assert.match(w.newMessages[0].text, /आपका कोई और सवाल है\?$/);
 });
 
 test('an agent answer that the rules still cannot use falls back to the normal retry', async () => {

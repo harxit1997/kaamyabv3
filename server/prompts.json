@@ -246,9 +246,9 @@
     "en": "One second, please."
   },
   "topic_other": {
-    "hi": "यह मैं {company} से पूछकर बताऊँगी।",
-    "mr": "हे मी {company} ला विचारून सांगेन.",
-    "en": "I will ask {company} and let you know."
+    "hi": "माफ़ कीजिए, यह जानकारी अभी मेरे पास नहीं है। मैं {company} से पूछकर बताऊँगी।",
+    "mr": "माफ करा, ही माहिती आत्ता माझ्याकडे नाही. मी {company} ला विचारून सांगेन.",
+    "en": "Sorry, this information is not available with me right now. I will ask {company} and let you know."
   },
   "fit_intro": {
     "hi": "आप इस नौकरी की ज़रूरी शर्तें पूरी करते हैं।",
@@ -861,9 +861,9 @@
     "en": "That is different for each job. I will tell you everything when we pick a job."
   },
   "gq_unknown": {
-    "hi": "माफ़ कीजिए, इसकी जानकारी अभी मेरे पास नहीं है। मैं {company} से पूछकर आपको बाद में कॉल करूँगी।",
-    "mr": "माफ करा, याची माहिती आत्ता माझ्याकडे नाही. मी {company} ला विचारून तुम्हाला नंतर कॉल करेन.",
-    "en": "Sorry, I don't have that information right now. I will ask {company} and call you back."
+    "hi": "माफ़ कीजिए, यह जानकारी अभी मेरे पास नहीं है। मैं {company} से पूछकर आपको बताऊँगी।",
+    "mr": "माफ करा, ही माहिती आत्ता माझ्याकडे नाही. मी {company} ला विचारून तुम्हाला सांगेन.",
+    "en": "Sorry, I do not have this information right now. I will ask {company} and let you know."
   },
   "no_jobs_area": {
     "hi": "माफ़ कीजिए, अभी {area} के पास कोई नौकरी नहीं है। नौकरी आते ही हम आपको कॉल करेंगे। आपकी थोड़ी जानकारी नोट कर लेती हूँ।",
@@ -944,5 +944,35 @@
     "hi": "₹{amount} या उससे ज़्यादा वाली {count} नौकरियाँ हैं: {list}{more}",
     "mr": "₹{amount} किंवा जास्त पगाराच्या {count} नोकऱ्या आहेत: {list}{more}",
     "en": "There are {count} jobs paying ₹{amount} or more: {list}{more}"
+  },
+  "continue_ask": {
+    "hi": "क्या इंटरव्यू आगे बढ़ाएँ, या आपका कोई और सवाल है?",
+    "mr": "मुलाखत पुढे करूया का, की तुमचा अजून काही प्रश्न आहे?",
+    "en": "Shall we continue with the interview, or do you have another question?"
+  },
+  "continue_ok": {
+    "hi": "ठीक है, आगे बढ़ते हैं।",
+    "mr": "ठीक आहे, पुढे जाऊया.",
+    "en": "Okay, let us continue."
+  },
+  "ask_what": {
+    "hi": "जी, पूछिए।",
+    "mr": "हो, विचारा.",
+    "en": "Sure, go ahead and ask."
+  },
+  "gq_unclear": {
+    "hi": "माफ़ कीजिए, आपका सवाल ठीक से समझ नहीं आया। एक बार फिर से पूछेंगे?",
+    "mr": "माफ करा, तुमचा प्रश्न नीट समजला नाही. पुन्हा एकदा विचाराल का?",
+    "en": "Sorry, I did not understand your question. Could you ask it once more?"
+  },
+  "area_confirm": {
+    "hi": "क्या आपने {area} कहा?",
+    "mr": "तुम्ही {area} म्हणालात का?",
+    "en": "Did you say {area}?"
+  },
+  "area_again": {
+    "hi": "ठीक है। आप कहाँ रहते हैं? इलाके का नाम फिर से बोलिए।",
+    "mr": "ठीक आहे. तुम्ही कुठे राहता? भागाचं नाव पुन्हा सांगा.",
+    "en": "Okay. Where do you live? Please say the area name once more."
   }
 }

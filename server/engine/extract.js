@@ -324,10 +324,11 @@ export function extractArea(text, opts = {}) {
       if (soundAlike && best.score < 0.8 && size === 1 && /^[a-z]{4,}$/.test(words[i])) {
         const o = soundOutline(words[i]);
         const hit = o.length >= 3 && AREA_INDEX.find(({ alias }) => /^[a-z]+$/.test(alias) && soundOutline(alias) === o);
-        if (hit) best = { key: hit.key, score: 0.8 };
+        if (hit) best = { key: hit.key, score: 0.8, sound: true };
       }
     }
   }
+  if (best.sound) return { value: best.key, confidence: 0.68, guess: true };
   if (best.score >= 0.99) return { value: best.key, confidence: 0.95 };
   if (best.score >= 0.75) return { value: best.key, confidence: +(best.score * 0.85).toFixed(2) };
   return { value: null, confidence: 0 };
@@ -389,6 +390,9 @@ export function wantsRepeat(text) {
   // A bare "क्या?" / "काय?" / "huh?" is "say that again", not a question.
   if (toks.length <= 2 && toks.every((t) => ['क्या', 'काय', 'kya', 'kay', 'kaay', 'huh', 'हं', 'हँ', 'ji', 'जी', 'sir'].includes(t))) return true;
   const short = toks.length <= 5;
+  // "What is the salary?" names what it asks about: a question, not "say that again".
+  if (/(^| )(what|kya|काय|क्या)( |$)/.test(norm) && !hasPhrase(norm, REPEAT_WORDS.filter((w) => w !== 'what'))
+    && (extractTopics(text).some((t) => t !== 'other') || /(^| )(job|jobs|work|naukri|नौकरी|काम|area|time|shift|duty)( |$)/.test(norm))) return false;
   return short && !!hasPhrase(norm, REPEAT_WORDS);
 }
 
@@ -397,7 +401,7 @@ const TOPICS = [
   { key: 'pf', words: ['pf', 'provident', 'पीएफ', 'पी एफ', 'esi', 'esic', 'ईएसआई', 'insurance', 'बीमा', 'विमा'] },
   { key: 'pay', words: ['salary', 'pay', 'paisa', 'paise', 'pagar', 'pagaar', 'tankha', 'tankhwah', 'वेतन', 'सैलरी', 'तनख्वाह', 'पगार', 'पैसे', 'पैसा', 'पेमेंट', 'payment'] },
   { key: 'weekly_off', words: ['off', 'chhutti', 'chutti', 'holiday', 'leave', 'weekly', 'week off', 'सुट्टी', 'सुट्ट्या', 'सुट्या', 'छुट्टी', 'छुट्टियाँ', 'छुट्टियां', 'रजा', 'सुटी', 'ऑफ', 'sutti'] },
-  { key: 'timing', words: ['timing', 'time', 'hours', 'shift', 'samay', 'वेळ', 'समय', 'टाइमिंग', 'शिफ्ट', 'ghante', 'घंटे', 'तास'] },
+  { key: 'timing', words: ['timing', 'time', 'hours', 'hour', 'shift', 'duty kitne baje', 'kitne baje', 'कितने बजे', 'किती वाजता', 'samay', 'वेळ', 'समय', 'टाइमिंग', 'शिफ्ट', 'ghante', 'घंटे', 'तास'] },
   { key: 'transport', words: ['transport', 'bus', 'cab', 'pickup', 'drop', 'travel', 'gaadi', 'गाडी', 'गाड़ी', 'कैब', 'ट्रान्सपोर्ट', 'ट्रांसपोर्ट'] },
   { key: 'food', words: ['food', 'canteen', 'khana', 'jevan', 'खाना', 'जेवण', 'कैंटीन', 'कॅन्टीन', 'meal', 'nashta', 'नाश्ता'] },
   { key: 'stay', words: ['room', 'rehna', 'rehne', 'rahne', 'kholi', 'accommodation', 'stay', 'hostel', 'रूम', 'रहना', 'रहने', 'खोली', 'राहायची', 'राहण्याची', 'हॉस्टेल'] },
@@ -408,7 +412,8 @@ const TOPICS = [
   { key: 'documents', words: ['document', 'documents', 'कागज़', 'कागज', 'कागदपत्र', 'डॉक्यूमेंट', 'डॉक्युमेंट', 'kya lana', 'क्या लाना', 'काय आणायचं'] },
 ];
 export function extractTopics(text) {
-  const norm = normalize(text);
+  // English plurals count as the word ("timings", "salaries", "holidays").
+  const norm = normalize(text).replace(/\b([a-z]{3,}?)(ies)\b/g, '$1y').replace(/\b([a-z]{3,}[^s])s\b/g, '$1');
   return TOPICS.filter((t) => hasPhrase(norm, t.words)).map((t) => t.key);
 }
 
@@ -660,7 +665,8 @@ const ORDINALS = [
 ];
 /** Index (0-based) of a numbered option among `count` read-out options, or null. */
 export function extractPick(text, count) {
-  const norm = normalize(text);
+  // English "do you..." / "don't" is not Hinglish "do" (two).
+  const norm = normalize(text).replace(/(^| )(do|don) (you|we|they|i|not|it|this|that|the|any|u)(?= |$)/g, '$1');
   const hits = ORDINALS.slice(0, count).map((words, i) => (hasPhrase(norm, words) ? i : -1)).filter((i) => i >= 0);
   return hits.length === 1 ? hits[0] : null;
 }

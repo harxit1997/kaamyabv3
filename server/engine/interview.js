@@ -53,7 +53,7 @@ const MAX_KM = 10;
 const LOW_CONFIDENCE = 0.55;
 const AI_CONFIDENCE = 0.7; // a model's reading counts as "fairly sure", never as certain
 const MAX_QUESTION_ROUNDS = 1; // answer the worker's question, then go on (no "any other question?" loop)
-const MAX_ASIDES = 3; // worker questions / off-topic turns answered mid-step, per call
+const MAX_ASIDES = 15; // worker questions / off-topic turns answered mid-step, per call (a safety stop, not a rule)
 const ASIDE_STEPS = new Set(['area', 'dates', 'shift', 'aadhaar', 'age', 'read', 'police', 'q1', 'q2', 'q3', 'pay', 'join', 'other_roles', 'travel', 'terms', 'pool', 'offer', 'slot']);
 const SCRIPTED_TOPICS = new Set(['pay', 'timing', 'weekly_off', 'pf', 'work', 'location', 'documents', 'food', 'stay']); // answered from the job by prompts.json
 // LLM TurnResult names -> the engine's own names.
@@ -177,6 +177,8 @@ function vars(state, ctx, lang) {
 
 /** Prompt for the current step and mode. */
 export function promptFor(state, ctx) {
+  // After answering the caller's question: "shall we continue, or do you have another question?"
+  if (state.paused && !NO_PAUSE.has(state.step)) return bot(state, 'continue_ask', {}, { expect: 'free' });
   const msg = promptCore(state, ctx);
   // Hiring line: the greeting is kept short (name, agency, language) so the caller can cut in. The
   // trust line (recorded, never asks for money) comes with the first question after the language.
@@ -433,6 +435,7 @@ function offerMessage(state, ctx, key) {
 
 function goTo(state, step) {
   state.step = step;
+  state.paused = false;
   state.mode = 'ask';
   state.tries = 0;
 }
@@ -957,11 +960,19 @@ function toOutcome(s, ctx, messages) {
 // ------------------------------------------------------------------ interruptions
 
 const LANG_LABEL = { hi: 'Hindi', mr: 'Marathi', en: 'English' };
-const MAX_GENERAL = 4; // fixed-answer questions per call ("are you a robot?", "is there a fee?")
+const MAX_GENERAL = 15; // questions answered before a job is picked, per call (a safety stop, not a rule)
 // Steps where the caller may break off to ask something. Not the read-back or terms (they have
 // their own "fix one item" flow) and not the end.
 const NO_GENERAL = new Set(['end', 'readback', 'correct', 'terms', 'terms_which', 'terms_item']);
 const FREE_ANSWER = new Set(['q1', 'q2', 'q3', 'g_exp', 'g_work']);
+// Steps that never pause for "shall we continue?": the language is just asked again, the read-back
+// and terms have their own "fix one item" flow, and "any questions?" is already question time.
+const UNCLEAR_CONF = 0.6; // speech-to-text confidence below this: "could you ask that once more?"
+const NO_PAUSE = new Set(['language', 'end', 'readback', 'correct', 'terms', 'terms_which', 'terms_item', 'questions']);
+// "Shall we continue?" -> "yes", "go ahead", "no more questions".
+const GO_ON = /(^| )(continue|go ahead|carry on|proceed|next|chalo|chaliye|aage|आगे|चलो|चलिए|चला|पुढे|बढ़ाइए|बढ़ाओ|बढ़ाएँ|ठीक|ok|okay|ओके|theek|thik)( |$)/;
+const NO_MORE = /(no (more )?questions?|nothing else|koi sawal nahi|koi sawaal nahi|कोई सवाल नहीं|सवाल नहीं|बस इतना|बस|काही प्रश्न नाही|प्रश्न नाही|that'?s all)/;
+const HAS_QUESTION = /(^| )(question|questions|sawal|sawaal|savaal|puchna|poochna|सवाल|प्रश्न|पूछना|पूछना है|विचारायचं|विचारायचे|doubt)( |$)/;
 const PRE_JOB = new Set(['language', 'name', 'area', 'work', 'pick', 'prefer', 'heard', 'g_work', 'g_exp', 'g_aadhaar', 'g_age', 'g_pay', 'g_join', 'pool']);
 
 /** No open job is within reach of the area the caller named (engine decision, same rule as the must-have). */
@@ -1088,6 +1099,11 @@ function jobsAnswer(s, ctx, text, lang) {
   return { reply: lead ? combine(lead, body) : body };
 }
 
+/** After the caller's question is answered: pause with "shall we continue?" (used by the LLM path too). */
+export function pauseAfterAnswer(state) {
+  if (!NO_PAUSE.has(state.step) && !state.done) state.paused = true;
+}
+
 /** Did these words answer the question the caller was on (so they are not an interruption)? */
 function answeredHere(s, ctx, text, lang, payUnit) {
   const yn = extractYesNo(text);
@@ -1120,7 +1136,7 @@ function answeredHere(s, ctx, text, lang, payUnit) {
  * agency). Never a made-up answer. Returns the reply (before the question they were on) or null.
  * Questions about the picked job go to the job-question path instead (answered from the job record).
  */
-function generalAside(s, ctx, text, lang, payUnit) {
+function generalAside(s, ctx, text, lang, payUnit, sttConf = 1) {
   if (NO_GENERAL.has(s.step) || (s.generalAsks || 0) >= MAX_GENERAL || wantsRepeat(text)) return null;
   const kinds = generalQuestions(text);
   // A question about the open jobs: answered from the job records ("paise dene padenge?" is about a
@@ -1138,7 +1154,7 @@ function generalAside(s, ctx, text, lang, payUnit) {
     if (jobs.moved) {
       // Back to the job list. An Aadhaar answer given on the way is kept for the job's question.
       if (before.step === 'g_aadhaar' && keepAnswer && before.yn.value !== null) s.pending = { ...(s.pending || {}), aadhaar: { has: before.yn.value, text } };
-      return jobs.reply ? [jobs.reply] : [];
+      return Object.assign(jobs.reply ? [jobs.reply] : [], { moved: true });
     }
     // "Yes I have, but first tell me...": the answer counts, and the question is answered first.
     if (keepAnswer) return Object.assign([jobs.reply], { prefixOnly: true });
@@ -1171,9 +1187,26 @@ function generalAside(s, ctx, text, lang, payUnit) {
     // At the job list, a question about the jobs read out: that job's answer, or the list again.
     const about = s.step === 'pick' ? (s.aboutJob || (s.picks.length === 1 ? s.picks[0] : null)) : null;
     if (about && topics.length) replies.push(topicReply(s, ctx, topics, text, ctx.jobs.find((j) => j.id === about)));
-    else if (s.step === 'pick' && topics.some((tp) => ['pay', 'timing', 'location'].includes(tp))) { /* the list says it */ }
+    else if (s.step === 'pick' && topics.length && s.picks.length) {
+      // At the job list, "is there food?": each listed job's answer from its own record.
+      const listed = s.picks.slice(0, 3).map((id) => ctx.jobs.find((x) => x.id === id)).filter(Boolean);
+      const answers = listed.map((j) => topicReply(s, ctx, topics, text, j));
+      if (answers.length > 1 && answers.every((a) => a.text === answers[0].text)) replies.push(answers[0]); // the same for every job
+      else listed.forEach((j, i) => {
+        const head = bot(s, 'gq_job_named', { role: roleName(j.role_key, lang), area: areaName(j.area_key, lang), __en: { role: roleName(j.role_key, 'en'), area: areaName(j.area_key, 'en') } });
+        replies.push(combine(head, answers[i]));
+      });
+    }
     else if (topics.length) say('gq_job_later');
-    else {
+    else if (!s.unclearAsked && (sttConf < UNCLEAR_CONF || normalize(text).split(' ').length <= 2)) {
+      // A question we could not hear clearly: ask them to say it again (never guess what they meant).
+      s.unclearAsked = true;
+      s.generalAsks = (s.generalAsks || 0) + 1;
+      say('gq_unclear');
+      return Object.assign(replies, { ownQuestion: true });
+    } else {
+      // Asked again and still nothing in the records: noted for the agency.
+      s.unclearAsked = false;
       if (!s.answers.otherQuestions.includes(text)) s.answers.otherQuestions.push(text);
       say('gq_unknown');
     }
@@ -1318,16 +1351,67 @@ export function respond(state, input, ctx) {
   // hai?"): a fixed answer, or "I don't have that, I will ask and call you back". Never made up.
   // Then the question they were on, again. Questions about the picked job are answered further
   // down, from the job record.
-  let asideReplies = text && !input.action ? generalAside(s, ctx, text, lang, payUnit) : null;
+  let asideReplies = text && !input.action ? generalAside(s, ctx, text, lang, payUnit, sttConf) : null;
   // They answered and asked: the answer is taken below, the question is answered first.
   const answerFirst = asideReplies?.prefixOnly ? asideReplies : null;
   if (answerFirst) asideReplies = null;
   if (asideReplies) {
     candidate.text_en = candidate.text_en || 'Asked a question.';
+    // Like a recruiter: answer, then "shall we continue, or do you have another question?" (the
+    // language question is simply asked again; a list read out asks which job).
+    if (!asideReplies.moved && !NO_PAUSE.has(s.step)) s.paused = true;
+    if (asideReplies.ownQuestion) {
+      messages.push({ ...asideReplies[0], fixed: true, progress: PROGRESS[s.step] });
+      return { state: s, candidate, messages, done: false };
+    }
     let msg = promptFor(s, ctx);
     for (const r of [...asideReplies].reverse()) msg = combine(r, msg);
     messages.push({ ...msg, fixed: true, progress: PROGRESS[s.step] });
     return { state: s, candidate, messages, done: false };
+  }
+
+  // ---- "Yes, I have a question" / "ek sawal hai": never a yes to the question asked; let them ask.
+  if (text && !input.action && s.step !== 'language' && s.step !== 'end' && HAS_QUESTION.test(normalize(text)) && !NO_MORE.test(normalize(text))
+    && !soundsLikeQuestion(text.replace(/\?/g, '')) && normalize(text).split(' ').length <= 8) {
+    candidate.text_en = candidate.text_en || 'Has a question.';
+    if (!NO_PAUSE.has(s.step)) s.paused = true;
+    messages.push({ ...bot(s, 'ask_what', {}, { expect: 'free' }), progress: PROGRESS[s.step] });
+    return { state: s, candidate, messages, done: false };
+  }
+
+  // ---- paused after answering their question ("shall we continue, or another question?")
+  // Another question while paused goes on to be answered (the job-question path below).
+  const anotherQuestion = s.paused && !!text && (soundsLikeQuestion(text) || ai?.intent === 'question' || ai?.intent === 'offtopic')
+    && !GO_ON.test(normalize(text)) && !wantsRepeat(text);
+  if (s.paused && text && !input.action && !NO_PAUSE.has(s.step) && !anotherQuestion) {
+    const norm = normalize(text);
+    const yn = extractYesNo(text).value;
+    const noMore = NO_MORE.test(norm);
+    if (wantsRepeat(text)) {
+      messages.push({ ...promptFor(s, ctx), progress: PROGRESS[s.step] });
+      return { state: s, candidate, messages, done: false };
+    }
+    const go = noMore || GO_ON.test(norm) || (yn !== null && String(text).trim().split(/\s+/).length <= 4);
+    if (HAS_QUESTION.test(norm) && !noMore) {
+      // "Yes, I have a question": let them ask.
+      candidate.text_en = candidate.text_en || 'Has another question.';
+      messages.push({ ...bot(s, 'ask_what', {}, { expect: 'free' }), progress: PROGRESS[s.step] });
+      return { state: s, candidate, messages, done: false };
+    }
+    if (go) {
+      s.paused = false;
+      s.unclearAsked = false;
+      candidate.text_en = candidate.text_en || 'Wants to continue.';
+      messages.push({ ...combine(bot(s, 'continue_ok', {}), promptFor(s, ctx)), progress: PROGRESS[s.step] });
+      return { state: s, candidate, messages, done: false };
+    }
+    if (answeredHere(s, ctx, text, lang, payUnit)) s.paused = false; // they just answered: carry on
+    else {
+      candidate.text_en = candidate.text_en || 'Not understood.';
+      messages.push({ ...combine(bot(s, 'not_understood', {}), promptFor(s, ctx)), progress: PROGRESS[s.step] });
+      // missed: the AI helper (when there is one) may still make it out.
+      return { state: s, candidate, messages, done: false, missed: true };
+    }
   }
 
   // ---- "repeat that, please"
@@ -1374,7 +1458,8 @@ export function respond(state, input, ctx) {
   const phraseQuestion = !!turn && extractTopics(text).some((tp) => ['work', 'location', 'documents'].includes(tp));
   // Without any model (no key), a clear question about a known topic ("tankhwah kitni milegi?") is
   // still answered from the job record instead of "sorry, I didn't catch that".
-  const ruleQuestion = !ai && !input.hasAgent && QUESTION_WORDS.test(text) && extractTopics(text).some((tp) => tp !== 'other');
+  // (With the AI helper too: a known topic is answered from the record, never by a model.)
+  const ruleQuestion = !ai && (QUESTION_WORDS.test(text) || soundsLikeQuestion(text)) && extractTopics(text).some((tp) => tp !== 'other');
   const asideOk = ai?.intent === 'offtopic' || phraseQuestion || ruleQuestion || (ai?.intent === 'question' && (scripted.length || !input.agentAvailable));
   if ((ai || ruleQuestion) && asideOk && ASIDE_STEPS.has(s.step) && currentJob(s, ctx)
     && (s.asides || 0) < MAX_ASIDES && !rulesHeardAnswer(s, text, lang, payUnit)) {
@@ -1390,7 +1475,10 @@ export function respond(state, input, ctx) {
     } else {
       reply = bot(s, 'back_on_track', {});
     }
-    messages.push(combine(reply, promptFor(s, ctx)));
+    // Like a recruiter: answer, then "shall we continue, or do you have another question?"
+    if (!NO_PAUSE.has(s.step)) s.paused = true;
+    // Rules only: said as written (in LLM mode the model's own answer is kept, then the pause).
+    messages.push({ ...combine(reply, promptFor(s, ctx)), fixed: !ai });
     for (const m of messages) m.progress = PROGRESS[s.step];
     return { state: s, candidate, messages, done: false };
   }
@@ -1451,7 +1539,26 @@ export function respond(state, input, ctx) {
           break;
         }
       } else {
-        extracted = areaOf();
+        // "Did you say Kharadi?" after a guess from a sound-alike ("Karate"): yes takes it, no asks again.
+        if (s.areaGuess) {
+          const guess = s.areaGuess;
+          s.areaGuess = null;
+          const said = extractArea(text);
+          const yn = extractYesNo(text).value;
+          if (!said.value && yn === true) extracted = { value: guess, confidence: 0.95 };
+          else if (!said.value && yn === false) {
+            s.mode = 'simpler';
+            messages.push(bot(s, 'area_again', {}, { expect: 'free' }));
+            break;
+          }
+        }
+        extracted = extracted?.value ? extracted : areaOf();
+        if (extracted.guess) {
+          s.areaGuess = extracted.value;
+          const av = (l) => ({ area: areaName(extracted.value, l) });
+          messages.push(bot(s, 'area_confirm', { ...av(lang), __en: av('en') }, { expect: 'yesno' }));
+          break;
+        }
         if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
           s.answers.area = { key: extracted.value, near: null, text, km: job ? distanceKm(AREA_BY_KEY[extracted.value], AREA_BY_KEY[job.area_key]) : null };
           // Hiring line: no open job is within reach of their area. Say so, promise a call when one
@@ -2173,6 +2280,12 @@ export function respond(state, input, ctx) {
     } else messages.push(next);
   }
   if (answerFirst && messages.length) {
+    // The answer was taken; their question is answered and, when the call simply moved to its next
+    // question, it pauses there ("shall we continue?") instead of asking it straight away.
+    if (messages.length === 1 && !s.done && !NO_PAUSE.has(s.step) && messages[0].text === promptFor(s, ctx).text) {
+      s.paused = true;
+      messages[0] = promptFor(s, ctx);
+    }
     let first = messages[0];
     for (const r of [...answerFirst].reverse()) first = combine(r, first);
     messages[0] = { ...first, fixed: true };

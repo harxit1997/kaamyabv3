@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { AREAS, AREA_BY_KEY, areaName, distanceKm } from './areas.js';
 import { extractArea, extractJoinDate, extractNumbers, extractYesNo, normalize } from './extract.js';
 import { PERKS, ROLES, offDaysText, roleName, shiftText, slotText, workDaysOf } from './i18n.js';
-import { QUESTION_WORDS, promptFor } from './interview.js';
+import { QUESTION_WORDS, pauseAfterAnswer, promptFor } from './interview.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_TEMPLATE = readFileSync(join(here, '..', 'prompts', 'interviewer_system.md'), 'utf8');
@@ -480,6 +480,8 @@ export function composeReply(prevState, result, turn, ctx) {
   // before the engine asks about Aadhaar again).
   if (!statements.length) return { messages: msgs, used: null };
   if (!moved && turn.intent !== 'JOB_QUESTION') return { messages: msgs, used: null };
+  // Their question was answered: "shall we continue, or another question?" instead of the next one.
+  if (!moved) pauseAfterAnswer(result.state);
   const prompt = promptFor(result.state, ctx);
   return withPrefix({ ...m, text: prompt.text, text_en: prompt.text_en });
 }
