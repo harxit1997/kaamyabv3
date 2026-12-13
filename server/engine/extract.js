@@ -374,7 +374,10 @@ const REPEAT_WORDS = [
 export function wantsRepeat(text) {
   const norm = normalize(text);
   if (!norm) return false;
-  const short = norm.split(' ').length <= 5;
+  const toks = norm.split(' ');
+  // A bare "क्या?" / "काय?" / "huh?" is "say that again", not a question.
+  if (toks.length <= 2 && toks.every((t) => ['क्या', 'काय', 'kya', 'kay', 'kaay', 'huh', 'हं', 'हँ', 'ji', 'जी', 'sir'].includes(t))) return true;
+  const short = toks.length <= 5;
   return short && !!hasPhrase(norm, REPEAT_WORDS);
 }
 
@@ -444,8 +447,8 @@ export function extractLanguage(text) {
 // Languages a caller may ask for that the call does not speak.
 const OTHER_LANGUAGES = [
   ['Punjabi', ['punjabi', 'panjabi', 'पंजाबी', 'पंजाबीत']], ['Gujarati', ['gujarati', 'गुजराती', 'गुजरातीत']],
-  ['Tamil', ['tamil', 'तमिल', 'तामिळ']], ['Telugu', ['telugu', 'तेलुगु', 'तेलुगू', 'तेलगू', 'तेलगु']],
-  ['Kannada', ['kannada', 'kannad', 'कन्नड़', 'कन्नड', 'कानडी']], ['Malayalam', ['malayalam', 'मलयालम', 'मल्याळम']],
+  ['Tamil', ['tamil', 'तमिल', 'तामिळ']], ['Telugu', ['telugu', 'तेलगु', 'तेलुगु', 'तेलुगू', 'तेलगू', 'तेलगु']],
+  ['Kannada', ['kannada', 'kannad', 'कन्नड़', 'कन्नड', 'कानडी', 'कन्नडा', 'kannada', 'kanada', 'कनाडा']], ['Malayalam', ['malayalam', 'मलयालम', 'मल्याळम']],
   ['Bengali', ['bengali', 'bangla', 'बंगाली', 'बांग्ला', 'बांगला']], ['Odia', ['odia', 'oriya', 'उड़िया', 'उडिया', 'ओड़िया', 'ओडिया']],
   ['Urdu', ['urdu', 'उर्दू', 'उर्दु']], ['Bhojpuri', ['bhojpuri', 'भोजपुरी']], ['Konkani', ['konkani', 'कोंकणी', 'कोकणी']],
   ['Assamese', ['assamese', 'असमिया', 'आसामी']], ['Nepali', ['nepali', 'नेपाली']], ['Sindhi', ['sindhi', 'सिंधी']],
@@ -672,7 +675,10 @@ export function wantsLater(text) {
   return LATER.some((re) => re.test(norm));
 }
 const OUTSIDE_PUNE = ['mumbai', 'bombay', 'thane', 'navi mumbai', 'nashik', 'nasik', 'nagpur', 'aurangabad', 'sambhajinagar', 'solapur', 'kolhapur', 'satara', 'sangli', 'ahmednagar', 'latur', 'delhi', 'bangalore', 'bengaluru', 'hyderabad', 'surat', 'gaon', 'village',
-  'मुंबई', 'मुम्बई', 'बॉम्बे', 'ठाणे', 'नाशिक', 'नासिक', 'नागपुर', 'नागपूर', 'औरंगाबाद', 'संभाजीनगर', 'सोलापुर', 'सोलापूर', 'कोल्हापुर', 'कोल्हापूर', 'सातारा', 'सांगली', 'अहमदनगर', 'लातूर', 'दिल्ली', 'बैंगलोर', 'बंगलौर', 'हैदराबाद', 'सूरत', 'गाँव', 'गांव', 'गावी', 'गावाला'];
+  'मुंबई', 'मुम्बई', 'बॉम्बे', 'ठाणे', 'नाशिक', 'नासिक', 'नागपुर', 'नागपूर', 'औरंगाबाद', 'संभाजीनगर', 'सोलापुर', 'सोलापूर', 'कोल्हापुर', 'कोल्हापूर', 'सातारा', 'सांगली', 'अहमदनगर', 'लातूर', 'दिल्ली', 'बैंगलोर', 'बंगलौर', 'हैदराबाद', 'सूरत', 'गाँव', 'गांव', 'गावी', 'गावाला',
+  // Well-known areas of other cities (a caller names the area, not the city).
+  'koramangala', 'kormangala', 'whitefield', 'indiranagar', 'electronic city', 'jayanagar', 'marathahalli', 'andheri', 'dadar', 'borivali', 'kurla', 'bandra', 'vashi', 'panvel', 'kalyan', 'dombivli', 'virar', 'noida', 'gurgaon', 'gurugram', 'chennai', 'kolkata', 'ahmedabad', 'jaipur', 'lucknow', 'patna', 'indore', 'bhopal', 'goa',
+  'कोरमंगला', 'कोरमांगला', 'कोर मंगला', 'व्हाइटफील्ड', 'इंदिरानगर', 'अंधेरी', 'दादर', 'बोरीवली', 'कुर्ला', 'बांद्रा', 'वाशी', 'पनवेल', 'कल्याण', 'डोंबिवली', 'विरार', 'नोएडा', 'गुड़गांव', 'गुरुग्राम', 'चेन्नई', 'कोलकाता', 'अहमदाबाद', 'जयपुर', 'लखनऊ', 'पटना', 'इंदौर', 'भोपाल', 'गोवा', 'बेंगलुरु', 'बंगलुरु', 'बैंगलोर'];
 /** A place outside Pune ("मुंबई में रहता हूँ", "gaon mein"): the jobs are all in Pune. */
 export function outsidePune(text) {
   const norm = ` ${normalize(text)} `;
@@ -728,11 +734,17 @@ export function wantsOptOut(text) {
 
 const NAME_FILLERS = new Set(['mera', 'naam', 'nam', 'hai', 'he', 'maza', 'majha', 'maj', 'nav', 'naav', 'aahe', 'ahe', 'my', 'name', 'is', 'i', 'am', 'im', 'this', 'ji', 'sir', 'madam', 'main', 'mai', 'me', 'mi', 'hoon', 'hu', 'bol', 'raha', 'rahi', 'boltoy', 'boltey', 'speaking',
   'मेरा', 'नाम', 'है', 'हैं', 'माझं', 'माझे', 'माझा', 'नाव', 'आहे', 'मैं', 'मी', 'हूँ', 'हूं', 'जी', 'बोल', 'रहा', 'रही', 'बोलतोय', 'बोलतेय', 'मेरे', 'को', 'कहते', 'म्हणतात', 'मला']);
+// Words people say before (or instead of) their name: never a name.
+const NOT_A_NAME = new Set(['ok', 'okay', 'okk', 'ओके', 'ओक', 'हाँ', 'हां', 'हा', 'haan', 'han', 'ha', 'yes', 'no', 'नहीं', 'नही', 'nahi', 'ठीक', 'theek', 'thik',
+  'अच्छा', 'accha', 'achha', 'acha', 'hello', 'हेलो', 'हैलो', 'हॅलो', 'hi', 'हाय', 'sorry', 'सॉरी', 'बोलो', 'bolo', 'बोलिए', 'हांजी', 'हाँजी', 'haanji', 'hanji',
+  'हो', 'होय', 'नाही', 'बरं', 'बर', 'चालेल', 'हम्म', 'hmm', 'umm', 'अं', 'वो', 'woh', 'तो', 'to', 'और', 'aur', 'आणि', 'well']);
 /** A caller's name from "mera naam Santosh Pawar hai" (up to 3 words), or null. */
 export function extractName(text) {
   const words = String(text || '').normalize('NFC').replace(/[।॥.,!?;:"“”'‘’()]/g, ' ').split(/\s+/).filter(Boolean);
-  const kept = words.filter((w) => !NAME_FILLERS.has(w.toLowerCase()) && !/\d/.test(w)).slice(0, 3);
+  const kept = words.filter((w) => !NAME_FILLERS.has(w.toLowerCase()) && !NOT_A_NAME.has(normalize(w)) && !/\d/.test(w)).slice(0, 3);
   if (!kept.length || kept.join('').length < 2) return null;
+  // "Okay", "हाँ जी", "kya?": not a name.
+  if (words.some((w) => QUESTION_WORDS.has(normalize(w)))) return null;
   return kept.map((w) => (/^[a-z]/i.test(w) ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w)).join(' ');
 }
 

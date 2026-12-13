@@ -43,7 +43,7 @@ test('inbound call: start greets, every turn is driven by the engine, the webhoo
   const s = startPhone({ caller: '+91 98220 11223', interaction_id: 'int-001', agent_number: '02048701122' });
   assert.ok(s.call_id);
   assert.match(s.first_message, /रिया|Riya|रिया/);
-  assert.match(s.first_message, /रुपया|rupee/i);
+  assert.doesNotMatch(s.first_message, /रुपया|rupee/i, 'the greeting is short so the caller can cut in');
   let c = store.getCandidate(s.call_id);
   assert.equal(c.channel, 'inbound_call');
   assert.equal(c.phone, '9822011223');
@@ -51,9 +51,12 @@ test('inbound call: start greets, every turn is driven by the engine, the webhoo
   assert.equal(c.status, 'on_call');
 
   let last;
+  let first = true;
   for (const said of SCRIPT) {
     last = await phoneTurn({ call_id: s.call_id, said }, tick());
     assert.equal(typeof last.say, 'string');
+    if (first) assert.match(last.say, /रुपया|rupee/i, 'the no-money line comes right after the language');
+    first = false;
     if (last.done) break;
   }
   assert.equal(last.done, true);

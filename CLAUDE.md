@@ -34,7 +34,7 @@ Kaamyab gives a small staffing agency one phone number that interviews every cal
 
 Steps, in order. One short question per turn.
 
-1. **Greeting and trust.** The agent's name and the agency, for example "Namaste, main Riya, QuickStaff ki taraf se, Kaamyab se baat kar rahi hoon". Then say the call is recorded, and that **Kaamyab never asks for any money, not a single rupee**.
+1. **Greeting and trust.** Short, so the caller can cut in: the agent's name, the agency and the language question ("Namaste, main Riya, QuickStaff ke liye Kaamyab se. Aap Hindi, Marathi ya English, kis bhasha mein baat karenge?"). Right after the language, before the first question: the call is recorded, and **Kaamyab never asks for any money, not a single rupee**.
 2. **Language.** The call starts in Hindi and asks "Hindi, Marathi or English?" by name, never by number. The caller can switch at any step ("Marathi mein bolo"): the engine switches and asks the same question again. Any other language ("Punjabi?") gets "Sorry, I only speak Hindi, Marathi and English".
 3. **Job pick.** There is no job ID to remember. Ask where they live and what work they want, then read up to 3 matching open jobs of this agency (role, area, pay, no numbers) and let them choose by voice, by the work or area. A spoken 3-digit job number is also accepted, and "any job" is allowed. An area with no open job within reach: "Sorry, no job near you right now, we will call you when one comes up", then the general profile.
 4. **Must-haves** for that job (distance from their area, dates for a short-term job, shift, Aadhaar, age; reading and police verification only if the job turns them on). Each is Must (a no fails), Preferred (asked, a no does not fail) or Off. Distance comes from the area they named; travel is not asked again.
@@ -51,7 +51,9 @@ Steps, in order. One short question per turn.
     - Unclear → needs review.
     - "Talk to a person" works at any step.
 
-The steps run in order only while the caller follows them. At any step the caller may ask something else; the engine answers fixed facts (who is calling, that it is an automated assistant, no fee, which kinds of work, Pune) or says "I don't have that, I will ask the agency and call you back" (noted for the agency), then asks the question they were on again. Questions about a picked job are answered from the job record. Nothing is made up (`generalAside`, `languageRequest`; tests in `server/tests/interruptions.test.js`).
+The steps run in order only while the caller follows them. At any step, even before the language, the caller may ask about the jobs ("any security jobs?", "what is in Wakad?", "how many jobs?", "is there food in the bouncer job?"): the engine answers from the agency's open jobs (work, area, pay, shift and the job's own facts). For anything else it answers fixed facts (who is calling, that it is an automated assistant, no fee, which kinds of work, Pune) or says "I don't have that, I will ask the agency and call you back" (noted for the agency), then asks the question they were on again. Questions about a picked job are answered from the job record. Nothing is made up (`generalAside`, `languageRequest`; tests in `server/tests/interruptions.test.js`).
+
+A name is a fact: it is spoken as the caller said it and stored in Latin letters letter by letter (ऋषि is Rishi), never translated (`server/engine/romanize.js`). "Okay" or "haan ji" is never a name.
 
 Never score accent, grammar or fluency. Low confidence means ask again in simpler words, then fall back to a yes/no question.
 

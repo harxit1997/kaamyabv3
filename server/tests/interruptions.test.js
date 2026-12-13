@@ -155,3 +155,70 @@ test('a place outside Pune: sorry, no job there; still outside (or no): we will 
   const moves = play(['हिंदी', 'रमेश', 'मैं नाशिक में रहता हूँ', 'वाकड']);
   assert.equal(moves.s.answers.area.key, 'wakad', 'a Pune area after all: the jobs are read as usual');
 });
+
+// ---- second test call (13 Dec): Rishi became "Sage", "Okay" became a name, a job question at the
+// language got "I don't have that", Koramangala was read the Pune jobs.
+
+test('a name is kept as said and written in Latin letters, never translated (ऋषि is Rishi, not Sage)', () => {
+  const { s, last } = play(['हिंदी', 'ऋषि।']);
+  assert.equal(s.name, 'ऋषि');
+  assert.equal(s.answers.name.value, 'Rishi');
+  assert.doesNotMatch(last.text, /Sage/);
+  const said = play(['हिंदी', 'मेरा नाम संतोष पवार है']);
+  assert.equal(said.s.answers.name.value, 'Santosh Pavar');
+});
+
+test('"okay", "haan ji" or a question at the name question are not a name', () => {
+  for (const t of ['ओके', 'Okay', 'हाँ जी', 'आप कौन हो?']) {
+    const { s } = play(['हिंदी', t]);
+    assert.equal(s.name, '', t);
+    assert.equal(s.step, 'name', t);
+  }
+});
+
+test('the greeting is short so the caller can cut in; the recording and no-money line follows the language', () => {
+  const { said } = play(['हिंदी']);
+  assert.doesNotMatch(said[0].text, /रिकॉर्ड|पैसे/);
+  assert.match(said[1].text, /^ठीक है, हिंदी में बात करते हैं। यह कॉल रिकॉर्ड हो रही है। कामयाब कभी पैसे नहीं माँगता, एक रुपया भी नहीं। आपका नाम क्या है\?/);
+  const again = play(['हिंदी', 'क्या?']);
+  assert.doesNotMatch(again.last.text, /रिकॉर्ड/, 'said once');
+});
+
+test('"any security jobs?" before even the language: the security jobs from the records, then the language again', () => {
+  for (const q of ['कोई सिक्योरिटी की जॉब है क्या?', 'Are there any security jobs available?']) {
+    const { s, last } = play([q]);
+    assert.equal(s.step, 'language');
+    assert.match(last.text, /सिक्योरिटी की \d नौकरियाँ हैं: .*वाकड में सिक्योरिटी गार्ड, 16,500 रुपये महीना, नाइट शिफ्ट/, q);
+    assert.match(last.text, /हिंदी, मराठी या इंग्लिश\? भाषा का नाम बोलिए।$/);
+  }
+});
+
+test('"how many jobs in total?" and "which jobs in Wakad?" are answered from the open jobs', () => {
+  const open = CTX.jobs.filter((j) => j.status === 'open' && !j.private).length;
+  const total = play(['आपके पास कितनी जॉब्स हैं टोटल?']);
+  assert.match(total.last.text, new RegExp(`अभी ${open} नौकरियाँ खुली हैं`));
+  const wakad = play(['हिंदी', 'ऋषि', 'वाकड में कौन सी नौकरी है?']);
+  assert.match(wakad.last.text, /^वाकड में \d नौकरियाँ हैं: /);
+  assert.equal(wakad.s.step, 'area', 'then the question they were on');
+  const none = play(['हिंदी', 'ऋषि', 'खराडी में सिक्योरिटी की नौकरी है?']);
+  assert.match(none.last.text, /^खराडी में अभी सिक्योरिटी की नौकरी नहीं है। सिक्योरिटी की/);
+});
+
+test('a question about one job\'s facts before picking it is answered from that job', () => {
+  const { last } = play(['हिंदी', 'ऋषि', 'बाउंसर वाली नौकरी में खाना मिलेगा क्या?']);
+  assert.match(last.text, /बाउंसर की नौकरी: .*खाना/);
+});
+
+test('Kannada (any spelling) is a language the call does not speak', () => {
+  const { last } = play(['कन्नडा सीख के आओगे?']);
+  assert.match(last.text, /सिर्फ़ हिंदी, मराठी और इंग्लिश/);
+});
+
+test('a place not in Pune (Koramangala): no job there, we will call; never the Pune job list', () => {
+  const known = play(['हिंदी', 'ऋषि', 'कोरमंगला']);
+  assert.match(known.last.text, /वहाँ अभी कोई नौकरी नहीं है/);
+  const unknown = play(['हिंदी', 'ऋषि', 'झुमरीतलैया', 'झुमरीतलैया']);
+  assert.match(unknown.said.map((m) => m.text).join(' '), /उस इलाके में अभी हमारी कोई नौकरी नहीं है/);
+  assert.ok(unknown.s.general);
+  assert.notEqual(unknown.s.step, 'pick');
+});

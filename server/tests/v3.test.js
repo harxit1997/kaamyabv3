@@ -40,8 +40,11 @@ test('line call: the greeting gives the agent name, agency, recording and the no
   const first = v.turns[0];
   assert.match(first.text, /रिया/);
   assert.match(first.text, /QuickStaff/);
-  assert.match(first.text, /रेकॉर्ड/);
-  assert.match(first.text_en, /never asks for money, not a single rupee/);
+  assert.doesNotMatch(first.text, /रेकॉर्ड/, 'short, so the caller can cut in');
+  // The recording and no-money line comes right after the language.
+  const next = await submitTurn(id, { text: 'मराठी', confidence: 0.9 });
+  assert.match(next.newMessages[0].text, /रेकॉर्ड/);
+  assert.match(next.newMessages[0].text_en, /never asks for money, not a single rupee/);
 });
 
 test('line call: a caller who never says a job number lands on the right job', async () => {

@@ -23,6 +23,7 @@
 // A worker's question in the middle of a step gets an answer, then the same question again.
 
 import { AREA_BY_KEY, areaName, distanceKm } from './areas.js';
+import { latinName, romanizeName } from './romanize.js';
 import {
   extractAge, extractArea, extractChoice, extractCorrectionTarget, extractJoinDate, extractPay,
   extractTopics, extractYesNo, wantsHuman, wantsLater, wantsRepeat, wrongNumber, outsidePune, normalize, DAY_WORDS,
@@ -176,6 +177,16 @@ function vars(state, ctx, lang) {
 
 /** Prompt for the current step and mode. */
 export function promptFor(state, ctx) {
+  const msg = promptCore(state, ctx);
+  // Hiring line: the greeting is kept short (name, agency, language) so the caller can cut in. The
+  // trust line (recorded, never asks for money) comes with the first question after the language.
+  if (state.flow === 'line' && !state.trustSaid && state.step !== 'language' && state.step !== 'end') {
+    return combine(bot(state, 'trust_line', {}), msg);
+  }
+  return msg;
+}
+
+function promptCore(state, ctx) {
   const job = currentJob(state, ctx);
   const v = vars(state, ctx, state.lang);
   const vEn = vars(state, ctx, 'en');
@@ -872,7 +883,7 @@ function applyChange(s, ctx, text, lang, input) {
   const name = s.step !== 'name' ? changedName(text) : null;
   if (name && name !== s.name) {
     s.name = name;
-    s.answers.name = { ...(s.answers.name || {}), value: name, local: name, text, changed: true };
+    s.answers.name = { ...(s.answers.name || {}), value: romanizeName(name) || name, local: name, text, changed: true };
     return { ack: bot(s, 'change_name', { name, __en: { name } }), en: `My name is ${name}.` };
   }
   const area = !['area', 'g_area'].includes(s.step) ? changedArea(text) : null;
@@ -965,6 +976,65 @@ function noJobsNear(s, ctx, areaKey) {
   });
 }
 
+// Words that make a sentence about jobs ("security job hai?", "कितनी नौकरियाँ हैं?").
+const JOB_NOUN = /(^| )(job|jobs|naukri|naukriyan|kaam|vacancy|vacancies|opening|openings|नौकरी|नौकरियाँ|नौकरियां|नोकरी|नोकऱ्या|जॉब|जॉब्स|जॉब्ज|काम|वेकेंसी|व्हॅकन्सी|जगह|जागा)( |$)/;
+const HOW_MANY = /(^| )(kitni|kitne|how many|total|टोटल|कितनी|कितने|किती|सब|सारी|सगळ्या|all)( |$)/;
+
+/**
+ * "Are there security jobs?", "what jobs are in Wakad?", "how many jobs in total?", "Wakad wali
+ * security ki salary kitni hai?" before a job is picked: answered from the agency's open jobs (their
+ * work, area, pay and shift), never made up. Returns a message or null when it is not such a question.
+ */
+function jobsAnswer(s, ctx, text, lang) {
+  if (currentJob(s, ctx)) return null; // a picked job: its own questions are answered from its record
+  const norm = normalize(text);
+  const roles = extractRoles(text).filter((r) => r !== 'any');
+  const fams = [...new Set(roles.map(familyOf))];
+  const area = extractArea(text).value;
+  const asked = soundsLikeQuestion(text);
+  const aboutJobs = JOB_NOUN.test(norm);
+  const count = aboutJobs && HOW_MANY.test(norm);
+  // Naming work or an area is the answer at the steps that ask for it.
+  if (fams.length && ['work', 'pick', 'prefer', 'g_work'].includes(s.step)) return null;
+  if (!fams.length && area && ['area', 'pick'].includes(s.step) && !(asked && aboutJobs)) return null;
+  if (!(count || (asked && (fams.length || (area && aboutJobs))) || (aboutJobs && fams.length && !['work', 'g_work'].includes(s.step)))) return null;
+  const open = openJobs(s, ctx).filter((j) => !j.private);
+  const v = (extra) => ({ ...extra(lang), __en: extra('en') });
+  if (!open.length) return bot(s, 'no_jobs', {});
+  if (count && !fams.length && !area) {
+    const fs = familiesOf(open);
+    return bot(s, 'gq_jobs_count', v((l) => ({ count: open.length, families: familyText(fs, l, 'and') })));
+  }
+  const kind = (l) => familyText(fams, l, 'or');
+  const ofWork = fams.length ? open.filter((j) => fams.includes(familyOf(j.role_key))) : open;
+  const here = area ? ofWork.filter((j) => j.area_key === area) : ofWork;
+  if (!ofWork.length) {
+    return bot(s, 'gq_jobs_none', v((l) => ({ wanted: kind(l), families: familyText(familiesOf(open), l, 'and') })));
+  }
+  const home = area ? AREA_BY_KEY[area] : AREA_BY_KEY[s.answers.area?.key];
+  const near = (list) => [...list].sort((a, b) => (home ? (distanceKm(home, AREA_BY_KEY[a.area_key]) ?? 99) - (distanceKm(home, AREA_BY_KEY[b.area_key]) ?? 99) : 0));
+  const topics = extractTopics(text).filter((tp) => tp !== 'other');
+  const list = (jobs) => (l) => jobs.slice(0, 3).map((j) => t('pick_item', l, jobVars(j, l, ctx.agency))).join(' ');
+  let lead = null;
+  let shown = here;
+  if (area && !here.length) {
+    lead = bot(s, 'gq_jobs_not_there', v((l) => ({ wanted: kind(l), area: areaName(area, l) })));
+    shown = ofWork;
+  }
+  shown = near(shown);
+  // One job and a question about it ("tankhwah kitni?"): that job's answer from its record.
+  if (shown.length === 1 && topics.length) {
+    const j = shown[0];
+    const head = bot(s, 'gq_job_named', v((l) => ({ role: roleName(j.role_key, l), area: areaName(j.area_key, l) })));
+    const ans = combine(head, topicReply(s, ctx, topics, text, j));
+    return lead ? combine(lead, ans) : ans;
+  }
+  // Only an area named: "in Wakad there are 2 jobs: ..."; work named: "2 security jobs: ...".
+  const key = !fams.length && area && here.length ? 'gq_jobs_in_area' : shown.length === 1 ? 'gq_jobs_one' : 'gq_jobs_list';
+  const body = bot(s, key, v((l) => ({ wanted: kind(l), area: area ? areaName(area, l) : '', count: shown.length, list: list(shown)(l), more: shown.length > 3 ? t('gq_jobs_more', l, { n: shown.length - 3 }) : '' })));
+  return lead ? combine(lead, body) : body;
+}
+
 /** Did these words answer the question the caller was on (so they are not an interruption)? */
 function answeredHere(s, ctx, text, lang, payUnit) {
   const yn = extractYesNo(text);
@@ -998,7 +1068,14 @@ function answeredHere(s, ctx, text, lang, payUnit) {
  * Questions about the picked job go to the job-question path instead (answered from the job record).
  */
 function generalAside(s, ctx, text, lang, payUnit) {
-  if (NO_GENERAL.has(s.step) || (s.generalAsks || 0) >= MAX_GENERAL) return null;
+  if (NO_GENERAL.has(s.step) || (s.generalAsks || 0) >= MAX_GENERAL || wantsRepeat(text)) return null;
+  // A question about the open jobs: answered from the job records.
+  const jobs = jobsAnswer(s, ctx, text, lang);
+  if (jobs) {
+    s.generalAsks = (s.generalAsks || 0) + 1;
+    if (s.step === 'language') s.mode = 'simpler';
+    return [jobs];
+  }
   const kinds = generalQuestions(text);
   // Free answers (a role question, their past work) often hold question words ("क्या करूँगा...");
   // there only a clear question with a fixed answer breaks in.
@@ -1055,6 +1132,8 @@ export function start(state, ctx) {
 export function respond(state, input, ctx) {
   if (state.done) return { state, candidate: null, messages: [], done: true };
   const s = structuredClone(state);
+  // The trust line went out with the last question if the call was already past the language.
+  if (s.flow === 'line' && s.step !== 'language') s.trustSaid = true;
   const lang = s.lang;
   const messages = [];
   let text = (input.text || '').trim();
@@ -1329,6 +1408,15 @@ export function respond(state, input, ctx) {
       }
       retryOr(!!currentJob(s, ctx), () => {
         s.answers.area = { key: null, near: null, text };
+        // Hiring line: a place we still cannot find in Pune has no job near it. Say so, promise a
+        // call when one comes up, and note their details (never read out jobs far from them).
+        if (s.flow === 'line' && !s.jobId && !s.presetJobId && !s.general) {
+          s.answers.area.unknown = true;
+          messages.push(bot(s, 'no_jobs_unknown_area', {}));
+          Object.assign(s, { noJob: true, general: true, jobId: null, prefer: null });
+          goTo(s, nextGeneral(s));
+          return;
+        }
         messages.push(bot(s, 'move_on', {}));
         nextAfterMust(s, ctx);
       });
@@ -1588,8 +1676,10 @@ export function respond(state, input, ctx) {
       const name = extractName(text);
       if (name) {
         s.name = name.split(' ')[0];
-        const latin = input.text_en && /^[ -~]+$/.test(input.text_en) ? extractName(input.text_en) : null;
-        s.answers.name = { value: latin || name, local: name, text };
+        // In Latin letters for the agency, letter by letter: never the translation ("ऋषि" is
+        // Rishi, not "Sage").
+        const english = input.text_en ? extractName(input.text_en) : null;
+        s.answers.name = { value: latinName(name, english), local: name, text };
         extracted = { value: name, confidence: 0.9 };
         goTo(s, 'area');
         break;

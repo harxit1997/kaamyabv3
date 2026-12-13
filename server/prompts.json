@@ -416,9 +416,9 @@
     "en": "{km} km"
   },
   "line_greet": {
-    "hi": "नमस्ते, मैं रिया, {company} के लिए कामयाब से। यह कॉल रिकॉर्ड हो रही है। कामयाब कभी पैसे नहीं माँगता, एक रुपया भी नहीं। आप हिंदी, मराठी या इंग्लिश, किस भाषा में बात करना चाहेंगे?",
-    "mr": "नमस्कार, मी रिया, {company} साठी कामयाबकडून. हा कॉल रेकॉर्ड होतोय. कामयाब कधीही पैसे मागत नाही, एक रुपयाही नाही. तुम्हाला हिंदी, मराठी की इंग्लिश, कोणत्या भाषेत बोलायला आवडेल?",
-    "en": "Hello, I am Riya from Kaamyab, for {company}. This call is recorded. Kaamyab never asks for money, not a single rupee. Would you like to talk in Hindi, Marathi or English?"
+    "hi": "नमस्ते, मैं रिया, {company} के लिए कामयाब से। आप हिंदी, मराठी या इंग्लिश, किस भाषा में बात करेंगे?",
+    "mr": "नमस्कार, मी रिया, {company} साठी कामयाबकडून. तुम्ही हिंदी, मराठी की इंग्लिश, कोणत्या भाषेत बोलाल?",
+    "en": "Hello, I am Riya from Kaamyab, for {company}. Would you like to talk in Hindi, Marathi or English?"
   },
   "language_simpler": {
     "hi": "हिंदी, मराठी या इंग्लिश? भाषा का नाम बोलिए।",
@@ -879,5 +879,55 @@
     "hi": "ठीक है। आपके इलाके में नौकरी आते ही हम आपको कॉल करेंगे। आपकी थोड़ी जानकारी नोट कर लेती हूँ।",
     "mr": "ठीक आहे. तुमच्या भागात नोकरी आली की आम्ही तुम्हाला कॉल करू. तुमची थोडी माहिती नोंदवून घेते.",
     "en": "Okay. We will call you when a job comes up near you. Let me note a few details."
+  },
+  "trust_line": {
+    "hi": "यह कॉल रिकॉर्ड हो रही है। कामयाब कभी पैसे नहीं माँगता, एक रुपया भी नहीं।",
+    "mr": "हा कॉल रेकॉर्ड होतोय. कामयाब कधीही पैसे मागत नाही, एक रुपयाही नाही.",
+    "en": "This call is recorded. Kaamyab never asks for money, not a single rupee."
+  },
+  "gq_jobs_count": {
+    "hi": "अभी {count} नौकरियाँ खुली हैं: {families} की।",
+    "mr": "आत्ता {count} नोकऱ्या उपलब्ध आहेत: {families}च्या.",
+    "en": "Right now {count} jobs are open: {families}."
+  },
+  "gq_jobs_list": {
+    "hi": "{wanted} की {count} नौकरियाँ हैं: {list}{more}",
+    "mr": "{wanted}च्या {count} नोकऱ्या आहेत: {list}{more}",
+    "en": "There are {count} {wanted} jobs: {list}{more}"
+  },
+  "gq_jobs_one": {
+    "hi": "{wanted} की एक नौकरी है: {list}",
+    "mr": "{wanted}ची एक नोकरी आहे: {list}",
+    "en": "There is one {wanted} job: {list}"
+  },
+  "gq_jobs_more": {
+    "hi": " और {n} भी हैं।",
+    "mr": " आणखी {n} आहेत.",
+    "en": " And {n} more."
+  },
+  "gq_jobs_none": {
+    "hi": "अभी {wanted} की कोई नौकरी नहीं है। अभी {families} की नौकरियाँ हैं।",
+    "mr": "आत्ता {wanted}ची कोणतीही नोकरी नाही. आत्ता {families}च्या नोकऱ्या आहेत.",
+    "en": "There is no {wanted} job right now. Right now there are {families} jobs."
+  },
+  "gq_jobs_not_there": {
+    "hi": "{area} में अभी {wanted} की नौकरी नहीं है।",
+    "mr": "{area} मध्ये आत्ता {wanted}ची नोकरी नाही.",
+    "en": "There is no {wanted} job in {area} right now."
+  },
+  "gq_job_named": {
+    "hi": "{area} में {role} की नौकरी:",
+    "mr": "{area} मधील {role}ची नोकरी:",
+    "en": "The {role} job in {area}:"
+  },
+  "gq_jobs_in_area": {
+    "hi": "{area} में {count} नौकरियाँ हैं: {list}{more}",
+    "mr": "{area} मध्ये {count} नोकऱ्या आहेत: {list}{more}",
+    "en": "There are {count} jobs in {area}: {list}{more}"
+  },
+  "no_jobs_unknown_area": {
+    "hi": "माफ़ कीजिए, उस इलाके में अभी हमारी कोई नौकरी नहीं है। हमारी नौकरियाँ पुणे में हैं। आपके पास नौकरी आते ही हम कॉल करेंगे। आपकी थोड़ी जानकारी नोट कर लेती हूँ।",
+    "mr": "माफ करा, त्या भागात आत्ता आमची कोणतीही नोकरी नाही. आमच्या नोकऱ्या पुण्यात आहेत. तुमच्याजवळ नोकरी आली की आम्ही कॉल करू. तुमची थोडी माहिती नोंदवून घेते.",
+    "en": "Sorry, we have no job in that area right now. Our jobs are in Pune. We will call you when a job comes up near you. Let me note a few details."
   }
 }

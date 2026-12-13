@@ -550,7 +550,8 @@ export function buildSpeakContext(prev, result, ctx, transcript, turns = []) {
   const state = result.state;
   const msgs = result.messages || [];
   const job = state.jobId || ctx.job ? currentJob(state, ctx) : null;
-  const name = state.answers?.name?.value || state.name || null;
+  // The name as the caller said it (the Latin copy is for the agency's screens).
+  const name = (state.lang === 'en' ? state.answers?.name?.value : null) || state.name || state.answers?.name?.local || state.answers?.name?.value || null;
   // The name now and then, not every line: only if none of the last 3 lines used it.
   const recentBot = turns.filter((t) => t.speaker === 'bot').slice(-3).map((t) => t.text).join(' ');
   const first = name ? String(name).split(' ')[0] : null;

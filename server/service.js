@@ -12,6 +12,7 @@ import { createState, findOffers, PROGRESS_STEPS, progressOf, promptFor, respond
 import { buildScorecard, summarize } from './engine/scorecard.js';
 import { STEP_OF_SLOT, applySpoken, buildSpeakContext, buildTurnContext, checkReply, checkSpoken, composeReply, currentJob, validateTurn } from './engine/conversation.js';
 import { extractName, extractYesNo } from './engine/extract.js';
+import { latinName } from './engine/romanize.js';
 import { fitScore, intentScore } from './engine/scores.js';
 import * as net from './network.js';
 import * as live from './live.js';
@@ -502,9 +503,10 @@ export async function submitTurn(id, input, { now = Date.now(), translate = null
       }
     }
     store.insertTurn(id, result.candidate, now);
+    // The English copy of the name arrives with the turn: kept only if it spells the same name.
     const nm = result.state.answers?.name;
-    if (result.candidate.step === 'name' && nm && nm.value === nm.local && /^[ -~]+$/.test(result.candidate.text_en || '')) {
-      nm.value = extractName(result.candidate.text_en) || nm.value;
+    if (result.candidate.step === 'name' && nm?.local && result.candidate.text_en) {
+      nm.value = latinName(nm.local, extractName(result.candidate.text_en));
     }
   }
   let t = now + 1;

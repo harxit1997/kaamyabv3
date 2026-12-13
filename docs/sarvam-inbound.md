@@ -46,7 +46,10 @@ still missing and the exact prompt, tool URLs and webhook URL to paste into Sarv
 The console is at indus.sarvam.ai → Voice Agents → Agents → Create from scratch.
 
 1. **Settings.** Languages allowed: Hindi, Marathi and English only. Starting language: **Hindi** (every
-   call starts in Hindi; the caller can switch to Marathi or English at any point). A female voice (the agent is called Riya), speed 1.0,
+   call starts in Hindi; the caller can switch to Marathi or English at any point). Allow the caller to
+   interrupt the agent, including while the welcome message ({{first_message}}) is spoken, if the
+   console offers it: the greeting is now one short line (Riya, the agency, the language question), and
+   the recording and no-money line comes right after the language. A female voice (the agent is called Riya), speed 1.0,
    model temperature at the lowest ("Compliant").
 2. **Instructions.** Paste the prompt from `/api/admin/phone-line` (it's also `AGENT_PROMPT` in `server/voice-line.js`).
    It tells the model that the greeting is already spoken (an older prompt said "your first sentence

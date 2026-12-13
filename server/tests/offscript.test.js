@@ -90,7 +90,8 @@ test('the model can never turn a question back, or words without a no, into a "n
 // ---- going back: the two live calls of 12 Dec
 test('a name corrected later in the call replaces the first one, and is not taken as the work', async () => {
   const { c, views } = await call(['हिंदी', 'हर्षद।', 'हेंजेवाड़ी।', 'मेरा नाम हर्षित है, हर्षित।']);
-  assert.equal(c.name, 'हर्षित');
+  assert.equal(c.name, 'Harshit', 'the name in Latin letters, never a translation');
+  assert.equal(c.state.name, 'हर्षित', 'spoken as they said it');
   assert.equal(views[3].step, 'work', 'asks the work again');
   assert.equal(c.state.answers.wantedWork, undefined);
 });

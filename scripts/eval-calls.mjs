@@ -128,7 +128,7 @@ const SCENARIOS = [
   // Two real calls from the live line (12 Dec): the caller goes back and changes things.
   { id: 'fix_name', about: 'corrects the name two steps later, then wants software work', lang: 'hi',
     says: { name: 'हर्षद।', area: 'हेंजेवाड़ी।', work: ['मेरा नाम हर्षित है, हर्षित।', 'मैं सॉफ्टवेयर इंजीनियर हूँ'], g_work: 'सॉफ्टवेयर इंजीनियर का काम', g_exp: 'तीन साल से खराडी में', g_aadhaar: 'हाँ', g_age: 'पच्चीस', g_pay: 'पचास हज़ार', g_join: 'अगले महीने', pick: 'इनमें से कोई नहीं' },
-    expect: (c, t) => [[/हर्षित/.test(c.name || ''), 'the name is corrected'], [!/हर्षद/.test(botAfter(t, 'हर्षित')), 'never says the old name again'], [!/हर्षित/.test(ans(c).wantedWork?.text || ''), 'the name is not saved as the work'], [/सॉफ्टवेयर/.test(ans(c).wantedWork?.text || ''), 'the work they want is saved in their words']] },
+    expect: (c, t) => [[/Harshit/.test(c.name || '') && c.state?.name === 'हर्षित', 'the name is corrected (Latin on record, spoken as said)'], [!/हर्षद/.test(botAfter(t, 'हर्षित')), 'never says the old name again'], [!/हर्षित/.test(ans(c).wantedWork?.text || ''), 'the name is not saved as the work'], [/सॉफ्टवेयर/.test(ans(c).wantedWork?.text || ''), 'the work they want is saved in their words']] },
   { id: 'ask_listed', about: 'asks what a listed job involves before picking', lang: 'hi',
     says: { work: 'कोई भी काम।', pick: ['बैंक्वेट्स वाले का अच्छे से बताइए क्या करना होगा उसमें।', 'हाँ, वो चाहिए'] },
     expect: (c, t) => [[!st(c).noJob, 'did not drop the job list'], [!/कोई opening नहीं|no (job )?openings?/i.test(botText(t)), 'never says there are no openings'], [(st(c).jobId || st(c).originalJobId) === 'job-221', 'picked the banquet job after hearing it']] },
