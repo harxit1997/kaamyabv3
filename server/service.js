@@ -12,7 +12,7 @@ import { createState, findOffers, pauseAfterAnswer, PROGRESS_STEPS, progressOf, 
 import { buildScorecard, summarize } from './engine/scorecard.js';
 import { STEP_OF_SLOT, applySpoken, buildSpeakContext, buildTurnContext, checkReply, checkSpoken, composeReply, currentJob, validateTurn } from './engine/conversation.js';
 import { buildUnderstandContext, validateUnderstand } from './engine/understand.js';
-import { extractName, extractYesNo } from './engine/extract.js';
+import { extractName, extractYesNo, soundsLikeQuestion } from './engine/extract.js';
 import { latinName } from './engine/romanize.js';
 import { fitScore, intentScore } from './engine/scores.js';
 import * as net from './network.js';
@@ -366,10 +366,26 @@ function agentJob(job) {
  * interpret it (or to answer the candidate's question) and replays the turn through the same rules.
  * The engine still makes every decision; the agent only turns free speech into a clear answer.
  */
+// Free answers the rules take as they are: a question said there ("do you have any other?") is not one.
+const FREE_BEFORE_JOB = new Set(['work', 'prefer', 'g_work', 'g_exp']);
+
+/**
+ * Before a job is picked, the rules answered but may not have understood: they said "I don't have
+ * that, I will ask" (or asked to say it again), or took a question as a free answer.
+ */
+function unsureBeforeJob(prev, result, text, ctx) {
+  if (currentJob(prev, ctx)) return false;
+  const asked = (result.state.answers?.otherQuestions?.length || 0) > (prev.answers?.otherQuestions?.length || 0);
+  const unclear = !!result.state.unclearAsked && !prev.unclearAsked;
+  const tookQuestion = FREE_BEFORE_JOB.has(prev.step) && result.state.step !== prev.step && soundsLikeQuestion(text);
+  return asked || unclear || tookQuestion;
+}
+
 async function respondWithAgent(c, input, ctx, agent) {
   // With the agent, a question the rules miss goes to it; without, the rules answer known topics.
   const first = respond(c.state, agent ? { ...input, hasAgent: true } : input, ctx);
-  if (!agent || !first.missed || !input.text || input.action) return first;
+  if (!agent || !input.text || input.action) return first;
+  if (!first.missed && !unsureBeforeJob(c.state, first, input.text, ctx)) return first;
   const state = c.state;
   const job = agentJob(findJob(state.jobId || c.job_id));
   try {
@@ -388,6 +404,17 @@ async function respondWithAgent(c, input, ctx, agent) {
     }
     const lastBot = [...store.listTurns(c.id)].reverse().find((t) => t.speaker === 'bot');
     const a = await agent.interpret({ step: state.step, mode: state.mode, lang: state.lang, question: lastBot?.text || '', reply: input.text, job });
+    // Before a job is picked: "do you have any (security) jobs?" goes to the engine as that question,
+    // and the job list's "other" or "none" as the words the rules know. The engine decides.
+    const replay = a?.type === 'jobs' ? (a.work.length ? `do you have ${a.work.join(' or ')} jobs?` : 'do you have any other jobs?')
+      : a?.type === 'answer' && state.step === 'pick' && a.value === 'other' ? 'do you have any other jobs?'
+      : a?.type === 'answer' && state.step === 'pick' && a.value === 'none' ? 'none of these' : null;
+    if (replay) {
+      const r = respond(state, { ...input, text: replay, confidence: Math.min(input.confidence ?? 1, 0.9) }, ctx);
+      if (r.missed) return first;
+      if (r.candidate) { r.candidate.text = input.text; r.candidate.agent = { type: 'understood', value: replay }; }
+      return r;
+    }
     if (a?.type === 'answer') {
       // Safety rule: a "no" never becomes a "yes". If the rules heard any no-word (a "haan... nahi"
       // mix is why they missed), the agent's "yes" is not used.

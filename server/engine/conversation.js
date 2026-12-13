@@ -344,6 +344,20 @@ function allowedNumbers(job, state, transcript, lang) {
 /**
  * Guardrails for the model's spoken reply. Returns the list of problems (empty = OK).
  */
+// Hindi and Marathi share a script, so the script check cannot tell them apart. These everyday words
+// belong to one of them only: a Hindi call never hears "आहे" or "तुम्ही", a Marathi call never "है" or
+// "आप". A line in the other language is not spoken (the engine's own line is).
+const MARATHI_ONLY = new Set(['आहे', 'आहेत', 'आहात', 'नाही', 'नाहीत', 'तुम्ही', 'तुमचं', 'तुमचा', 'तुमची', 'तुमचे', 'तुमच्या', 'तुम्हाला', 'तुमच्याकडे', 'मी', 'माझं', 'माझा', 'माझी', 'माझे', 'सांगा', 'सांगेन', 'पाहिजे', 'हवं', 'किती', 'कधी', 'काय', 'कुठे', 'बरं', 'आणि', 'करा', 'करू', 'बोलूया', 'होय']);
+const HINDI_ONLY = new Set(['है', 'हैं', 'नहीं', 'आप', 'आपका', 'आपकी', 'आपके', 'आपको', 'क्या', 'कितनी', 'कितना', 'कितने', 'कब', 'कहाँ', 'कहां', 'मैं', 'और', 'बताइए', 'बताइये', 'करें', 'हूँ', 'हूं']);
+/** The line is in the other Devanagari language (Marathi in a Hindi call, or Hindi in a Marathi one). */
+export function otherLanguage(text, lang) {
+  if (lang !== 'hi' && lang !== 'mr') return false;
+  const words = String(text || '').split(/[\s,।.?!"'“”‘’:;()-]+/).filter(Boolean);
+  const mr = words.filter((w) => MARATHI_ONLY.has(w)).length;
+  const hi = words.filter((w) => HINDI_ONLY.has(w)).length;
+  return lang === 'hi' ? mr >= 2 || (mr >= 1 && hi === 0) : hi >= 2 || (hi >= 1 && mr === 0);
+}
+
 export function checkReply(reply, { lang, job, state, transcript, extraAreas = [] }) {
   const issues = [];
   const text = String(reply || '').trim();
@@ -354,6 +368,7 @@ export function checkReply(reply, { lang, job, state, transcript, extraAreas = [
   // Hindi / Marathi replies are mostly Devanagari; English job words ("night shift", "PF") are fine.
   const dev = (text.match(DEVANAGARI) || []).length;
   if (lang === 'en' ? dev > 0 : dev < text.replace(/[^\p{L}\p{M}]/gu, '').length * 0.4) issues.push('wrong script');
+  if (otherLanguage(text, lang)) issues.push('wrong language');
   const banned = bannedIn(text);
   if (banned) issues.push(`banned wording (${banned})`);
   // A word mixing Latin and Devanagari letters ("याYerवाडा") is garbled.
@@ -644,6 +659,7 @@ export function checkSpoken(reply, sc) {
   if (text.length > base.length * 1.7 + 90) issues.push('too long');
   const dev = (text.match(DEVANAGARI) || []).length;
   if (sc.lang === 'en' ? dev > 0 : dev < text.replace(/[^\p{L}\p{M}]/gu, '').length * 0.4) issues.push('wrong script');
+  if (otherLanguage(text, sc.lang)) issues.push('wrong language');
   if (text.split(/\s+/).some((w) => /[A-Za-z]/.test(w) && /[ऀ-ॿ]/.test(w))) issues.push('garbled word');
   // Nothing banned, unless the engine's own line says it ("So to confirm" in the read-back).
   const allowedBanned = new Set(bannedAll(base));
