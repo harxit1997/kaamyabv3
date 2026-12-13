@@ -1332,9 +1332,11 @@ export function respond(state, input, ctx) {
     return { state: s, candidate, messages, done: false };
   }
   const um = text && !input.action ? input.understood : null;
-  const langAsk = text && !input.action && s.step !== 'end'
-    ? languageRequest(text) || (um?.kind === 'LANGUAGE' ? { want: um.language } : um?.kind === 'CANNOT' && um.language ? { other: um.language } : null)
-    : null;
+  // With the model, its label decides: a language named in passing ("हिंदी नहीं समझ रही वो, मराठी
+  // हटाई") is not a request to switch. The keyword rule decides only without a model.
+  const langAsk = !text || input.action || s.step === 'end' ? null
+    : um ? (um.kind === 'LANGUAGE' ? { want: um.language } : um.kind === 'CANNOT' && um.language && !['hi', 'mr', 'en'].includes(um.language) ? { other: um.language } : null)
+      : languageRequest(text);
   if (langAsk) {
     const from = s.lang;
     let want = langAsk.want || (langAsk.not && langAsk.not === s.lang && s.lang !== 'hi' ? 'hi' : null);

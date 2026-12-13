@@ -176,3 +176,42 @@ test('a caller who wanted none of the jobs ends as "Wanted other work" on the li
   const ev = endEvents(null, { general: true, jobId: null, outcome: 'not_fit' });
   assert.equal(ev.find((e) => e.type === 'outcome').data.outcome, 'other_work');
 });
+
+// ---- test call 14:26 (13 Dec): "हिंदी नहीं समझ रही वो। मराठी हटाई।" switched the call to Marathi
+// although the model read it as not a request; "One" was saved as the name; "सब बोला हुआ है" twice
+// got "no job in that area".
+
+test('with the model, a language named in passing does not switch the call; only its LANGUAGE label does', () => {
+  const said = 'सब बोला हुआ है। हो गया। हिंदी नहीं समझ रही वो। मराठी हटाई।';
+  const { s } = play(['हिंदी', 'रमेश', [said, U('CANNOT')]]);
+  assert.equal(s.lang, 'hi');
+  const asked = play(['हिंदी', 'रमेश', ['मराठी में बोलो', U('LANGUAGE', { language: 'mr' })]]);
+  assert.equal(asked.s.lang, 'mr');
+  const rules = play(['हिंदी', 'रमेश', 'मराठी में बोलो']);
+  assert.equal(rules.s.lang, 'mr', 'without a model the keyword rule still switches');
+});
+
+test('number words ("One") are never a name', () => {
+  for (const t of ['One', 'वन', 'एक']) {
+    const { s } = play(['हिंदी', t]);
+    assert.equal(s.name, '', t);
+    assert.equal(s.step, 'name', t);
+  }
+});
+
+test('no place named ("सब बोला हुआ है" twice): never "no job in that area"', () => {
+  const { said, s } = play(['हिंदी', 'रमेश', 'सब बोला हुआ है।', 'सब बोला हुआ है।']);
+  assert.doesNotMatch(said.map((m) => m.text).join(' '), /उस इलाके में अभी हमारी कोई नौकरी नहीं/);
+  assert.notEqual(s.answers.area?.unknown, true);
+  const withModel = play(['हिंदी', 'रमेश', ['सब बोला हुआ है।', U('ANSWER')], ['सब बोला हुआ है।', U('ANSWER')]]);
+  assert.doesNotMatch(withModel.said.map((m) => m.text).join(' '), /उस इलाके में अभी हमारी कोई नौकरी नहीं/);
+});
+
+test('the Sarvam agent prompt: never answers or apologises itself, waits for the whole sentence, keys are not options', async () => {
+  const { AGENT_PROMPT } = await import('../voice-line.js');
+  assert.match(AGENT_PROMPT, /Never answer it yourself/);
+  assert.match(AGENT_PROMPT, /no\s+"okay", "sorry", "maaf kijiye"/);
+  assert.match(AGENT_PROMPT, /Let the caller finish the whole sentence/);
+  assert.match(AGENT_PROMPT, /because they name a language/);
+  assert.doesNotMatch(AGENT_PROMPT, /one, two or three/);
+});

@@ -766,7 +766,9 @@ const NAME_FILLERS = new Set(['mera', 'naam', 'nam', 'hai', 'he', 'maza', 'majha
 // Words people say before (or instead of) their name: never a name.
 const NOT_A_NAME = new Set(['ok', 'okay', 'okk', 'ओके', 'ओक', 'हाँ', 'हां', 'हा', 'haan', 'han', 'ha', 'yes', 'no', 'नहीं', 'नही', 'nahi', 'ठीक', 'theek', 'thik',
   'अच्छा', 'accha', 'achha', 'acha', 'hello', 'हेलो', 'हैलो', 'हॅलो', 'hi', 'हाय', 'sorry', 'सॉरी', 'बोलो', 'bolo', 'बोलिए', 'हांजी', 'हाँजी', 'haanji', 'hanji',
-  'हो', 'होय', 'नाही', 'बरं', 'बर', 'चालेल', 'हम्म', 'hmm', 'umm', 'अं', 'वो', 'woh', 'तो', 'to', 'और', 'aur', 'आणि', 'well']);
+  'हो', 'होय', 'नाही', 'बरं', 'बर', 'चालेल', 'हम्म', 'hmm', 'umm', 'अं', 'वो', 'woh', 'तो', 'to', 'और', 'aur', 'आणि', 'well',
+  // Number words ("One" heard on the line) are never a name.
+  'one', 'two', 'three', 'four', 'five', 'वन', 'टू', 'थ्री', 'एक', 'दो', 'तीन', 'चार', 'पांच', 'पाँच', 'ek', 'teen', 'char', 'paanch', 'दोन', 'zero', 'शून्य']);
 /** A caller's name from "mera naam Santosh Pawar hai" (up to 3 words), or null. */
 export function extractName(text) {
   const words = String(text || '').normalize('NFC').replace(/[।॥.,!?;:"“”'‘’()]/g, ' ').split(/\s+/).filter(Boolean);
