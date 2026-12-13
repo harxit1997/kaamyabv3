@@ -49,9 +49,12 @@ async function chatJson(system, user, maxTokens = 220) {
   }
 }
 
+// Kinds of work the hiring line knows, as the engine's rules read them (English words).
+export const WORK_WORDS = ['security', 'housekeeping', 'warehouse', 'delivery', 'waiter', 'banquet', 'bouncer', 'kitchen', 'cook', 'shop', 'any'];
+
 /** What a valid canonical answer looks like for each interview step. */
 export function answerSpec(step, mode, job) {
-  if (mode === 'yesno' || ['consent', 'shift', 'aadhaar', 'readback', 'offer'].includes(step)) {
+  if (mode === 'yesno' || ['consent', 'shift', 'aadhaar', 'readback', 'offer', 'g_aadhaar', 'pool'].includes(step)) {
     return { kind: 'yesno', hint: '"yes" or "no"', allowed: ['yes', 'no'], valid: (v) => v === 'yes' || v === 'no' };
   }
   switch (step) {
@@ -59,10 +62,18 @@ export function answerSpec(step, mode, job) {
       const names = AREAS.map((a) => a.en);
       return { kind: 'area', hint: 'one Pune area name from the allowed list (match landmarks and misspellings to the area)', allowed: names, valid: (v) => names.includes(v) };
     }
+    case 'work': case 'g_work': case 'prefer':
+      return { kind: 'work', hint: 'the kinds of work they want, comma separated, only from the allowed list ("any" for any work)', allowed: WORK_WORDS, valid: (v) => v.split(',').map((x) => x.trim()).every((x) => WORK_WORDS.includes(x)) };
+    case 'pick':
+      return { kind: 'pick', hint: 'the number of the job they chose from the list just read ("1", "2" or "3"), "none" if they want none of these jobs, or "other" if they ask for other jobs', valid: (v) => /^[1-9]$/.test(v) || v === 'none' || v === 'other' };
+    case 'g_age':
     case 'age':
       return { kind: 'number', hint: 'the age in years as digits, e.g. "24"', valid: (v) => /^\d{1,2}$/.test(v) && +v >= 14 && +v <= 70 };
+    case 'g_pay':
+      return { kind: 'number', hint: 'expected pay in rupees as digits, per month or per day as they said it (convert "15 hazaar" to 15000, "aath sau" to 800)', valid: (v) => /^[0-9]{3,6}$/.test(v) };
     case 'pay':
       return { kind: 'number', hint: 'expected monthly pay in rupees as digits, e.g. "15000" (convert "15 hazaar" to 15000)', valid: (v) => /^\d{4,6}$/.test(v) };
+    case 'g_join':
     case 'join':
       return { kind: 'join', hint: `one of: "today", "tomorrow", "next week", or a weekday name (${DAYS.join(', ')})`, valid: (v) => ['today', 'tomorrow', 'next week', ...DAYS].includes(v) };
     case 'slot': {
@@ -96,7 +107,7 @@ const INTERPRET_SYSTEM = `You are the listening brain of Kaamyab, a phone interv
 Candidates speak Hindi, Marathi or English, often mixed and informal. The text comes from speech recognition and can
 have small spelling errors (for example "हडसन" or "हडपसन" for Hadapsar).
 You get the question that was just asked and the candidate's reply. Return ONLY a JSON object:
-{"type": "answer" | "question" | "unclear", "value": string|null, "reply": string|null, "reply_en": string|null}
+{"type": "answer" | "question" | "jobs" | "unclear", "value": string|null, "reply": string|null, "reply_en": string|null, "work": string[]}
 
 type "answer": the reply answers the question. "value" MUST be the short canonical answer in the required format,
   never the candidate's words. Examples:
@@ -110,6 +121,12 @@ type "question": the candidate asks something about the job instead of answering
   sentence that answers only what was asked; the interviewer repeats its own question right after, so do not repeat it) in the candidate's language in "reply", using ONLY the job facts, and the English version in
   "reply_en". If the facts do not cover it, say you will ask the agency and let them know. Never mention "facts" or
   "data". If the reply both answers and asks, choose "answer".
+type "jobs": ONLY when job_facts is empty (no job picked yet). The candidate asks which jobs there are, for
+  other jobs, or for jobs of a kind of work, instead of answering ("do you have any other?", "koi security ki naukri
+  hai?", "any job related to that?"). Put the kinds of work they asked about in "work" (from allowed_work, [] for any
+  job). If the reply both answers and asks about jobs, choose "jobs".
+  - Q "Where have you worked before?" reply "Do you have any other jobs available?" -> {"type":"jobs","work":[]}
+  - Q "How old are you?" reply "pehle batao security ki naukri hai kya" -> {"type":"jobs","work":["security"]}
 type "unclear": anything else; "value" is null.`;
 
 /**
@@ -118,21 +135,29 @@ type "unclear": anything else; "value" is null.`;
  */
 export async function interpret({ step, mode, lang, question, reply, job }) {
   const spec = answerSpec(step, mode, job);
-  if (!spec || !reply?.trim()) return null;
+  // Before a job is picked every step is read (a free answer can still be a question about jobs).
+  if ((!spec && job) || !reply?.trim()) return null;
   const user = JSON.stringify({
     language: LANG_NAME[lang],
     question_asked: question,
-    required_answer_format: spec.hint,
-    ...(spec.allowed ? { value_must_be_one_of: spec.allowed } : {}),
+    required_answer_format: spec ? spec.hint : 'none: any answer is fine here; only tell whether they answered or asked about jobs',
+    ...(spec?.allowed ? { value_must_be_one_of: spec.allowed } : {}),
     candidate_reply: reply,
     job_facts: factsOf(job),
+    ...(job ? {} : { allowed_work: WORK_WORDS.filter((w) => w !== 'any') }),
   });
   const out = await chatJson(INTERPRET_SYSTEM, user).catch(() => null);
   if (!out || typeof out !== 'object') return null;
+  if (out.type === 'jobs' && !job) {
+    const work = (Array.isArray(out.work) ? out.work : []).map((w) => String(w).trim().toLowerCase()).filter((w) => WORK_WORDS.includes(w) && w !== 'any');
+    return { type: 'jobs', work: [...new Set(work)] };
+  }
+  if (!spec) return null;
   if (out.type === 'answer' && typeof out.value === 'string') {
     const value = out.value.trim().toLowerCase().replace(/\s+/g, ' ');
     let canonical = value;
     if (spec.kind === 'area') canonical = AREAS.find((x) => x.en.toLowerCase() === value)?.en;
+    if (spec.kind === 'work') canonical = [...new Set(value.split(',').map((x) => x.trim()).filter(Boolean))].join(', ');
     // "15000-16000" or "15,000 rupees" -> "15000" (a range keeps its first number).
     if (spec.kind === 'number') canonical = value.replace(/,/g, '').match(/\d+/)?.[0];
     return canonical && spec.valid(canonical) ? { type: 'answer', value: canonical } : null;

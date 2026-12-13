@@ -824,6 +824,19 @@ function nextGeneral(s) {
   return GENERAL_STEPS.find((st, i) => i > after && !known[st]) || 'pool';
 }
 
+// "Any other jobs?" at the job list: the open jobs not read out yet, never "none of these".
+const OTHER_JOBS = /(^| )(other|another|more|aur|और|दूसरी|दूसरा|दूसरे|dusri|dusra|doosri|अन्य|बाकी|baaki|baki|दुसरी|दुसरं|दुसरे|आणखी|anakhi|aankhi|इतर|itar)( (koi|कोई|kuch|कुछ|काही|kahi|any))? (job|jobs|naukri|naukriyan|kaam|work|नौकरी|नौकरियाँ|नौकरियां|जॉब|जॉब्स|काम|नोकरी|नोकऱ्या|options?)( |$)|(^| )any ?other( |$)/;
+
+/** "Any other jobs?" at the list: the open jobs not read out yet, or "no others right now" and the list again. */
+function otherJobs(s, ctx) {
+  const rest = openJobs(s, ctx).filter((j) => !j.private && !s.picks.includes(j.id) && !(s.seenPicks || []).includes(j.id));
+  s.seenPicks = [...new Set([...(s.seenPicks || []), ...(s.picks || [])])];
+  s.aboutJob = null;
+  if (!rest.length) return combine(bot(s, 'pick_no_more', {}), pickMessage(s, ctx));
+  s.picks = rankJobs(s, rest);
+  return pickMessage(s, ctx);
+}
+
 // "None of these" at the job list (Hindi, Marathi, English, and romanised).
 const NONE_OF_THESE = /(^| )(कोई नहीं|कोई भी नहीं|इनमें से कोई नहीं|इनमे से कोई नहीं|नहीं चाहिए|कोणतीच नाही|कोणतीही नाही|यापैकी नाही|यापैकी कोणतीच नाही|नको|none|none of these|none of them|koi nahi|koi bhi nahi|koi nahin|nahi chahiye|kontich nahi|nako)( |$)/;
 
@@ -1055,7 +1068,19 @@ function jobsAnswer(s, ctx, text, lang, force = false) {
   const fams = named.length ? named : theirWork(s, open);
   // "How much is the pay?" with no work known yet: it depends on the job (answered below).
   // "Which jobs?" with no work or area: the kinds of work open (answered below).
-  if (!fams.length && !amount && !area) return null;
+  if (!fams.length && !amount && !area) {
+    // "Any other jobs?", "do you have any jobs?" with no work named: the jobs themselves. Being
+    // noted for later (and not far from every job): back to the list, nearest first. Otherwise the
+    // kinds of work open.
+    if (!(asked && aboutJobs) || payAsk) return null;
+    const far = s.noJobsNear || s.answers.area?.outside || s.answers.area?.unknown;
+    if ((s.general || s.step === 'prefer') && !far) {
+      Object.assign(s, { general: false, noJob: false, prefer: null, picks: rankJobs(s, open) });
+      goTo(s, 'pick');
+      return { reply: null, moved: true };
+    }
+    return { reply: bot(s, 'gq_jobs', v((l) => ({ families: familyText(familiesOf(open), l, 'and') }))) };
+  }
   const kind = (l) => familyText(fams, l, 'or');
   const ofWork = fams.length ? open.filter((j) => fams.includes(familyOf(j.role_key))) : open;
   if (!ofWork.length) {
@@ -1147,6 +1172,7 @@ function answeredHere(s, ctx, text, lang, payUnit) {
 function generalAside(s, ctx, text, lang, payUnit, sttConf = 1, { force = false } = {}) {
   // force: the model already said this is a question; the rules only find the answer.
   if (!force && (NO_GENERAL.has(s.step) || (s.generalAsks || 0) >= MAX_GENERAL || wantsRepeat(text))) return null;
+  if (!force && s.step === 'pick' && OTHER_JOBS.test(normalize(text))) return null; // the job list reads the rest
   const kinds = generalQuestions(text);
   // A question about the open jobs: answered from the job records ("paise dene padenge?" is about a
   // fee, answered below).
@@ -1291,6 +1317,20 @@ export function respond(state, input, ctx) {
 
   // ---- the language, at any step: "Hindi mein baat karo" switches the call; a language it does not
   // speak ("Punjabi aati hai?") gets one line of sorry. Then the question they were on, again.
+  // Just asked "Hindi, Marathi or English?" mid-call (after a language we do not speak, or "Hindi
+  // nahi aati"): the language they name is taken; anything else keeps the language of the call.
+  // Either way the question they were on is asked again.
+  if (s.langChoice && text && !input.action) {
+    s.langChoice = false;
+    const named = extractLanguage(text).value || languageRequest(text)?.want || null;
+    const want = named || s.lang;
+    if (want !== s.lang) s.langSwitches = [...(s.langSwitches || []), { from: s.lang, to: want, step: s.step }];
+    s.lang = want;
+    candidate.text_en = candidate.text_en || `Asked to talk in ${LANG_LABEL[want]}.`;
+    candidate.extracted = { value: LANG_LABEL[want], confidence: named ? 0.95 : 0.6 };
+    messages.push({ ...combine(bot(s, 'language_set', { language: LANG_LABEL[want] }), promptFor(s, ctx)), fixed: true, progress: PROGRESS[s.step] });
+    return { state: s, candidate, messages, done: false };
+  }
   const um = text && !input.action ? input.understood : null;
   const langAsk = text && !input.action && s.step !== 'end'
     ? languageRequest(text) || (um?.kind === 'LANGUAGE' ? { want: um.language } : um?.kind === 'CANNOT' && um.language ? { other: um.language } : null)
@@ -1310,13 +1350,21 @@ export function respond(state, input, ctx) {
     } else if (langAsk.not) {
       // Turned down the language of the call and named no other: ask which one.
       candidate.text_en = candidate.text_en || `Does not speak ${LANG_LABEL[langAsk.not]}.`;
+      if (s.step !== 'language') s.langChoice = true;
       messages.push({ ...bot(s, 'lang_which', {}), expect: 'free', fixed: true, progress: PROGRESS[s.step] });
       return { state: s, candidate, messages, done: false };
     } else {
-      lead = bot(s, 'lang_unsupported', {});
       s.answers.otherLanguages = [...new Set([...(s.answers.otherLanguages || []), langAsk.other])];
       if (!NO_PAUSE.has(s.step)) s.paused = true; // "sorry, I can't. Shall we continue?" 
       candidate.text_en = candidate.text_en || `Asked to talk in ${langAsk.other}.`;
+      // Mid-call: say which three it speaks and ask which one; the call stays in its language until
+      // they name one. (At the language question, that question itself follows.)
+      if (s.step !== 'language') {
+        s.langChoice = true;
+        messages.push({ ...combine(bot(s, 'lang_unsupported', {}), bot(s, 'lang_choose', {})), expect: 'free', fixed: true, progress: PROGRESS[s.step] });
+        return { state: s, candidate, messages, done: false };
+      }
+      lead = bot(s, 'lang_unsupported', {});
     }
     if (s.step === 'language') s.mode = 'simpler';
     messages.push({ ...combine(lead, promptFor(s, ctx)), fixed: true, progress: PROGRESS[s.step] });
@@ -1493,6 +1541,14 @@ export function respond(state, input, ctx) {
   // ---- "I want a different job" (hiring line), at any step after the job list: back to the list
   // with other jobs, or "we have no such job, tell us what you want".
   const change = text && !input.action ? jobChangeOf(s, ctx, text, ai) : null;
+  // "Any other jobs?" asked at the list (a question, no work named): the open jobs not read out yet,
+  // or "no others right now" and the same list. Not "none of these" (that is a statement).
+  if (change && s.step === 'pick' && change.plain && soundsLikeQuestion(text) && OTHER_JOBS.test(normalize(text))) {
+    candidate.text_en = candidate.text_en || 'Asked for other jobs.';
+    candidate.extracted = { value: 'other jobs', confidence: 0.9 };
+    messages.push({ ...otherJobs(s, ctx), progress: PROGRESS[s.step] });
+    return { state: s, candidate, messages, done: false };
+  }
   if (change && s.step === 'pick' && change.plain) {
     candidate.text_en = candidate.text_en || 'None of these jobs.';
     startGeneral(s, messages);
@@ -1649,9 +1705,12 @@ export function respond(state, input, ctx) {
       }
       retryOr(!!currentJob(s, ctx), () => {
         s.answers.area = { key: null, near: null, text };
+        // A "yes" or their name again is no place at all (speech cut them off, or they misheard):
+        // go on to the work without an area, as at any other step, never "no job in that area".
+        const notAPlace = extractYesNo(text).value !== null || !!changedName(text);
         // Hiring line: a place we still cannot find in Pune has no job near it. Say so, promise a
         // call when one comes up, and note their details (never read out jobs far from them).
-        if (s.flow === 'line' && !s.jobId && !s.presetJobId && !s.general) {
+        if (s.flow === 'line' && !s.jobId && !s.presetJobId && !s.general && !notAPlace) {
           s.answers.area.unknown = true;
           messages.push(bot(s, 'no_jobs_unknown_area', {}));
           Object.assign(s, { noJob: true, general: true, jobId: null, prefer: null });
@@ -1981,6 +2040,12 @@ export function respond(state, input, ctx) {
         if (idx !== null) return jobs[idx];
         return bestNamed(jobs, text);
       })();
+      // "Any other jobs?": the open jobs not read out yet; if there are none, say so and ask again.
+      if (!named && OTHER_JOBS.test(normalize(text)) && extractPick(text, jobs.length) === null) {
+        extracted = { value: 'other jobs', confidence: 0.9 };
+        messages.push(otherJobs(s, ctx));
+        break;
+      }
       if (asksAbout(text) && (named || s.aboutJob)) {
         aboutJob(s, ctx, named || ctx.jobs.find((j) => j.id === s.aboutJob), messages);
         extracted = { value: `asked about job ${(named || {}).number || ''}`.trim(), confidence: 0.9 };

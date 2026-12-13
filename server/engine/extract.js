@@ -473,6 +473,11 @@ const OTHER_LANGUAGES = [
 ];
 // Words that make a language name a request ("Hindi mein bolo", "मराठीत बोला", "Punjabi aati hai?").
 const LANG_CUE = /(^| )(में|mein|mai|me|मध्ये|मधे|madhe|madhye|बोल\S*|bol\S*|बात|baat|speak|talk|language|bhasha|bhaasha|भाषा|चलेगा|chalega|चालेल|chalel|आती|aati|aata|आता|येते|yete|येत|yet|समझ\S*|samajh\S*|समज\S*|samaj\S*|चाहिए|chahiye|पाहिजे|pahije|हवी|havi|prefer|please|pls|plz|only|sirf|फक्त|fakt|सिर्फ़|सिर्फ)( |$)/;
+// Of those, the words that ask for it (not "aati", "samajh": knowing a language is not asking for
+// it), or "mein" right after the language ("Marathi mein"; "Pune mein rehta hoon" is not one).
+const LANG_IN = new Set(['में', 'mein', 'mai', 'me', 'मध्ये', 'मधे', 'madhe', 'madhye']);
+const LANG_REQUEST = /(^| )(बोल\S*|bol\S*|बात|baat|speak|talk|language|bhasha|bhaasha|भाषा|चलेगा|chalega|चालेल|chalel|चाहिए|chahiye|पाहिजे|pahije|हवी|havi|prefer|please|pls|plz|only|sirf|फक्त|fakt|सिर्फ़|सिर्फ)( |$)/;
+const ALSO = /(^| )(भी|bhi|also|too|पण|pan|सुद्धा|suddha|पण चालेल)( |$)/;
 const LANG_NEG = new Set(['nahi', 'nahin', 'nhi', 'नहीं', 'नही', 'नाही', 'not', 'no', 'dont', 'cant', 'नको', 'nako']);
 
 /**
@@ -500,6 +505,9 @@ export function languageRequest(text) {
     not = (before.length ? before[before.length - 1] : named[0]).key;
     want = named.find((l) => l.key !== not)?.key || null;
   } else if (named.length === 1) want = named[0].key;
+  // Only a request switches the call, never a mention: "Marathi bhi chalega" (also fine), "मराठी भी
+  // समझता हूँ" (I understand it too) or "मुझे मराठी आती है" (I know it) keep the language they chose.
+  if (want && !not && toks.length > 2 && (ALSO.test(norm) || (!question && !LANG_REQUEST.test(norm) && !named.some((l) => LANG_IN.has(toks[l.at + 1]))))) return null;
   if (!want && !not && !other) return null;
   return { want, not, other: want ? null : other };
 }
