@@ -298,8 +298,12 @@ const AREA_INDEX = AREAS.flatMap((a) => [...a.aliases, a.en, a.hi, a.mr].map((al
  * @returns {{ value: string|null, confidence: number }} value is an area key from areas.js
  */
 const AREA_NOT = new Set(['नहीं', 'नही', 'नहि', 'नाही', 'nahi', 'nahin', 'nai', 'not', 'nahi,']);
-export function extractArea(text) {
+const soundOutline = (w) => w.toLowerCase().replace(/h/g, '').replace(/[aeiouy]/g, '').replace(/d/g, 't').replace(/g/g, 'k').replace(/w/g, 'v').replace(/(.)\1+/g, '$1');
+
+/** @param opts.soundAlike also match by sound (only for a short answer to "where do you live?") */
+export function extractArea(text, opts = {}) {
   const words = normalize(text).split(' ').filter(Boolean);
+  const soundAlike = !!opts.soundAlike && words.length <= 3;
   let best = { key: null, score: 0 };
   for (let size = 1; size <= 3; size++) {
     for (let i = 0; i + size <= words.length; i++) {
@@ -314,6 +318,13 @@ export function extractArea(text) {
         // Words like "हडपसरमध्ये" (in Hadapsar) or "hadapsarmein": the alias is a prefix.
         if (s < 1 && alias.length >= 4 && chunk.startsWith(alias) && chunk.length - alias.length <= 7) s = 0.97;
         if (s > best.score) best = { key, score: s };
+      }
+      // Sound-alike, for what speech-to-text makes of an area ("Karate" for Kharadi): the same
+      // consonants, with t/d, k/g and v/w taken as one. Latin words only, a weak match.
+      if (soundAlike && best.score < 0.8 && size === 1 && /^[a-z]{4,}$/.test(words[i])) {
+        const o = soundOutline(words[i]);
+        const hit = o.length >= 3 && AREA_INDEX.find(({ alias }) => /^[a-z]+$/.test(alias) && soundOutline(alias) === o);
+        if (hit) best = { key: hit.key, score: 0.8 };
       }
     }
   }
@@ -508,7 +519,11 @@ export function generalQuestions(text) {
 /** Does this sound like a question ("...kya?", "kitna", "?")? */
 export function soundsLikeQuestion(text) {
   const toks = tokens(text);
-  return String(text || '').includes('?') || toks.some((t) => QUESTION_WORDS.has(t)) || /(^| )(का|ka)$/.test(normalize(text)) && toks.length > 2;
+  const norm = normalize(text);
+  return String(text || '').includes('?') || toks.some((t) => QUESTION_WORDS.has(t)) || (/(^| )(का|ka)$/.test(norm) && toks.length > 2)
+    // English questions often lose their "?" in speech-to-text: "do you have...", "is there...".
+    || /(^| )(do|does|did|is|are|can|could|will|would) (you|there|i|we|it|this|the|any)( |$)/.test(norm)
+    || /(^| )(tell me|please tell|let me know|batao|bataiye|बताइए|बताइये|बताओ|बताना|सांगा|सांगाल)( |$)/.test(norm);
 }
 
 // Work families the hiring line asks about. "any" means any work.

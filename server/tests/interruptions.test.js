@@ -222,3 +222,57 @@ test('a place not in Pune (Koramangala): no job there, we will call; never the P
   assert.ok(unknown.s.general);
   assert.notEqual(unknown.s.step, 'pick');
 });
+
+// ---- third test call (13 Dec, English): Tanisha from Kharadi, heard as "Karate", a security guard,
+// asked about security jobs and the pay four times and was told "I don't have that" each time.
+
+test('"Karate" for where they live is Kharadi (a sound-alike, only as the answer to the area question)', () => {
+  const { s } = play(['English', 'Tanisha', 'Karate.']);
+  assert.equal(s.answers.area.key, 'kharadi');
+  assert.equal(s.step, 'work');
+});
+
+test('"do you have any other jobs?" after the work we do not have reads the jobs, not "noted for later"', () => {
+  const { s, last } = play(['English', 'Tanisha', 'Kharadi', 'driver', 'Do you have any other, do you have any other jobs available?']);
+  assert.equal(s.step, 'pick');
+  assert.match(last.text, /in .*, [\d,]+ rupees a (month|day)/);
+  assert.match(last.text, /Which one do you want\?$/);
+});
+
+test('being noted for later and asking "any job related to security?" goes back to the security jobs', () => {
+  const { s, last } = play(['English', 'Tanisha', 'Kharadi', 'driver', 'no', 'I have worked as a security guard in society. Do you have anything, any job related to that?']);
+  assert.equal(s.step, 'pick');
+  assert.equal(s.general, false);
+  assert.match(last.text, /Security guard in Wakad, 16,500 rupees a month/);
+});
+
+test('"Yes I have, but first tell me about security jobs": the Aadhaar yes is kept and not asked again', () => {
+  const { s } = play(['English', 'Tanisha', 'Kharadi', 'driver', 'no', 'security guard in society, 3 years',
+    'Yes, I have, but first please tell me, do you have any jobs available with respect to security?', 'Security guard in Wakad', 'yes']);
+  assert.notEqual(s.step, 'aadhaar');
+  assert.equal(s.answers.aadhaar?.has, true);
+});
+
+test('"any job that pays 50,000?" is answered from the jobs\' pay, never "I don\'t have that"', () => {
+  const steps = ['English', 'Tanisha', 'Kharadi', 'driver', 'no', 'security guard in society, 3 years', 'yes', '25', '50000'];
+  const none = play([...steps, 'Do you have any job which pays 50000 rupees?']);
+  assert.match(none.last.text, /^There is no job paying ₹50,000 a month right now\. The best paid one: Security supervisor in Baner, 22,000 rupees a month/);
+  assert.match(none.last.text, /When can you start work\?$/);
+  const some = play(['English', 'Tanisha', 'Kharadi', 'security', 'Any job which pays 20000?']);
+  assert.match(some.last.text, /paying ₹20,000 or more: Security supervisor in Baner/);
+});
+
+test('"I can start tomorrow, but how much will you pay me?": the date is kept and the pay of their kind of work is read', () => {
+  const steps = ['English', 'Tanisha', 'Kharadi', 'driver', 'no', 'security guard in society, 3 years', 'yes', '25', '50000'];
+  const { s, said } = play([...steps, 'I can start working from tomorrow, but can you please tell me what what price what wages are? कितना पैसा दोगे मुझे?']);
+  const text = said.map((m) => m.text).join(' ');
+  assert.match(text, /Security supervisor in Baner, 22,000 rupees a month/);
+  assert.doesNotMatch(text, /I don't have that|do not have the wage/);
+  assert.equal(s.step, 'pick');
+});
+
+test('the read-back fills in the age limit, never "{ageMin}"', () => {
+  const { said } = play(['English', 'Tanisha', 'Kharadi', 'driver', 'no', 'security guard in society, 3 years', 'yes',
+    'Security guard in Wakad', 'yes', 'yes', 'yes', 'yes']);
+  assert.doesNotMatch(said.map((m) => m.text).join(' '), /\{\w+\}/);
+});

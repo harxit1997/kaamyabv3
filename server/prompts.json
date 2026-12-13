@@ -929,5 +929,20 @@
     "hi": "माफ़ कीजिए, उस इलाके में अभी हमारी कोई नौकरी नहीं है। हमारी नौकरियाँ पुणे में हैं। आपके पास नौकरी आते ही हम कॉल करेंगे। आपकी थोड़ी जानकारी नोट कर लेती हूँ।",
     "mr": "माफ करा, त्या भागात आत्ता आमची कोणतीही नोकरी नाही. आमच्या नोकऱ्या पुण्यात आहेत. तुमच्याजवळ नोकरी आली की आम्ही कॉल करू. तुमची थोडी माहिती नोंदवून घेते.",
     "en": "Sorry, we have no job in that area right now. Our jobs are in Pune. We will call you when a job comes up near you. Let me note a few details."
+  },
+  "gq_jobs_near": {
+    "hi": "अभी {count} नौकरियाँ हैं, जैसे: {list}{more}",
+    "mr": "आत्ता {count} नोकऱ्या आहेत, जसं: {list}{more}",
+    "en": "There are {count} jobs right now, for example: {list}{more}"
+  },
+  "gq_jobs_pay_none": {
+    "hi": "अभी ₹{amount} महीने वाली कोई नौकरी नहीं है। सबसे ज़्यादा तनख्वाह वाली: {top}",
+    "mr": "आत्ता ₹{amount} महिन्याची कोणतीही नोकरी नाही. सगळ्यात जास्त पगाराची: {top}",
+    "en": "There is no job paying ₹{amount} a month right now. The best paid one: {top}"
+  },
+  "gq_jobs_pay_list": {
+    "hi": "₹{amount} या उससे ज़्यादा वाली {count} नौकरियाँ हैं: {list}{more}",
+    "mr": "₹{amount} किंवा जास्त पगाराच्या {count} नोकऱ्या आहेत: {list}{more}",
+    "en": "There are {count} jobs paying ₹{amount} or more: {list}{more}"
   }
 }

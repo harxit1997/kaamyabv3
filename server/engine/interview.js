@@ -30,7 +30,7 @@ import {
   extractLanguage, extractRoles, extractJobNumber, extractPick, extractKm, extractName, wantsOptOut, WAREHOUSE_ROLES,
   extractJobChange, changedName, changedArea, changedAge, asksAbout,
   aboutQuestions,
-  extractHeard, languageRequest, generalQuestions, soundsLikeQuestion,
+  extractHeard, languageRequest, generalQuestions, soundsLikeQuestion, extractNumbers,
 } from './extract.js';
 import { ROLES, jobVars, joinText, roleName, shiftText, slotText, t, workDaysOf } from './i18n.js';
 
@@ -310,7 +310,7 @@ function readbackMessage(state, ctx) {
       if (must === 'aadhaar' && a.aadhaar && a.aadhaar.has !== null) parts.push(t(a.aadhaar.has ? 'rb_aadhaar_yes' : 'rb_aadhaar_no', lang));
       if (must === 'age' && a.age) {
         if (a.age.value) parts.push(t('rb_age', lang, { age: a.age.value }));
-        else if (a.age.adult !== null && a.age.adult !== undefined) parts.push(t(a.age.adult ? 'rb_age_adult' : 'rb_age_minor', lang));
+        else if (a.age.adult !== null && a.age.adult !== undefined) parts.push(t(a.age.adult ? 'rb_age_adult' : 'rb_age_minor', lang, v));
       }
     }
     const and = t('rb_and', lang);
@@ -980,59 +980,112 @@ function noJobsNear(s, ctx, areaKey) {
 const JOB_NOUN = /(^| )(job|jobs|naukri|naukriyan|kaam|vacancy|vacancies|opening|openings|नौकरी|नौकरियाँ|नौकरियां|नोकरी|नोकऱ्या|जॉब|जॉब्स|जॉब्ज|काम|वेकेंसी|व्हॅकन्सी|जगह|जागा)( |$)/;
 const HOW_MANY = /(^| )(kitni|kitne|how many|total|टोटल|कितनी|कितने|किती|सब|सारी|सगळ्या|all)( |$)/;
 
+// "How much will it pay?", "kitna paisa doge?", "any job that pays 50000?"
+const PAY_ASK = /(^| )(pay|pays|paying|salary|wage|wages|price|tankha|tankhwah|pagar|paisa|paise|पगार|तनख्वाह|तनख़्वाह|सैलरी|वेतन|पैसा|पैसे|मजदूरी)( |$)/;
+
+/** Kinds of work the caller told us about (the work they want, or did before) that have open jobs. */
+function theirWork(s, open) {
+  const a = s.answers;
+  const roles = [...(a.work?.roles || []), ...(a.wantedWork?.roles || []), ...extractRoles(a.experience?.text || ''), ...extractRoles(a.wantedWork?.text || '')]
+    .filter((r) => r && r !== 'any');
+  const openFams = familiesOf(open);
+  return [...new Set(roles.map(familyOf))].filter((f) => openFams.includes(f));
+}
+
+/** A day-paid job's pay over a month, to compare with a monthly amount. */
+const monthlyPay = (j) => (j.pay_unit === 'day' ? (j.pay || 0) * 26 : j.pay || 0);
+
 /**
- * "Are there security jobs?", "what jobs are in Wakad?", "how many jobs in total?", "Wakad wali
- * security ki salary kitni hai?" before a job is picked: answered from the agency's open jobs (their
- * work, area, pay and shift), never made up. Returns a message or null when it is not such a question.
+ * "Are there security jobs?", "any other jobs?", "what is in Wakad?", "how many jobs in total?",
+ * "how much will it pay?", "any job that pays 50000?" before a job is picked: answered from the
+ * agency's open jobs (work, area, pay, shift), never made up. When the caller is being noted for
+ * later (or was told we have no such work) and asks about work we do have, the call goes back to
+ * that job list. Returns { reply, moved } or null when it is not such a question.
  */
 function jobsAnswer(s, ctx, text, lang) {
   if (currentJob(s, ctx)) return null; // a picked job: its own questions are answered from its record
   const norm = normalize(text);
-  const roles = extractRoles(text).filter((r) => r !== 'any');
-  const fams = [...new Set(roles.map(familyOf))];
+  const named = [...new Set(extractRoles(text).filter((r) => r !== 'any').map(familyOf))];
   const area = extractArea(text).value;
   const asked = soundsLikeQuestion(text);
   const aboutJobs = JOB_NOUN.test(norm);
   const count = aboutJobs && HOW_MANY.test(norm);
+  const payAsk = asked && (PAY_ASK.test(norm) || extractTopics(text).includes('pay'));
+  const amount = payAsk ? Math.max(0, ...extractNumbers(text, lang).filter((n) => n >= 1000)) : 0;
   // Naming work or an area is the answer at the steps that ask for it.
-  if (fams.length && ['work', 'pick', 'prefer', 'g_work'].includes(s.step)) return null;
-  if (!fams.length && area && ['area', 'pick'].includes(s.step) && !(asked && aboutJobs)) return null;
-  if (!(count || (asked && (fams.length || (area && aboutJobs))) || (aboutJobs && fams.length && !['work', 'g_work'].includes(s.step)))) return null;
+  if (named.length && ['work', 'pick', 'prefer', 'g_work'].includes(s.step) && !payAsk) return null;
+  if (!named.length && area && ['area', 'pick'].includes(s.step) && !(asked && aboutJobs)) return null;
+  if (s.step === 'pick' && !count && !named.length && !amount) return null; // the list just read says it
+  const isQuestion = count || payAsk || (asked && (named.length || aboutJobs)) || (aboutJobs && named.length && s.step !== 'work');
+  if (!isQuestion) return null;
   const open = openJobs(s, ctx).filter((j) => !j.private);
   const v = (extra) => ({ ...extra(lang), __en: extra('en') });
-  if (!open.length) return bot(s, 'no_jobs', {});
-  if (count && !fams.length && !area) {
-    const fs = familiesOf(open);
-    return bot(s, 'gq_jobs_count', v((l) => ({ count: open.length, families: familyText(fs, l, 'and') })));
+  if (!open.length) return { reply: bot(s, 'no_jobs', {}) };
+  // Still choosing work, and "what jobs do you have?": read out the jobs nearest to them.
+  if (!named.length && !area && !count && ['work', 'prefer'].includes(s.step)) {
+    const fams = s.step === 'prefer' ? [] : theirWork(s, open);
+    s.prefer = null;
+    s.picks = rankJobs(s, fams.length ? open.filter((j) => fams.includes(familyOf(j.role_key))) : open);
+    goTo(s, 'pick');
+    return { reply: null, moved: true };
   }
+  if (count && !named.length && !area) {
+    return { reply: bot(s, 'gq_jobs_count', v((l) => ({ count: open.length, families: familyText(familiesOf(open), l, 'and') }))) };
+  }
+  // The work they asked about; for "how much does it pay?" or "any jobs?", the work they told us.
+  const fams = named.length ? named : theirWork(s, open);
+  // "How much is the pay?" with no work known yet: it depends on the job (answered below).
+  // "Which jobs?" with no work or area: the kinds of work open (answered below).
+  if (!fams.length && !amount && !area) return null;
   const kind = (l) => familyText(fams, l, 'or');
   const ofWork = fams.length ? open.filter((j) => fams.includes(familyOf(j.role_key))) : open;
-  const here = area ? ofWork.filter((j) => j.area_key === area) : ofWork;
   if (!ofWork.length) {
-    return bot(s, 'gq_jobs_none', v((l) => ({ wanted: kind(l), families: familyText(familiesOf(open), l, 'and') })));
+    return { reply: bot(s, 'gq_jobs_none', v((l) => ({ wanted: kind(l), families: familyText(familiesOf(open), l, 'and') }))) };
   }
   const home = area ? AREA_BY_KEY[area] : AREA_BY_KEY[s.answers.area?.key];
   const near = (list) => [...list].sort((a, b) => (home ? (distanceKm(home, AREA_BY_KEY[a.area_key]) ?? 99) - (distanceKm(home, AREA_BY_KEY[b.area_key]) ?? 99) : 0));
   const topics = extractTopics(text).filter((tp) => tp !== 'other');
-  const list = (jobs) => (l) => jobs.slice(0, 3).map((j) => t('pick_item', l, jobVars(j, l, ctx.agency))).join(' ');
+  const items = (jobs) => (l) => jobs.slice(0, 3).map((j) => t('pick_item', l, jobVars(j, l, ctx.agency))).join(' ');
+  const listVars = (jobs) => (l) => ({ wanted: kind(l), area: area ? areaName(area, l) : '', count: jobs.length, list: items(jobs)(l), more: jobs.length > 3 ? t('gq_jobs_more', l, { n: jobs.length - 3 }) : '' });
+
+  // "Any job that pays 50,000?": only jobs that pay that much (a day rate counted over 26 days).
+  if (amount) {
+    const enough = near(ofWork.filter((j) => monthlyPay(j) >= amount));
+    if (!enough.length) {
+      const top = [...ofWork].sort((a, b) => monthlyPay(b) - monthlyPay(a))[0];
+      return { reply: bot(s, 'gq_jobs_pay_none', v((l) => ({ amount: amount.toLocaleString('en-IN'), top: items([top])(l) }))) };
+    }
+    return { reply: bot(s, 'gq_jobs_pay_list', v((l) => ({ ...listVars(enough)(l), amount: amount.toLocaleString('en-IN') }))) };
+  }
+
   let lead = null;
-  let shown = here;
-  if (area && !here.length) {
+  let shown = area ? ofWork.filter((j) => j.area_key === area) : ofWork;
+  const inArea = !!area && shown.length > 0;
+  if (area && !shown.length) {
     lead = bot(s, 'gq_jobs_not_there', v((l) => ({ wanted: kind(l), area: areaName(area, l) })));
     shown = ofWork;
   }
   shown = near(shown);
+
+  // Being noted for later (or told we have no such work), and asking about work we do have: back
+  // to the job list, unless they live far from every job.
+  const farAway = s.noJobsNear || s.answers.area?.outside || s.answers.area?.unknown;
+  if ((s.general || s.step === 'prefer') && fams.length && !farAway) {
+    Object.assign(s, { general: false, noJob: false, prefer: null, picks: rankJobs(s, shown) });
+    goTo(s, 'pick');
+    return { reply: lead, moved: true };
+  }
+
   // One job and a question about it ("tankhwah kitni?"): that job's answer from its record.
   if (shown.length === 1 && topics.length) {
     const j = shown[0];
     const head = bot(s, 'gq_job_named', v((l) => ({ role: roleName(j.role_key, l), area: areaName(j.area_key, l) })));
     const ans = combine(head, topicReply(s, ctx, topics, text, j));
-    return lead ? combine(lead, ans) : ans;
+    return { reply: lead ? combine(lead, ans) : ans };
   }
-  // Only an area named: "in Wakad there are 2 jobs: ..."; work named: "2 security jobs: ...".
-  const key = !fams.length && area && here.length ? 'gq_jobs_in_area' : shown.length === 1 ? 'gq_jobs_one' : 'gq_jobs_list';
-  const body = bot(s, key, v((l) => ({ wanted: kind(l), area: area ? areaName(area, l) : '', count: shown.length, list: list(shown)(l), more: shown.length > 3 ? t('gq_jobs_more', l, { n: shown.length - 3 }) : '' })));
-  return lead ? combine(lead, body) : body;
+  const key = !fams.length && inArea ? 'gq_jobs_in_area' : !fams.length ? 'gq_jobs_near' : shown.length === 1 ? 'gq_jobs_one' : 'gq_jobs_list';
+  const body = bot(s, key, v(listVars(shown)));
+  return { reply: lead ? combine(lead, body) : body };
 }
 
 /** Did these words answer the question the caller was on (so they are not an interruption)? */
@@ -1041,7 +1094,7 @@ function answeredHere(s, ctx, text, lang, payUnit) {
   switch (s.step) {
     case 'language': return !!extractLanguage(text).value;
     case 'name': return false;
-    case 'area': return !!extractArea(text).value || outsidePune(text);
+    case 'area': return !!extractArea(text, { soundAlike: true }).value || outsidePune(text);
     case 'work': case 'g_work': return extractRoles(text).length > 0 || !!extractJobNumber(text);
     case 'pick': {
       const jobs = s.picks.map((id) => ctx.jobs.find((j) => j.id === id)).filter(Boolean);
@@ -1069,19 +1122,33 @@ function answeredHere(s, ctx, text, lang, payUnit) {
  */
 function generalAside(s, ctx, text, lang, payUnit) {
   if (NO_GENERAL.has(s.step) || (s.generalAsks || 0) >= MAX_GENERAL || wantsRepeat(text)) return null;
-  // A question about the open jobs: answered from the job records.
-  const jobs = jobsAnswer(s, ctx, text, lang);
+  const kinds = generalQuestions(text);
+  // A question about the open jobs: answered from the job records ("paise dene padenge?" is about a
+  // fee, answered below).
+  const fixed = kinds.some((k) => ['fee', 'bot', 'who'].includes(k));
+  const before = { step: s.step, yn: extractYesNo(text) };
+  const answered = !fixed && answeredHere(s, ctx, text, lang, payUnit);
+  // "Yes I have, but first tell me..." takes the answer only where the answer is a yes, a number or a
+  // date; at the area or work question, a place or work named in a question is what they asked about.
+  const keepAnswer = answered && !['language', 'name', 'area', 'work', 'g_work', 'pick'].includes(s.step);
+  const jobs = fixed ? null : jobsAnswer(s, ctx, text, lang);
   if (jobs) {
     s.generalAsks = (s.generalAsks || 0) + 1;
     if (s.step === 'language') s.mode = 'simpler';
-    return [jobs];
+    if (jobs.moved) {
+      // Back to the job list. An Aadhaar answer given on the way is kept for the job's question.
+      if (before.step === 'g_aadhaar' && keepAnswer && before.yn.value !== null) s.pending = { ...(s.pending || {}), aadhaar: { has: before.yn.value, text } };
+      return jobs.reply ? [jobs.reply] : [];
+    }
+    // "Yes I have, but first tell me...": the answer counts, and the question is answered first.
+    if (keepAnswer) return Object.assign([jobs.reply], { prefixOnly: true });
+    return [jobs.reply];
   }
-  const kinds = generalQuestions(text);
   // Free answers (a role question, their past work) often hold question words ("क्या करूँगा...");
   // there only a clear question with a fixed answer breaks in.
   if (FREE_ANSWER.has(s.step) && !(kinds.length && soundsLikeQuestion(text))) return null;
   if (!kinds.length && !soundsLikeQuestion(text)) return null;
-  if (answeredHere(s, ctx, text, lang, payUnit)) return null;
+  if (answered) return null;
   const job = currentJob(s, ctx);
   const replies = [];
   const company = vars(s, ctx, lang).company;
@@ -1251,7 +1318,10 @@ export function respond(state, input, ctx) {
   // hai?"): a fixed answer, or "I don't have that, I will ask and call you back". Never made up.
   // Then the question they were on, again. Questions about the picked job are answered further
   // down, from the job record.
-  const asideReplies = text && !input.action ? generalAside(s, ctx, text, lang, payUnit) : null;
+  let asideReplies = text && !input.action ? generalAside(s, ctx, text, lang, payUnit) : null;
+  // They answered and asked: the answer is taken below, the question is answered first.
+  const answerFirst = asideReplies?.prefixOnly ? asideReplies : null;
+  if (answerFirst) asideReplies = null;
   if (asideReplies) {
     candidate.text_en = candidate.text_en || 'Asked a question.';
     let msg = promptFor(s, ctx);
@@ -1337,7 +1407,7 @@ export function respond(state, input, ctx) {
     return { value: ai.yes_no === 'yes', confidence: AI_CONFIDENCE, via: 'ai' };
   };
   const fromAi = (r, value) => (r.value && conf(r) >= LOW_CONFIDENCE) || value === null ? r : { value, confidence: AI_CONFIDENCE, via: 'ai' };
-  const areaOf = () => fromAi(extractArea(text), ai?.area ?? null);
+  const areaOf = () => fromAi(extractArea(text, { soundAlike: s.step === 'area' }), ai?.area ?? null);
   const ageOf = () => fromAi(extractAge(text, lang), ai?.number >= 14 && ai?.number <= 80 ? ai.number : null);
   const payOf = () => (payUnit === 'day'
     ? fromAi(extractPay(text, lang, 'day'), ai?.number >= 200 && ai?.number <= 5000 ? ai.number : null)
@@ -2101,6 +2171,11 @@ export function respond(state, input, ctx) {
       const last = messages.pop();
       messages.push(combine(last, next));
     } else messages.push(next);
+  }
+  if (answerFirst && messages.length) {
+    let first = messages[0];
+    for (const r of [...answerFirst].reverse()) first = combine(r, first);
+    messages[0] = { ...first, fixed: true };
   }
   // Tag messages with the step they belong to, for progress and quick replies.
   for (const m of messages) m.progress = PROGRESS[s.step];
