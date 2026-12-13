@@ -70,7 +70,7 @@ function Inner() {
               <h2><Layers size={18} strokeWidth={1.6} /> {t('Hire from the Kaamyab network')}</h2>
               <p className="share-leads-lead">{t('More than 2 lakh workers across India have already called Kaamyab looking for work.')}</p>
               <p className="card-sub">{t('Pick the ones near your job. Kaamyab calls each of them, and you get their number only when they say yes.')}</p>
-              <Link className="btn btn-primary btn-block" to={`/admin/jobs/network?job=${id}`}>{d.job.area ? t('Pick workers near {area}', { area: d.job.area }) : t('Pick workers in your area')}</Link>
+              <Link className="btn btn-primary btn-block" to="/admin/leads">{d.job.area ? t('Pick workers near {area}', { area: d.job.area }) : t('Pick workers in your area')}</Link>
             </section>
           </div>
 

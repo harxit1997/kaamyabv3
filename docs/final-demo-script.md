@@ -167,15 +167,15 @@ scores are labelled as estimates."
 "Every caller is asked where they got the number. So the agency learns where each kind of worker looks:
 guards on WhatsApp groups, warehouse pickers from posters at the gate."
 
-## 9. Hire from the Kaamyab network (40 s)
+## 9. Kaamyab leads: hire from the network (40 s)
 
-**[Click "Pick workers near Wakad", or Jobs, then the "Hire from our network" card.]**
+**[Click "Pick workers near Wakad", or Jobs, then Find workers. Kaamyab leads opens; pick Security guard in Role.]**
 "Now the paid part. Agencies told us they will pay when time is short: a new site where they have no
 base, Diwali when guards go home, 20 bouncers for one event."
 
 **[Point at the three steps.]**
 "Every worker who called Kaamyab and agreed to hear about other jobs is in the network. The agency picks
-workers near the job. Kaamyab calls each one, tells them about the job and checks they are still free.
+workers by role and when they last checked in. Kaamyab calls each one, tells them about the job and checks they are still free.
 Only a yes unlocks the name and number, and only a yes is charged."
 
 **[Tick two workers, Call 2 selected workers.]** With no phone line, the call opens in the browser;

@@ -16,7 +16,6 @@ import SoftLeads, { ShopLeads } from './screens/agency/SoftLeads.jsx';
 import LiveEngine from './screens/agency/LiveEngine.jsx';
 import ShopLogin, { ShopLogout } from './screens/ShopLogin.jsx';
 import LeadRequests from './screens/agency/LeadRequests.jsx';
-import HireNetwork from './screens/agency/HireNetwork.jsx';
 import WorkerHistory from './screens/agency/WorkerHistory.jsx';
 import Plan, { ShopPlan } from './screens/agency/Plan.jsx';
 import { ShopCallPage, ShopCalls } from './screens/agency/ShopCalls.jsx';
@@ -97,7 +96,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="/admin/jobs/:id/candidates" element={admin(<Candidates />)} />
           <Route path="/admin/jobs/:id/candidates/:cid" element={admin(<CandidatePage />)} />
           <Route path="/admin/jobs/:id/lead-requests" element={admin(<LeadRequests />)} />
-          <Route path="/admin/jobs/network" element={admin(<HireNetwork />)} />
+          <Route path="/admin/jobs/network" element={<Navigate to="/admin/leads" replace />} />
           <Route path="/admin/workers/:id" element={admin(<WorkerHistory />)} />
           <Route path="/admin/jobs/:id/dashboard" element={<JobRedirect />} />
           <Route path="/admin/callers" element={admin(<AllCallers />)} />
