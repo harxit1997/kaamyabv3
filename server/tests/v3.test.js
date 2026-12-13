@@ -57,8 +57,10 @@ test('line call: a spoken 3-digit job number goes straight to that job', async (
   assert.equal(c.state.step, 'shift');
 });
 
-test('line call: "any job" is allowed, and a keypad-style "2" picks Hindi', async () => {
-  const c = await lineCall(['2', 'अनिल', 'वाकड', 'कोई भी काम', 'दूसरा']);
+test('line call: "any job" is allowed, and the call starts in Hindi when no language is said', async () => {
+  const id = startLineCall({ agencyId: 'quickstaff', phone: newPhone() });
+  assert.equal(store.getCandidate(id).state.lang, 'hi', 'no language given: Hindi');
+  const c = await lineCall(['हिंदी', 'अनिल', 'वाकड', 'कोई भी काम', 'दूसरा'], { lang: null });
   assert.equal(c.state.lang, 'hi');
   assert.ok(c.state.jobId, 'a job was picked');
   assert.equal(c.state.picks.length, 3, 'up to 3 jobs read out');

@@ -45,8 +45,8 @@ still missing and the exact prompt, tool URLs and webhook URL to paste into Sarv
 
 The console is at indus.sarvam.ai → Voice Agents → Agents → Create from scratch.
 
-1. **Settings.** Languages allowed: Hindi, Marathi and English only. Starting language: Marathi (the
-   engine greets in the agency's language). A female voice (the agent is called Riya), speed 1.0,
+1. **Settings.** Languages allowed: Hindi, Marathi and English only. Starting language: **Hindi** (every
+   call starts in Hindi; the caller can switch to Marathi or English at any point). A female voice (the agent is called Riya), speed 1.0,
    model temperature at the lowest ("Compliant").
 2. **Instructions.** Paste the prompt from `/api/admin/phone-line` (it's also `AGENT_PROMPT` in `server/voice-line.js`).
    It tells the model that the greeting is already spoken (an older prompt said "your first sentence
@@ -80,9 +80,16 @@ The console is at indus.sarvam.ai → Voice Agents → Agents → Create from sc
 
 ## What the caller hears
 
-1. Greeting, recorded-call line and "Kaamyab never asks for money", then the language.
+1. Greeting in Hindi, recorded-call line and "Kaamyab never asks for money", then "Hindi, Marathi or
+   English?" by name (no numbers). Asking for another language ("Punjabi?") gets "Sorry, I only speak
+   Hindi, Marathi and English"; "Marathi mein bolo" at any step switches the call and repeats the question.
 2. Name and area, then "what work do you want?". Up to 3 matching open jobs are read out (role,
-   area, pay, shift). The caller picks one by number, or says "none" ("कोई नहीं").
+   area, pay, shift), with no numbers. The caller picks one by its work or area ("वाकड वाली"), "the
+   first one", or says "none" ("कोई नहीं"). An area far from every open job hears "Sorry, no job near
+   you right now, we will call you when one comes up", then the general profile.
+   At any step the caller can ask something else: who is calling, is it a robot, is there a fee, which
+   jobs, where. Those have fixed answers; anything else is "I don't have that, I will ask the agency and
+   call you back" (noted for the agency). Then the question they were on, again.
 3. A job picked: that job's interview (must-haves, role questions, pay, start date, read-back, terms).
 4. None of the jobs, work we have no job for ("driver"), or no open job at all: the general profile.
    "What work do you want?" (skipped if already said), where they worked before and for how long,

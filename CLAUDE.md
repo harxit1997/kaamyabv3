@@ -35,8 +35,8 @@ Kaamyab gives a small staffing agency one phone number that interviews every cal
 Steps, in order. One short question per turn.
 
 1. **Greeting and trust.** The agent's name and the agency, for example "Namaste, main Riya, QuickStaff ki taraf se, Kaamyab se baat kar rahi hoon". Then say the call is recorded, and that **Kaamyab never asks for any money, not a single rupee**.
-2. **Language.** Marathi, Hindi or English. It stays fixed for the rest of the call.
-3. **Job pick.** There is no job ID to remember. Ask where they live and what work they want, then read up to 3 matching open jobs of this agency (role, area, pay) and let them choose by voice. A spoken 3-digit job number is also accepted, and "any job" is allowed.
+2. **Language.** The call starts in Hindi and asks "Hindi, Marathi or English?" by name, never by number. The caller can switch at any step ("Marathi mein bolo"): the engine switches and asks the same question again. Any other language ("Punjabi?") gets "Sorry, I only speak Hindi, Marathi and English".
+3. **Job pick.** There is no job ID to remember. Ask where they live and what work they want, then read up to 3 matching open jobs of this agency (role, area, pay, no numbers) and let them choose by voice, by the work or area. A spoken 3-digit job number is also accepted, and "any job" is allowed. An area with no open job within reach: "Sorry, no job near you right now, we will call you when one comes up", then the general profile.
 4. **Must-haves** for that job (distance from their area, dates for a short-term job, shift, Aadhaar, age; reading and police verification only if the job turns them on). Each is Must (a no fails), Preferred (asked, a no does not fail) or Off. Distance comes from the area they named; travel is not asked again.
 5. **Role questions**, then expected pay and earliest join date.
 6. **Generic intent questions,** asked on every call:
@@ -50,6 +50,8 @@ Steps, in order. One short question per turn.
     - Not fit → offer other open jobs that fit.
     - Unclear → needs review.
     - "Talk to a person" works at any step.
+
+The steps run in order only while the caller follows them. At any step the caller may ask something else; the engine answers fixed facts (who is calling, that it is an automated assistant, no fee, which kinds of work, Pune) or says "I don't have that, I will ask the agency and call you back" (noted for the agency), then asks the question they were on again. Questions about a picked job are answered from the job record. Nothing is made up (`generalAside`, `languageRequest`; tests in `server/tests/interruptions.test.js`).
 
 Never score accent, grammar or fluency. Low confidence means ask again in simpler words, then fall back to a yes/no question.
 

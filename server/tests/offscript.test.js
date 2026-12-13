@@ -61,7 +61,7 @@ test('a caller outside Pune is told once that the jobs are in Pune, then asked a
   assert.ok(outsidePune('मुंबई में रहता हूँ'));
   assert.ok(!outsidePune('वाकड में रहता हूँ'));
   const { views } = await call(['हिंदी', 'मेरा नाम अमित है', 'मुंबई में रहता हूँ', 'वाकड']);
-  assert.match(views[2].newMessages[0].text_en, /all these jobs are in Pune/);
+  assert.match(views[2].newMessages[0].text_en, /no job there right now\. All our jobs are in Pune/);
   assert.equal(views[2].step, 'area');
   assert.equal(views[3].step, 'work', 'a Pune area after that is taken');
 });
@@ -102,7 +102,7 @@ test('work we have no job for ("मैं सॉफ्टवेयर इंज�
 
 test('asking about a job in the list reads that job and asks if they want it; a yes picks it', async () => {
   const { c, views } = await call(['हिंदी', 'हर्षित', 'वाकड', 'कोई भी काम', 'बैंक्वेट्स वाले का अच्छे से बताइए क्या करना होगा उसमें।', 'हाँ, वो चाहिए']);
-  assert.match(views[4].newMessages[0].text_en, /Banquet server in Wakad, job number 221\. The work: .*Do you want this job\?/);
+  assert.match(views[4].newMessages[0].text_en, /Banquet server in Wakad\. The work: .*Do you want this job\?/);
   assert.equal(views[4].step, 'pick');
   assert.ok(!c.state.noJob, 'never dropped to the general questions');
   assert.equal(c.state.jobId, 'job-221');
@@ -111,7 +111,7 @@ test('asking about a job in the list reads that job and asks if they want it; a 
 test('after hearing a job, "no" reads the list again instead of ending the job search', async () => {
   const { views } = await call(['हिंदी', 'हर्षित', 'वाकड', 'कोई भी काम', 'पहले वाले में क्या करना है?', 'नहीं, ये नहीं']);
   assert.equal(views[5].step, 'pick');
-  assert.match(views[5].newMessages[0].text_en, /1:/);
+  assert.match(views[5].newMessages[0].text_en, /There are \d jobs for you: .*Which one do you want\?/);
 });
 
 test('a new area said while choosing a job reads the jobs again for that area', async () => {

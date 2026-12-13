@@ -450,6 +450,8 @@ async function speakResult(c, input, result, ctx, speak, onSpeak) {
   // Asking again after an answer it could not use: the engine's simpler line is spoken as it is
   // (a reaction to words it did not understand would sound like it did).
   if ((result.state.tries || 0) > (c.state.tries || 0)) return;
+  // A language switch or a fixed answer (no fee, "I will ask and call you back") is said as written.
+  if (result.messages.some((m) => m.fixed)) return;
   const sc = buildSpeakContext(c.state, result, ctx, input.text, store.listTurns(c.id));
   if (!sc.next.trim()) return;
   const res = await speak(sc).catch((e) => ({ ok: false, reason: e?.message || 'error', ms: 0 }));
@@ -607,7 +609,9 @@ export function startLineCall({ agencyId = 'quickstaff', lang = null, phone = ''
   const known = phone ? net.workerByPhone(phone) : null;
   const preset = jobId ? findJob(jobId) : null;
   const presetOk = preset && preset.status === 'open' && (preset.agency_id || 'quickstaff') === agencyId ? preset : null;
-  const hint = ['hi', 'mr', 'en'].includes(lang) ? lang : known?.lang || agency.languages?.[0] || 'mr';
+  // Every hiring-line call starts in Hindi (the caller can switch at any time), unless the screen
+  // that started it picked a language.
+  const hint = ['hi', 'mr', 'en'].includes(lang) ? lang : 'hi';
   const callerName = String(name || known?.name || '').trim().slice(0, 60);
   const id = randomUUID().slice(0, 8);
   store.insertCandidate({

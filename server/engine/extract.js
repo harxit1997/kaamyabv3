@@ -428,21 +428,84 @@ export const DAY_WORDS = Object.fromEntries(DAYS.map((d) => [d.key, d.words]));
 // ---------------------------------------------------------------- v3: the hiring line
 
 const LANGUAGE_WORDS = [
-  { key: 'mr', names: ['marathi', 'मराठी', 'मराठीत', 'marathit', 'marathi madhe'], nums: ['1', 'one', 'ek', 'एक', 'पहिला'] },
-  { key: 'hi', names: ['hindi', 'हिंदी', 'हिन्दी', 'हिंदीत', 'hindit', 'hindi mein'], nums: ['2', 'two', 'do', 'दो', 'दोन', 'don'] },
-  { key: 'en', names: ['english', 'इंग्लिश', 'अंग्रेजी', 'अंग्रेज़ी', 'इंग्रजी', 'angrezi'], nums: ['3', 'three', 'teen', 'तीन'] },
+  { key: 'hi', names: ['hindi', 'हिंदी', 'हिन्दी', 'हिंदीत', 'hindit', 'हिंदीमध्ये', 'हिंदीमें', 'hindime', 'hindimein'] },
+  { key: 'mr', names: ['marathi', 'मराठी', 'मराठीत', 'marathit', 'मराठीमध्ये', 'मराठीमें', 'marathime', 'marathimein'] },
+  { key: 'en', names: ['english', 'inglish', 'इंग्लिश', 'इंग्लिशमध्ये', 'इंग्लिशमें', 'अंग्रेजी', 'अंग्रेज़ी', 'इंग्रजी', 'इंग्रजीत', 'इंग्रजीमध्ये', 'angrezi', 'angreji'] },
 ];
-/** Which language the caller picked ("Marathi", "2", "इंग्लिश"). Keypad digits arrive as "1".."3". */
+/** Which language the caller picked ("Marathi", "हिंदी", "इंग्लिश"). The call names them; no numbers. */
 export function extractLanguage(text) {
   const norm = normalize(text);
   if (!norm) return { value: null, confidence: 0 };
-  // A language name beats a stray number word ("Hindi, do minute").
   const named = LANGUAGE_WORDS.filter((l) => hasPhrase(norm, l.names));
   if (named.length === 1) return { value: named[0].key, confidence: 0.95 };
-  if (named.length > 1) return { value: null, confidence: 0 };
-  const numbered = LANGUAGE_WORDS.filter((l) => hasPhrase(norm, l.nums));
-  if (numbered.length === 1) return { value: numbered[0].key, confidence: norm.split(' ').length <= 3 ? 0.9 : 0.6 };
   return { value: null, confidence: 0 };
+}
+
+// Languages a caller may ask for that the call does not speak.
+const OTHER_LANGUAGES = [
+  ['Punjabi', ['punjabi', 'panjabi', 'पंजाबी', 'पंजाबीत']], ['Gujarati', ['gujarati', 'गुजराती', 'गुजरातीत']],
+  ['Tamil', ['tamil', 'तमिल', 'तामिळ']], ['Telugu', ['telugu', 'तेलुगु', 'तेलुगू', 'तेलगू', 'तेलगु']],
+  ['Kannada', ['kannada', 'kannad', 'कन्नड़', 'कन्नड', 'कानडी']], ['Malayalam', ['malayalam', 'मलयालम', 'मल्याळम']],
+  ['Bengali', ['bengali', 'bangla', 'बंगाली', 'बांग्ला', 'बांगला']], ['Odia', ['odia', 'oriya', 'उड़िया', 'उडिया', 'ओड़िया', 'ओडिया']],
+  ['Urdu', ['urdu', 'उर्दू', 'उर्दु']], ['Bhojpuri', ['bhojpuri', 'भोजपुरी']], ['Konkani', ['konkani', 'कोंकणी', 'कोकणी']],
+  ['Assamese', ['assamese', 'असमिया', 'आसामी']], ['Nepali', ['nepali', 'नेपाली']], ['Sindhi', ['sindhi', 'सिंधी']],
+  ['Rajasthani', ['rajasthani', 'marwari', 'राजस्थानी', 'मारवाड़ी', 'मारवाडी']], ['Kashmiri', ['kashmiri', 'कश्मीरी']],
+  ['Tulu', ['tulu', 'तुलु']], ['French', ['french', 'फ्रेंच']], ['Arabic', ['arabic', 'अरबी']],
+];
+// Words that make a language name a request ("Hindi mein bolo", "मराठीत बोला", "Punjabi aati hai?").
+const LANG_CUE = /(^| )(में|mein|mai|me|मध्ये|मधे|madhe|madhye|बोल\S*|bol\S*|बात|baat|speak|talk|language|bhasha|bhaasha|भाषा|चलेगा|chalega|चालेल|chalel|आती|aati|aata|आता|येते|yete|येत|yet|समझ\S*|samajh\S*|समज\S*|samaj\S*|चाहिए|chahiye|पाहिजे|pahije|हवी|havi|prefer|please|pls|plz|only|sirf|फक्त|fakt|सिर्फ़|सिर्फ)( |$)/;
+const LANG_NEG = new Set(['nahi', 'nahin', 'nhi', 'नहीं', 'नही', 'नाही', 'not', 'no', 'dont', 'cant', 'नको', 'nako']);
+
+/**
+ * The caller asks to speak a language, at any point of the call ("Hindi mein baat karo", "English
+ * please", "Punjabi aati hai?"). Returns { want, not, other } or null when the words are not about
+ * the language of the call. `want` is a language the call speaks (hi, mr, en); `not` one they turned
+ * down ("Hindi nahi aati"); `other` a language the call does not speak ("Punjabi").
+ */
+export function languageRequest(text) {
+  const norm = normalize(text);
+  if (!norm) return null;
+  const toks = norm.split(' ');
+  const pos = (names) => toks.findIndex((t, i) => names.some((n) => (n.includes(' ') ? toks.slice(i, i + n.split(' ').length).join(' ') === n : t === n)));
+  const named = LANGUAGE_WORDS.map((l) => ({ key: l.key, at: pos(l.names) })).filter((l) => l.at >= 0).sort((a, b) => a.at - b.at);
+  const other = OTHER_LANGUAGES.find(([, w]) => hasPhrase(norm, w))?.[0] || null;
+  if (!named.length && !other) return null;
+  const question = toks.some((t) => QUESTION_WORDS.has(t)) || String(text).includes('?');
+  if (!(toks.length <= 2 || LANG_CUE.test(norm) || question)) return null;
+  const negAt = toks.findIndex((t) => LANG_NEG.has(t));
+  let want = null;
+  let not = null;
+  if (negAt >= 0 && named.length) {
+    // "Hindi nahi aati, Marathi chalega": the language just before the "no" is turned down.
+    const before = named.filter((l) => l.at < negAt);
+    not = (before.length ? before[before.length - 1] : named[0]).key;
+    want = named.find((l) => l.key !== not)?.key || null;
+  } else if (named.length === 1) want = named[0].key;
+  if (!want && !not && !other) return null;
+  return { want, not, other: want ? null : other };
+}
+
+// Questions any caller may ask, with or without a job picked. The answers come from fixed facts.
+const GENERAL_QUESTIONS = [
+  ['bot', / (robot|रोबोट|रोबॉट|bot|machine|मशीन|computer|कंप्यूटर|कम्प्यूटर|संगणक|ai|automatic|ऑटोमैटिक|ऑटोमॅटिक) /],
+  ['fee', / (fee|fees|फीस|फी|शुल्क|charge|charges|deposit|डिपॉजिट|डिपॉझिट|registration|रजिस्ट्रेशन|commission|कमीशन|कमिशन) | (पैसे|पैसा|paise|paisa) (देने|देना|दे|लगेंगे|लगेगा|लगते|भरने|भरना|द्यावे|द्यायचे|भरावे|लागतील|लागेल|dene|dena|lagenge|lagega|bharne|bharna|dyave|lagtil) /],
+  ['who', /kaun (ho|hai|bol)|कौन (हो|हैं|है|बोल)|kon (aahat|ahat|bolat)|कोण (आहात|बोलत|आहे)|who (are|is) (you|this|calling)|kahan se (bol|call)|कहाँ से (बोल|कॉल)|कहां से (बोल|कॉल)|कुठून (बोलत|कॉल)|which company|कौन सी कंपनी|कौनसी कंपनी|कोणती कंपनी|kaamyab kya|कामयाब क्या|कामयाब काय|what is kaamyab|kaun si company/],
+  ['jobs', /(kaun si|kaunsi|kya|kis) (naukri|naukriyan|job|kaam)|(कौन सी|कौनसी|कौन-सी|क्या|किस) (नौकरी|नौकरियाँ|नौकरियां|जॉब|काम)|(कोणती|कोणत्या|काय) (नोकरी|नोकऱ्या|जॉब|काम)|what (jobs|job|work|kind of work) (do|are|is)|which jobs|naukri (hai|milegi)|नौकरी (है|मिलेगी) (क्या|kya)|नोकरी (आहे|मिळेल) (का|का\?)/],
+  ['city', /(naukri|naukriyan|job|jobs|kaam|नौकरी|नौकरियाँ|नौकरियां|नोकरी|नोकऱ्या|जॉब|काम) (kahan|kahaan|कहाँ|कहां|कुठे|kuthe|where)|where are the jobs|कौन से (शहर|इलाके)|कोणत्या (शहरात|भागात)/],
+];
+/**
+ * Fixed-answer questions in the caller's words: 'bot', 'fee', 'who', 'jobs', 'city' (may be empty).
+ * "Robot" or "machine" counts only in a question ("मशीन चलाता था" is work they did).
+ */
+export function generalQuestions(text) {
+  const norm = ` ${normalize(text)} `;
+  const asked = soundsLikeQuestion(text);
+  return GENERAL_QUESTIONS.filter(([k, re]) => re.test(norm) && (k !== 'bot' || asked)).map(([k]) => k);
+}
+/** Does this sound like a question ("...kya?", "kitna", "?")? */
+export function soundsLikeQuestion(text) {
+  const toks = tokens(text);
+  return String(text || '').includes('?') || toks.some((t) => QUESTION_WORDS.has(t)) || /(^| )(का|ka)$/.test(normalize(text)) && toks.length > 2;
 }
 
 // Work families the hiring line asks about. "any" means any work.

@@ -33,7 +33,7 @@ const SUPERVISOR = { id: 'sup', number: '217', role_key: 'security_supervisor', 
 
 // The demo call: Sachin said Hinjewadi, the read-back said another area, and correcting it
 // started a loop. Now the corrected area is taken from the same answer and the call moves on.
-const TO_READBACK = ['मराठी', 'सचिन', 'हडपसर', 'सिक्युरिटी', 'हो', 'हो', 'हो', 'बत्तीस'];
+const TO_READBACK = ['मराठी', 'सचिन', 'वाकड', 'सिक्युरिटी', 'हो', 'हो', 'हो', 'बत्तीस'];
 
 test('read-back: "no, I live in Hinjewadi" fixes the area, repeats only that, and moves on', () => {
   const ctx = ctxWith([SUPERVISOR]);

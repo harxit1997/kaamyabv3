@@ -65,7 +65,7 @@ test('"I don\'t want a security job" turns down security, it does not stop every
 
 test('the work question names only the kinds of work with open jobs, and never "for example"', () => {
   const hkOnly = { ...CTX, jobs: CTX.jobs.filter((j) => j.role_key === 'housekeeping') };
-  const { s, last } = play(['हिंदी', 'तनीषा', 'खराडी'], { ctx: hkOnly });
+  const { s, last } = play(['हिंदी', 'तनीषा', 'वाकड'], { ctx: hkOnly });
   assert.equal(s.step, 'work');
   assert.match(last.text, /हाउसकीपिंग/);
   assert.doesNotMatch(last.text, /सिक्योरिटी|वेयरहाउस|जैसे|नंबर/);
@@ -150,7 +150,7 @@ test('no such job: the work they want is noted, then the general profile, then p
 
 test('an agency with only security jobs: "other than security?" says so and offers them, it never asks for other numbers', () => {
   const secOnly = { ...CTX, jobs: CTX.jobs.filter((j) => familyOf(j.role_key) === 'security') };
-  const { s, last } = play([...TO_LIST, 'सिक्योरिटी के अलावा कोई जॉब है?'], { ctx: secOnly });
+  const { s, last } = play(['हिंदी', 'तनीषा', 'वाकड', 'सिक्योरिटी', 'सिक्योरिटी के अलावा कोई जॉब है?'], { ctx: secOnly });
   assert.equal(s.step, 'prefer');
   assert.match(last.text, /सिर्फ़ सिक्योरिटी की नौकरियाँ/);
   assert.doesNotMatch(last.text, /हाउसकीपिंग|वेयरहाउस|नंबर/);

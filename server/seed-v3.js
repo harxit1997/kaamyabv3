@@ -47,7 +47,7 @@ export const LINE_CALLS = [
   },
   {
     phone: '9850011203', lang: 'hi', channel: 'inbound_call', hoursAgo: 20,
-    script: [['दो', 'Two'], ['अमित यादव', 'Amit Yadav'], ['ताथवडे', 'Tathawade'], ['गार्ड का काम', 'Guard work'], ['214', '214'],
+    script: [['हिंदी', 'Hindi'], ['अमित यादव', 'Amit Yadav'], ['ताथवडे', 'Tathawade'], ['गार्ड का काम', 'Guard work'], ['214', '214'],
       ['हाँ', 'Yes'], ['हाँ आधार है', 'Yes, I have Aadhaar'], ['बत्तीस', 'Thirty-two'], ['हाँ', 'Yes'],
       ['एक साल फैक्ट्री गेट पर', 'One year at a factory gate'],
       ['अठारह हज़ार', 'Eighteen thousand'], ['अगले हफ्ते', 'Next week'], ['नहीं', 'No'], ['नहीं', 'No'], yes.hi, yes.hi, ['सोमवार', 'Monday']],

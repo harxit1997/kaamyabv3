@@ -1,0 +1,157 @@
+// A caller who does not follow the script: asks for another language before the list is read,
+// switches language mid-call, asks things that are not about the job, or lives far from every job.
+// The call answers from fixed facts or says it will ask and call back, then asks the question
+// it was on again. It never makes an answer up.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { seedIfEmpty } from '../seed.js';
+import { ctxFor } from '../service.js';
+import { createState, respond, start } from '../engine/interview.js';
+
+await seedIfEmpty({ quiet: true });
+
+const CTX = ctxFor('', 'quickstaff');
+
+function play(answers, { ctx = CTX, lang } = {}) {
+  const first = start(createState({ job: null, lang, flow: 'line' }), ctx);
+  let s = first.state;
+  const said = [...first.messages];
+  for (const a of answers) {
+    const r = respond(s, { text: a, confidence: 0.9, at: 1000 }, ctx);
+    s = r.state;
+    said.push(...r.messages);
+  }
+  return { s, said, last: said[said.length - 1] };
+}
+
+const DEVANAGARI = /[ऀ-ॿ]/;
+
+test('the call starts in Hindi and asks for the language by name, with no numbers', () => {
+  const { s, last } = play([]);
+  assert.equal(s.lang, 'hi');
+  assert.match(last.text, /^नमस्ते/);
+  assert.match(last.text, /हिंदी, मराठी या इंग्लिश/);
+  assert.doesNotMatch(last.text, /\d/);
+});
+
+test('Punjabi before anything else: a one-line sorry in Hindi, then the language again; "Hindi" then stays Hindi', () => {
+  const p = play(['Punjabi mein baat kar sakte ho?']);
+  assert.equal(p.s.step, 'language');
+  assert.equal(p.s.lang, 'hi');
+  assert.match(p.last.text, /माफ़ कीजिए, मैं सिर्फ़ हिंदी, मराठी और इंग्लिश बोल सकती हूँ/);
+  assert.doesNotMatch(p.last.text, /नमस्ते/, 'not the whole greeting again');
+  const h = play(['Punjabi mein baat kar sakte ho?', 'हिंदी में बात करो', 'रमेश']);
+  assert.equal(h.s.lang, 'hi');
+  assert.equal(h.s.name, 'रमेश');
+  assert.equal(h.s.step, 'area');
+  assert.match(h.last.text, /आप कहाँ रहते हैं/);
+});
+
+test('"Hindi" said where the name was asked switches nothing and is never taken as the name', () => {
+  const { s, last } = play(['मराठी', 'हिंदी में बोलिए']);
+  assert.equal(s.lang, 'hi');
+  assert.equal(s.step, 'name');
+  assert.equal(s.name, '');
+  assert.match(last.text, /ठीक है, हिंदी में बात करते हैं। आपका नाम क्या है\?/);
+});
+
+test('switching language mid-call: the question they were on is asked again in the new language, and the call stays in it', () => {
+  const mid = play(['हिंदी', 'रमेश', 'मराठीत बोला']);
+  assert.equal(mid.s.lang, 'mr');
+  assert.equal(mid.s.step, 'area');
+  assert.match(mid.last.text, /ठीक आहे, मराठीत बोलूया\. तुम्ही कुठे राहता/);
+  const next = play(['हिंदी', 'रमेश', 'मराठीत बोला', 'वाकड']);
+  assert.equal(next.s.lang, 'mr');
+  assert.equal(next.s.answers.area.key, 'wakad');
+  assert.match(next.last.text, /नोकऱ्या|काम/);
+  const en = play(['हिंदी', 'रमेश', 'वाकड', 'English please']);
+  assert.equal(en.s.lang, 'en');
+  assert.doesNotMatch(en.last.text, DEVANAGARI);
+});
+
+test('"Hindi nahi aati" with no other language named asks which one', () => {
+  const { s, last } = play(['Hindi nahi aati']);
+  assert.equal(s.lang, 'hi');
+  assert.match(last.text, /हिंदी, मराठी या इंग्लिश, किसमें बात करें/);
+  const en = play(['English', 'English nahi aati']);
+  assert.equal(en.s.lang, 'hi', 'turned down English: back to Hindi');
+});
+
+test('a language the call does not speak, asked mid-job, gets the sorry and the same question again', () => {
+  const { s: atShift } = play(['हिंदी', 'रमेश', 'वाकड', 'सिक्योरिटी', 'वाकड वाली']);
+  const step = atShift.step;
+  assert.ok(atShift.jobId, 'a job was picked');
+  const r = respond(atShift, { text: 'गुजराती आती है आपको?', confidence: 0.9 }, CTX);
+  assert.equal(r.state.step, step);
+  assert.equal(r.state.lang, 'hi');
+  assert.match(r.messages[0].text, /सिर्फ़ हिंदी, मराठी और इंग्लिश/);
+  assert.ok(r.messages[0].fixed, 'said as written, not reworded by the model');
+});
+
+test('"are you a robot?" at the name question is answered, and is never saved as the name', () => {
+  const { s, last } = play(['हिंदी', 'आप रोबोट हो क्या?']);
+  assert.equal(s.step, 'name');
+  assert.equal(s.name, '');
+  assert.match(last.text, /ऑटोमैटिक असिस्टेंट.*आपका नाम क्या है\?/);
+});
+
+test('"is there a fee?" anywhere: Kaamyab never asks for money, then the same question', () => {
+  const { s, last } = play(['हिंदी', 'रमेश', 'पैसे देने पड़ेंगे क्या?']);
+  assert.equal(s.step, 'area');
+  assert.match(last.text, /कभी पैसे नहीं माँगते.*आप कहाँ रहते हैं/);
+});
+
+test('a question with no fixed answer: "I don\'t have that, I will ask and call you back", noted for the agency', () => {
+  const { s, last } = play(['हिंदी', 'रमेश', 'आपकी कंपनी कितने साल पुरानी है?']);
+  assert.equal(s.step, 'area');
+  assert.match(last.text, /इसकी जानकारी अभी मेरे पास नहीं है.*बाद में कॉल करूँगी.*आप कहाँ रहते हैं/);
+  assert.ok(s.answers.otherQuestions.includes('आपकी कंपनी कितने साल पुरानी है?'));
+});
+
+test('before a job is picked, "how much is the pay?" says it depends on the job; "which jobs?" names the open kinds', () => {
+  const pay = play(['हिंदी', 'रमेश', 'सैलरी कितनी है?']);
+  assert.match(pay.last.text, /हर नौकरी में अलग है/);
+  assert.equal(pay.s.step, 'area');
+  const jobs = play(['हिंदी', 'रमेश', 'कौन सी नौकरी है?']);
+  assert.match(jobs.last.text, /अभी .* की नौकरियाँ हैं।/);
+  assert.equal(jobs.s.step, 'area');
+});
+
+test('the job list names each job and never asks for a number', () => {
+  const { s, last } = play(['हिंदी', 'रमेश', 'वाकड', 'कोई भी काम']);
+  assert.equal(s.step, 'pick');
+  assert.match(last.text, /कौन सी नौकरी चाहिए\?/);
+  assert.doesNotMatch(last.text, /नंबर|\b[123]:/);
+});
+
+test('an area far from every open job: sorry, no jobs near you, we will call when one comes up', () => {
+  const ctx = { ...CTX, jobs: CTX.jobs.filter((j) => j.id === 'job-216') }; // Chakan only
+  const { s, said } = play(['हिंदी', 'रमेश', 'हडपसर'], { ctx });
+  const text = said.map((m) => m.text).join(' ');
+  assert.match(text, /अभी हडपसर के पास कोई नौकरी नहीं है। नौकरी आते ही हम आपको कॉल करेंगे/);
+  assert.equal(s.jobId, null);
+  assert.ok(s.general, 'their details are noted for the network');
+  assert.equal(s.step, 'g_work');
+  const near = play(['हिंदी', 'रमेश', 'चाकण'], { ctx });
+  assert.notEqual(near.s.step, 'g_work');
+});
+
+test('picking from the list by name: work and area together win over a job that only shares the area', () => {
+  const { s, last } = play(['हिंदी', 'रमेश', 'वाकड', 'कोई भी काम', 'वाकड वाली सिक्योरिटी']);
+  assert.equal(CTX.jobs.find((j) => j.id === s.jobId)?.role_key, 'security_guard', last.text);
+  const byWork = play(['हिंदी', 'रमेश', 'वाकड', 'कोई भी काम', 'हाउसकीपिंग']);
+  assert.equal(CTX.jobs.find((j) => j.id === byWork.s.jobId)?.role_key, 'housekeeping');
+});
+
+test('a place outside Pune: sorry, no job there; still outside (or no): we will call when one comes up', () => {
+  const once = play(['हिंदी', 'रमेश', 'मैं नाशिक में रहता हूँ']);
+  assert.equal(once.s.step, 'area');
+  assert.match(once.last.text, /वहाँ अभी कोई नौकरी नहीं है। सारी नौकरियाँ पुणे में हैं/);
+  const twice = play(['हिंदी', 'रमेश', 'मैं नाशिक में रहता हूँ', 'नहीं, नाशिक में ही']);
+  assert.match(twice.said.map((m) => m.text).join(' '), /नौकरी आते ही हम आपको कॉल करेंगे/);
+  assert.ok(twice.s.general);
+  assert.equal(twice.s.jobId, null);
+  const moves = play(['हिंदी', 'रमेश', 'मैं नाशिक में रहता हूँ', 'वाकड']);
+  assert.equal(moves.s.answers.area.key, 'wakad', 'a Pune area after all: the jobs are read as usual');
+});

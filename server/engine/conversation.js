@@ -452,6 +452,8 @@ const asksSomething = (s) => s.includes('?') || REQUEST.test(s.trim());
 export function composeReply(prevState, result, turn, ctx) {
   const msgs = result.messages;
   if (!turn?.reply || result.done || msgs.length !== 1) return { messages: msgs, used: null };
+  // A language switch or a fixed answer ("no fee", "I will ask and call you back") is said as written.
+  if (msgs.some((x) => x.fixed)) return { messages: msgs, used: null };
   const m = msgs[0];
   const to = result.state.step;
   const moved = to !== prevState.step;

@@ -29,7 +29,7 @@ import {
   extractLanguage, extractRoles, extractJobNumber, extractPick, extractKm, extractName, wantsOptOut, WAREHOUSE_ROLES,
   extractJobChange, changedName, changedArea, changedAge, asksAbout,
   aboutQuestions,
-  extractHeard,
+  extractHeard, languageRequest, generalQuestions, soundsLikeQuestion,
 } from './extract.js';
 import { ROLES, jobVars, joinText, roleName, shiftText, slotText, t, workDaysOf } from './i18n.js';
 
@@ -92,7 +92,7 @@ export function createState({ job, lang, name, flow = 'job', presetJobId = null,
   const line = flow === 'line' || !job;
   return {
     askHeard, // a direct call to the hiring line: ask once where they heard about the number (analytics)
-    lang: lang || 'mr',
+    lang: lang || 'hi', // every call starts in Hindi; the caller can switch at any time
     flow: line ? 'line' : flow,
     name: (name || '').trim().split(/\s+/)[0] || '',
     jobId: line ? null : job.id,
@@ -352,6 +352,28 @@ export function matchJobs(state, ctx, roles = []) {
   return named.length ? rankJobs(state, named) : rankJobs(state, open);
 }
 
+/**
+ * The jobs read out that these words name, best match first: work and area both named beats work
+ * alone, which beats area alone ("वाकड वाली सिक्योरिटी" is the Wakad security job, not another Wakad job).
+ */
+function namedJobs(jobs, text) {
+  const roles = extractRoles(text).filter((r) => r !== 'any');
+  const area = extractArea(text).value;
+  const roleHit = (j) => roles.length > 0 && (roles.includes(j.role_key) || roles.map(familyOf).includes(familyOf(j.role_key))
+    || (roles.includes('warehouse') && WAREHOUSE_ROLES.includes(j.role_key)) || (roles.includes('security_guard') && j.role_key === 'security_supervisor'));
+  const areaHit = (j) => !!area && j.area_key === area;
+  return jobs
+    .map((j, i) => ({ j, i, score: (roleHit(j) ? 2 : 0) + (areaHit(j) ? 1 : 0) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || a.i - b.i);
+}
+
+/** The one job the words name best, or null when none (or two equally) fit. */
+function bestNamed(jobs, text) {
+  const hits = namedJobs(jobs, text);
+  return hits.length && (hits.length === 1 || hits[0].score > hits[1].score) ? hits[0].j : null;
+}
+
 /** "We have no X jobs, only Y. Want one of those, or tell me the work you want." */
 function preferMessage(state, ctx) {
   const p = state.prefer || {};
@@ -366,8 +388,11 @@ function preferMessage(state, ctx) {
 
 function pickMessage(state, ctx) {
   const jobs = state.picks.map((id) => ctx.jobs.find((j) => j.id === id)).filter(Boolean);
-  const item = (j, i, lang) => t('pick_item', lang, { ...jobVars(j, lang, ctx.agency), n: i + 1 });
-  const mk = (lang) => ({ ...jobVars(jobs[0], lang, ctx.agency), count: jobs.length, list: jobs.map((j, i) => item(j, i, lang)).join(' '), nums: jobs.map((_, i) => i + 1).join(', ') });
+  const item = (j, lang) => t('pick_item', lang, jobVars(j, lang, ctx.agency));
+  // Jobs are read and picked by their work (and area when two are the same work), never by number.
+  const twice = (j) => jobs.filter((o) => o.role_key === j.role_key).length > 1;
+  const nameOf = (j, lang) => (twice(j) ? `${roleName(j.role_key, lang)} ${t('pick_name_area', lang, { area: areaName(j.area_key, lang) })}` : roleName(j.role_key, lang));
+  const mk = (lang) => ({ ...jobVars(jobs[0], lang, ctx.agency), count: jobs.length, list: jobs.map((j) => item(j, lang)).join(' '), names: jobs.map((j) => nameOf(j, lang)).join(`, `) });
   if (jobs.length === 1) return bot(state, 'pick_one', { ...mk(state.lang), __en: mk('en') }, { expect: 'yesno', kind: 'jobs' });
   const key = state.mode === 'ask' ? 'pick_list' : 'pick_simpler';
   const msg = bot(state, key, { ...mk(state.lang), __en: mk('en') }, { expect: 'free', kind: 'jobs' });
@@ -582,8 +607,8 @@ export function computeOutcome(state) {
 }
 
 /** Pre-written answers to the worker's questions (pay, timing, weekly off, PF; the rest are noted). */
-function topicReply(s, ctx, topics, text = '') {
-  const job = currentJob(s, ctx);
+function topicReply(s, ctx, topics, text = '', forJob = null) {
+  const job = forJob || currentJob(s, ctx);
   const keys = [];
   for (const topic of topics) {
     if (topic !== 'other' && !s.answers.topics.includes(topic)) s.answers.topics.push(topic);
@@ -599,7 +624,8 @@ function topicReply(s, ctx, topics, text = '') {
   // Not in the job record ("I will ask the agency"): the question goes to the agency.
   if (keys.includes('topic_other') && text && !s.answers.otherQuestions.includes(text)) s.answers.otherQuestions.push(text);
   const duties = (l) => ROLES[job.role_key]?.description?.[l] || ROLES[job.role_key]?.description?.en || '';
-  const v = { ...vars(s, ctx, s.lang), duties: duties(s.lang), __en: { ...vars(s, ctx, 'en'), duties: duties('en') } };
+  const jv = (l) => (forJob ? { ...jobVars(job, l, ctx.agency), name: s.name } : vars(s, ctx, l));
+  const v = { ...jv(s.lang), duties: duties(s.lang), __en: { ...jv('en'), duties: duties('en') } };
   let msg = bot(s, keys[0] || 'topic_other', v);
   for (const k of keys.slice(1)) msg = combine(msg, bot(s, k, v));
   return msg;
@@ -917,6 +943,103 @@ function toOutcome(s, ctx, messages) {
   messages.push(intro ? combine(intro, promptFor(s, ctx)) : promptFor(s, ctx));
 }
 
+// ------------------------------------------------------------------ interruptions
+
+const LANG_LABEL = { hi: 'Hindi', mr: 'Marathi', en: 'English' };
+const MAX_GENERAL = 4; // fixed-answer questions per call ("are you a robot?", "is there a fee?")
+// Steps where the caller may break off to ask something. Not the read-back or terms (they have
+// their own "fix one item" flow) and not the end.
+const NO_GENERAL = new Set(['end', 'readback', 'correct', 'terms', 'terms_which', 'terms_item']);
+const FREE_ANSWER = new Set(['q1', 'q2', 'q3', 'g_exp', 'g_work']);
+const PRE_JOB = new Set(['language', 'name', 'area', 'work', 'pick', 'prefer', 'heard', 'g_work', 'g_exp', 'g_aadhaar', 'g_age', 'g_pay', 'g_join', 'pool']);
+
+/** No open job is within reach of the area the caller named (engine decision, same rule as the must-have). */
+function noJobsNear(s, ctx, areaKey) {
+  const home = AREA_BY_KEY[areaKey];
+  const open = openJobs(s, ctx);
+  if (!home || !open.length) return false;
+  return !open.some((j) => {
+    if (!enabledMust(j).includes('distance') || isPreferred(j, 'distance')) return true;
+    const km = distanceKm(home, AREA_BY_KEY[j.area_key]);
+    return km === null || km === undefined || km <= (j.max_km || MAX_KM);
+  });
+}
+
+/** Did these words answer the question the caller was on (so they are not an interruption)? */
+function answeredHere(s, ctx, text, lang, payUnit) {
+  const yn = extractYesNo(text);
+  switch (s.step) {
+    case 'language': return !!extractLanguage(text).value;
+    case 'name': return false;
+    case 'area': return !!extractArea(text).value || outsidePune(text);
+    case 'work': case 'g_work': return extractRoles(text).length > 0 || !!extractJobNumber(text);
+    case 'pick': {
+      const jobs = s.picks.map((id) => ctx.jobs.find((j) => j.id === id)).filter(Boolean);
+      return extractPick(text, jobs.length) !== null || !!extractJobNumber(text) || extractRoles(text).length > 0
+        || !!extractArea(text).value || NONE_OF_THESE.test(normalize(text)) || ((jobs.length === 1 || !!s.aboutJob) && yn.value !== null);
+    }
+    case 'prefer': return extractRoles(text).length > 0 || yn.value !== null;
+    case 'heard': return !soundsLikeQuestion(text);
+    case 'g_exp': return /\d/.test(normalize(text)) || yn.value !== null;
+    case 'g_aadhaar': return yn.value !== null;
+    case 'g_age': return !!extractAge(text, lang).value;
+    case 'g_pay': return !!extractPay(text, lang, payUnit).value;
+    case 'g_join': return !!extractJoinDate(text).value;
+    default: return rulesHeardAnswer(s, text, lang, payUnit);
+  }
+}
+
+/**
+ * The caller broke off to ask something instead of answering. Fixed facts are answered (who we are,
+ * the call is automated, no fee, the kinds of work open, the city); before a job is picked, a
+ * question about pay or timing is "it depends on the job, I will tell you when we pick one", and
+ * anything else is "I don't have that, I will ask the agency and call you back" (noted for the
+ * agency). Never a made-up answer. Returns the reply (before the question they were on) or null.
+ * Questions about the picked job go to the job-question path instead (answered from the job record).
+ */
+function generalAside(s, ctx, text, lang, payUnit) {
+  if (NO_GENERAL.has(s.step) || (s.generalAsks || 0) >= MAX_GENERAL) return null;
+  const kinds = generalQuestions(text);
+  // Free answers (a role question, their past work) often hold question words ("क्या करूँगा...");
+  // there only a clear question with a fixed answer breaks in.
+  if (FREE_ANSWER.has(s.step) && !(kinds.length && soundsLikeQuestion(text))) return null;
+  if (!kinds.length && !soundsLikeQuestion(text)) return null;
+  if (answeredHere(s, ctx, text, lang, payUnit)) return null;
+  const job = currentJob(s, ctx);
+  const replies = [];
+  const company = vars(s, ctx, lang).company;
+  const v = (l) => ({ company: l === lang ? company : vars(s, ctx, l).company });
+  const say = (key, extra = (l) => ({})) => replies.push(bot(s, key, { ...v(lang), ...extra(lang), __en: { ...v('en'), ...extra('en') } }));
+  for (const k of kinds) {
+    if (k === 'jobs') {
+      if (job) continue; // "what is the work?" about this job: answered from the job record
+      const fams = familiesOf(openJobs(s, ctx));
+      if (s.step === 'work') continue; // the work question already names them
+      if (fams.length) say('gq_jobs', (l) => ({ families: familyText(fams, l, 'and') }));
+      else say('no_jobs');
+    } else if (k === 'city') {
+      if (!job) say('gq_city');
+    } else say(`gq_${k}`);
+  }
+  if (!replies.length && !(kinds.includes('jobs') && s.step === 'work')) {
+    if (!PRE_JOB.has(s.step) || job) return null; // a job question: answered from the job record
+    const topics = extractTopics(text).filter((tp) => tp !== 'other');
+    // At the job list, a question about the jobs read out: that job's answer, or the list again.
+    const about = s.step === 'pick' ? (s.aboutJob || (s.picks.length === 1 ? s.picks[0] : null)) : null;
+    if (about && topics.length) replies.push(topicReply(s, ctx, topics, text, ctx.jobs.find((j) => j.id === about)));
+    else if (s.step === 'pick' && topics.some((tp) => ['pay', 'timing', 'location'].includes(tp))) { /* the list says it */ }
+    else if (topics.length) say('gq_job_later');
+    else {
+      if (!s.answers.otherQuestions.includes(text)) s.answers.otherQuestions.push(text);
+      say('gq_unknown');
+    }
+  }
+  s.generalAsks = (s.generalAsks || 0) + 1;
+  // The language question is asked again in its short form, not the whole greeting.
+  if (s.step === 'language') s.mode = 'simpler';
+  return replies;
+}
+
 // ------------------------------------------------------------------ public API
 
 /** Opens the call: returns the greeting. */
@@ -978,6 +1101,36 @@ export function respond(state, input, ctx) {
     return { state: s, candidate, messages, done: true };
   }
 
+  // ---- the language, at any step: "Hindi mein baat karo" switches the call; a language it does not
+  // speak ("Punjabi aati hai?") gets one line of sorry. Then the question they were on, again.
+  const langAsk = text && !input.action && s.step !== 'end' ? languageRequest(text) : null;
+  if (langAsk) {
+    const from = s.lang;
+    let want = langAsk.want || (langAsk.not && langAsk.not === s.lang && s.lang !== 'hi' ? 'hi' : null);
+    if (!want && langAsk.not && langAsk.not !== s.lang) want = s.lang; // "English nahi aati" while in Hindi: stay
+    let lead;
+    if (want) {
+      s.lang = want;
+      if (want !== from) s.langSwitches = [...(s.langSwitches || []), { from, to: want, step: s.step }];
+      lead = bot(s, 'language_set', { language: LANG_LABEL[want] });
+      if (s.step === 'language') goTo(s, s.name ? 'area' : 'name');
+      candidate.text_en = candidate.text_en || `Asked to talk in ${LANG_LABEL[want]}.`;
+      candidate.extracted = { value: LANG_LABEL[want], confidence: 0.95 };
+    } else if (langAsk.not) {
+      // Turned down the language of the call and named no other: ask which one.
+      candidate.text_en = candidate.text_en || `Does not speak ${LANG_LABEL[langAsk.not]}.`;
+      messages.push({ ...bot(s, 'lang_which', {}), expect: 'free', fixed: true, progress: PROGRESS[s.step] });
+      return { state: s, candidate, messages, done: false };
+    } else {
+      lead = bot(s, 'lang_unsupported', {});
+      s.answers.otherLanguages = [...new Set([...(s.answers.otherLanguages || []), langAsk.other])];
+      candidate.text_en = candidate.text_en || `Asked to talk in ${langAsk.other}.`;
+    }
+    if (s.step === 'language') s.mode = 'simpler';
+    messages.push({ ...combine(lead, promptFor(s, ctx)), fixed: true, progress: PROGRESS[s.step] });
+    return { state: s, candidate, messages, done: false };
+  }
+
   // ---- a place outside Pune, when asked where they live: say once that the jobs are in Pune
   if (s.step === 'area' && text && !input.action && !s.outsideTold && outsidePune(text) && !extractArea(text).value) {
     s.outsideTold = true;
@@ -1013,8 +1166,22 @@ export function respond(state, input, ctx) {
     }
   }
 
-  // ---- "repeat that, please"
   const payUnit = (currentJob(s, ctx)?.pay_unit || (s.general ? generalPayUnit(s) : 'month')) === 'day' ? 'day' : 'month';
+
+  // ---- the caller breaks off to ask something ("aap robot ho?", "fees lagegi?", "naukri kahan
+  // hai?"): a fixed answer, or "I don't have that, I will ask and call you back". Never made up.
+  // Then the question they were on, again. Questions about the picked job are answered further
+  // down, from the job record.
+  const asideReplies = text && !input.action ? generalAside(s, ctx, text, lang, payUnit) : null;
+  if (asideReplies) {
+    candidate.text_en = candidate.text_en || 'Asked a question.';
+    let msg = promptFor(s, ctx);
+    for (const r of [...asideReplies].reverse()) msg = combine(r, msg);
+    messages.push({ ...msg, fixed: true, progress: PROGRESS[s.step] });
+    return { state: s, candidate, messages, done: false };
+  }
+
+  // ---- "repeat that, please"
   const aiRepeat = ai?.intent === 'repeat' && !rulesHeardAnswer(s, text, lang, payUnit);
   // At most 2 repeats per step; a third "what?" counts as an unclear answer, so the step moves on.
   const repeatAsk = (wantsRepeat(text) || aiRepeat) && !(s.step === 'questions' && extractTopics(text).length);
@@ -1138,9 +1305,27 @@ export function respond(state, input, ctx) {
         extracted = areaOf();
         if (extracted.value && conf(extracted) >= LOW_CONFIDENCE) {
           s.answers.area = { key: extracted.value, near: null, text, km: job ? distanceKm(AREA_BY_KEY[extracted.value], AREA_BY_KEY[job.area_key]) : null };
+          // Hiring line: no open job is within reach of their area. Say so, promise a call when one
+          // comes up, and note their details (the general profile, then consent to be called).
+          if (s.flow === 'line' && !s.jobId && !s.presetJobId && !s.general && noJobsNear(s, ctx, extracted.value)) {
+            const av = (l) => ({ area: areaName(extracted.value, l) });
+            messages.push(bot(s, 'no_jobs_area', { ...av(lang), __en: av('en') }));
+            Object.assign(s, { noJob: true, general: true, jobId: null, prefer: null, noJobsNear: extracted.value });
+            goTo(s, nextGeneral(s));
+            break;
+          }
           nextAfterMust(s, ctx);
           break;
         }
+      }
+      // Told that the jobs are in Pune, they still name a place outside it, or say no: no job for
+      // them there. Say so, promise a call when one comes up, and note their details.
+      if (s.outsideTold && s.flow === 'line' && !s.jobId && !s.general && (outsidePune(text) || extractYesNo(text).value === false)) {
+        s.answers.area = { key: null, near: false, text, outside: true };
+        messages.push(bot(s, 'no_jobs_far', {}));
+        Object.assign(s, { noJob: true, general: true, jobId: null, prefer: null });
+        goTo(s, nextGeneral(s));
+        break;
       }
       retryOr(!!currentJob(s, ctx), () => {
         s.answers.area = { key: null, near: null, text };
@@ -1463,10 +1648,7 @@ export function respond(state, input, ctx) {
       const named = (() => {
         const idx = extractPick(text, jobs.length);
         if (idx !== null) return jobs[idx];
-        const roles = extractRoles(text).filter((r) => r !== 'any');
-        const area = extractArea(text).value;
-        const hits = jobs.filter((j) => (roles.length && (roles.includes(j.role_key) || roles.map(familyOf).includes(familyOf(j.role_key)))) || (area && j.area_key === area));
-        return hits.length === 1 ? hits[0] : null;
+        return bestNamed(jobs, text);
       })();
       if (asksAbout(text) && (named || s.aboutJob)) {
         aboutJob(s, ctx, named || ctx.jobs.find((j) => j.id === s.aboutJob), messages);
@@ -1514,11 +1696,11 @@ export function respond(state, input, ctx) {
         const idx = extractPick(text, jobs.length);
         if (idx !== null) picked = jobs[idx].id;
         else {
-          // A role or an area name that matches exactly one of the jobs read out.
-          const roles = extractRoles(text);
-          const area = extractArea(text).value;
-          const hits = jobs.filter((j) => (roles.includes('any') ? true : roles.length && (roles.includes(j.role_key) || (roles.includes('warehouse') && WAREHOUSE_ROLES.includes(j.role_key)) || (roles.includes('security_guard') && j.role_key === 'security_supervisor'))) || (area && j.area_key === area));
-          if (roles.includes('any') || hits.length >= 1) picked = (roles.includes('any') ? jobs[0] : hits[0]).id;
+          // The job read out that their words name best: work and area together, then work, then
+          // area (on a tie, the one read out first). "Any of them" takes the first.
+          const hits = namedJobs(jobs, text);
+          if (hits.length) picked = hits[0].j.id;
+          else if (extractRoles(text).includes('any')) picked = jobs[0].id;
         }
       }
       // A kind of work that is open but was not in the list read out ("housekeeping?"): read those.

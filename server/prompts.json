@@ -336,14 +336,14 @@
     "en": "Hello? Can you hear me?"
   },
   "area_outside": {
-    "hi": "अभी ये सारी नौकरियाँ पुणे में हैं। आप पुणे में किस इलाके में रहते हैं, या कहाँ रहकर काम कर सकते हैं?",
-    "mr": "सध्या या सगळ्या नोकऱ्या पुण्यात आहेत. तुम्ही पुण्यात कोणत्या भागात राहता, किंवा कुठे राहून काम करू शकता?",
-    "en": "Right now all these jobs are in Pune. Which area of Pune do you live in, or where could you stay for work?"
+    "hi": "माफ़ कीजिए, वहाँ अभी कोई नौकरी नहीं है। सारी नौकरियाँ पुणे में हैं। क्या आप पुणे में किसी इलाके में रहकर काम कर सकते हैं? किस इलाके में?",
+    "mr": "माफ करा, तिथे आत्ता कोणतीही नोकरी नाही. सगळ्या नोकऱ्या पुण्यात आहेत. तुम्ही पुण्यात एखाद्या भागात राहून काम करू शकता का? कोणत्या भागात?",
+    "en": "Sorry, there is no job there right now. All our jobs are in Pune. Could you stay and work in an area of Pune? Which area?"
   },
   "pick_about": {
-    "hi": "{area} में {role} की नौकरी, नंबर {num}। काम यह है: {duties} तनख्वाह {payText}, {shift}।{when} क्या यह नौकरी चाहिए?",
-    "mr": "{area} मध्ये {role} ची नोकरी, नंबर {num}. काम असं आहे: {duties} पगार {payText}, {shift}.{when} ही नोकरी हवी आहे का?",
-    "en": "{role} in {area}, job number {num}. The work: {duties} Pay {payText}, {shift}.{when} Do you want this job?"
+    "hi": "{area} में {role} की नौकरी। काम यह है: {duties} तनख्वाह {payText}, {shift}।{when} क्या यह नौकरी चाहिए?",
+    "mr": "{area} मध्ये {role} ची नोकरी. काम असं आहे: {duties} पगार {payText}, {shift}.{when} ही नोकरी हवी आहे का?",
+    "en": "{role} in {area}. The work: {duties} Pay {payText}, {shift}.{when} Do you want this job?"
   },
   "pick_about_dates": {
     "hi": " यह काम {dates} के लिए है।",
@@ -416,14 +416,14 @@
     "en": "{km} km"
   },
   "line_greet": {
-    "hi": "नमस्ते, मैं रिया, {company} के लिए कामयाब से। यह कॉल रिकॉर्ड हो रही है। कामयाब कभी पैसे नहीं माँगता, एक रुपया भी नहीं। किस भाषा में बात करें? मराठी 1, हिंदी 2, इंग्लिश 3।",
-    "mr": "नमस्कार, मी रिया, {company} साठी कामयाबकडून. हा कॉल रेकॉर्ड होतोय. कामयाब कधीही पैसे मागत नाही, एक रुपयाही नाही. कोणत्या भाषेत बोलूया? मराठी 1, हिंदी 2, इंग्लिश 3.",
-    "en": "Hello, I am Riya from Kaamyab, for {company}. This call is recorded. Kaamyab never asks for money, not a single rupee. Which language? Marathi 1, Hindi 2, English 3."
+    "hi": "नमस्ते, मैं रिया, {company} के लिए कामयाब से। यह कॉल रिकॉर्ड हो रही है। कामयाब कभी पैसे नहीं माँगता, एक रुपया भी नहीं। आप हिंदी, मराठी या इंग्लिश, किस भाषा में बात करना चाहेंगे?",
+    "mr": "नमस्कार, मी रिया, {company} साठी कामयाबकडून. हा कॉल रेकॉर्ड होतोय. कामयाब कधीही पैसे मागत नाही, एक रुपयाही नाही. तुम्हाला हिंदी, मराठी की इंग्लिश, कोणत्या भाषेत बोलायला आवडेल?",
+    "en": "Hello, I am Riya from Kaamyab, for {company}. This call is recorded. Kaamyab never asks for money, not a single rupee. Would you like to talk in Hindi, Marathi or English?"
   },
   "language_simpler": {
-    "hi": "मराठी, हिंदी या इंग्लिश? 1, 2 या 3 बोलिए।",
-    "mr": "मराठी, हिंदी की इंग्लिश? 1, 2 किंवा 3 सांगा.",
-    "en": "Marathi, Hindi or English? Say 1, 2 or 3."
+    "hi": "हिंदी, मराठी या इंग्लिश? भाषा का नाम बोलिए।",
+    "mr": "हिंदी, मराठी की इंग्लिश? भाषेचं नाव सांगा.",
+    "en": "Hindi, Marathi or English? Just say the language."
   },
   "language_set": {
     "hi": "ठीक है, हिंदी में बात करते हैं।",
@@ -441,19 +441,19 @@
     "en": "{families}, or any work?"
   },
   "pick_list": {
-    "hi": "आपके लिए {count} नौकरियाँ हैं। {list} कौन सा नंबर चाहिए?",
-    "mr": "तुमच्यासाठी {count} नोकऱ्या आहेत. {list} कोणता नंबर हवा?",
-    "en": "There are {count} jobs for you. {list} Which number do you want?"
+    "hi": "आपके लिए {count} नौकरियाँ हैं: {list} कौन सी नौकरी चाहिए?",
+    "mr": "तुमच्यासाठी {count} नोकऱ्या आहेत: {list} कोणती नोकरी हवी?",
+    "en": "There are {count} jobs for you: {list} Which one do you want?"
   },
   "pick_item": {
-    "hi": "{n}: {area} में {role}, {payText}, {shiftName}।",
-    "mr": "{n}: {area} मध्ये {role}, {payText}, {shiftName}.",
-    "en": "{n}: {role} in {area}, {payText}, {shiftName}."
+    "hi": "{area} में {role}, {payText}, {shiftName}।",
+    "mr": "{area} मध्ये {role}, {payText}, {shiftName}.",
+    "en": "{role} in {area}, {payText}, {shiftName}."
   },
   "pick_simpler": {
-    "hi": "नंबर बोलिए: {nums}। या 'कोई नहीं' बोलिए।",
-    "mr": "नंबर सांगा: {nums}. किंवा 'कोणतीच नाही' म्हणा.",
-    "en": "Say the number: {nums}. Or say 'none'."
+    "hi": "काम का नाम बोलिए: {names}। या 'कोई नहीं' बोलिए।",
+    "mr": "कामाचं नाव सांगा: {names}. किंवा 'कोणतीच नाही' म्हणा.",
+    "en": "Say the work: {names}. Or say 'none'."
   },
   "pick_one": {
     "hi": "आपके लिए एक नौकरी है: {area} में {role}, {payText}, {shiftName}। यह नौकरी चाहिए? हाँ या नहीं बोलिए।",
@@ -461,9 +461,9 @@
     "en": "There is one job for you: {role} in {area}, {payText}, {shiftName}. Do you want this job? Say yes or no."
   },
   "pick_done": {
-    "hi": "ठीक है, {area} में {role} की नौकरी, नंबर {num}।",
-    "mr": "ठीक आहे, {area} मधील {role}ची नोकरी, नंबर {num}.",
-    "en": "Okay, the {role} job in {area}, number {num}."
+    "hi": "ठीक है, {area} में {role} की नौकरी।",
+    "mr": "ठीक आहे, {area} मधील {role}ची नोकरी.",
+    "en": "Okay, the {role} job in {area}."
   },
   "no_jobs": {
     "hi": "अभी आपके लिए कोई खुली नौकरी नहीं है।",
@@ -819,5 +819,65 @@
     "hi": "एक छोटा सा सवाल: यह नंबर आपको कहाँ से मिला? WhatsApp, पोस्टर, किसी दोस्त से, या कहीं और?",
     "mr": "एक छोटा प्रश्न: हा नंबर तुम्हाला कुठून मिळाला? WhatsApp, पोस्टर, मित्राकडून, की दुसरीकडून?",
     "en": "One quick question: where did you get this number? WhatsApp, a poster, a friend, or somewhere else?"
+  },
+  "lang_unsupported": {
+    "hi": "माफ़ कीजिए, मैं सिर्फ़ हिंदी, मराठी और इंग्लिश बोल सकती हूँ।",
+    "mr": "माफ करा, मी फक्त हिंदी, मराठी आणि इंग्लिश बोलू शकते.",
+    "en": "Sorry, I can only speak Hindi, Marathi and English."
+  },
+  "lang_which": {
+    "hi": "कोई बात नहीं। हिंदी, मराठी या इंग्लिश, किसमें बात करें?",
+    "mr": "काही हरकत नाही. हिंदी, मराठी की इंग्लिश, कशात बोलूया?",
+    "en": "No problem. Hindi, Marathi or English, which one?"
+  },
+  "gq_bot": {
+    "hi": "मैं रिया हूँ, {company} के लिए कामयाब की ऑटोमैटिक असिस्टेंट। कभी भी 'इंसान से बात' बोलिए, टीम से कोई कॉल करेगा।",
+    "mr": "मी रिया, {company} साठी कामयाबची ऑटोमॅटिक असिस्टंट. कधीही 'माणसाशी बोलायचं' म्हणा, टीममधून कोणी कॉल करेल.",
+    "en": "I am Riya, Kaamyab's automated assistant for {company}. Say 'talk to a person' at any time and someone from the team will call you."
+  },
+  "gq_fee": {
+    "hi": "कामयाब और {company} आपसे कभी पैसे नहीं माँगते, एक रुपया भी नहीं।",
+    "mr": "कामयाब आणि {company} तुमच्याकडून कधीही पैसे मागत नाहीत, एक रुपयाही नाही.",
+    "en": "Kaamyab and {company} never ask you for money, not a single rupee."
+  },
+  "gq_who": {
+    "hi": "मैं रिया, {company} के लिए कामयाब से बोल रही हूँ। हम {company} की नौकरियों के लिए बात करते हैं।",
+    "mr": "मी रिया, {company} साठी कामयाबकडून बोलतेय. आम्ही {company}च्या नोकऱ्यांसाठी बोलतो.",
+    "en": "I am Riya, calling from Kaamyab for {company}. We talk to people about {company}'s jobs."
+  },
+  "gq_jobs": {
+    "hi": "अभी {families} की नौकरियाँ हैं।",
+    "mr": "आत्ता {families}च्या नोकऱ्या आहेत.",
+    "en": "Right now there are {families} jobs."
+  },
+  "gq_city": {
+    "hi": "सारी नौकरियाँ पुणे में हैं। आपके इलाके के पास वाली नौकरी पहले बताऊँगी।",
+    "mr": "सगळ्या नोकऱ्या पुण्यात आहेत. तुमच्या भागाजवळची नोकरी आधी सांगेन.",
+    "en": "All the jobs are in Pune. I will tell you the ones near your area first."
+  },
+  "gq_job_later": {
+    "hi": "यह हर नौकरी में अलग है। नौकरी चुनते समय मैं पूरी जानकारी बताऊँगी।",
+    "mr": "हे प्रत्येक नोकरीत वेगळं आहे. नोकरी निवडताना मी पूर्ण माहिती सांगेन.",
+    "en": "That is different for each job. I will tell you everything when we pick a job."
+  },
+  "gq_unknown": {
+    "hi": "माफ़ कीजिए, इसकी जानकारी अभी मेरे पास नहीं है। मैं {company} से पूछकर आपको बाद में कॉल करूँगी।",
+    "mr": "माफ करा, याची माहिती आत्ता माझ्याकडे नाही. मी {company} ला विचारून तुम्हाला नंतर कॉल करेन.",
+    "en": "Sorry, I don't have that information right now. I will ask {company} and call you back."
+  },
+  "no_jobs_area": {
+    "hi": "माफ़ कीजिए, अभी {area} के पास कोई नौकरी नहीं है। नौकरी आते ही हम आपको कॉल करेंगे। आपकी थोड़ी जानकारी नोट कर लेती हूँ।",
+    "mr": "माफ करा, आत्ता {area} जवळ कोणतीही नोकरी नाही. नोकरी आली की आम्ही तुम्हाला कॉल करू. तुमची थोडी माहिती नोंदवून घेते.",
+    "en": "Sorry, there is no job near {area} right now. We will call you when one comes up. Let me note a few details."
+  },
+  "pick_name_area": {
+    "hi": "{area} में",
+    "mr": "{area} मधली",
+    "en": "in {area}"
+  },
+  "no_jobs_far": {
+    "hi": "ठीक है। आपके इलाके में नौकरी आते ही हम आपको कॉल करेंगे। आपकी थोड़ी जानकारी नोट कर लेती हूँ।",
+    "mr": "ठीक आहे. तुमच्या भागात नोकरी आली की आम्ही तुम्हाला कॉल करू. तुमची थोडी माहिती नोंदवून घेते.",
+    "en": "Okay. We will call you when a job comes up near you. Let me note a few details."
   }
 }
