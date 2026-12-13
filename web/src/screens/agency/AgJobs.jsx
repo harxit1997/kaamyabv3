@@ -167,7 +167,7 @@ function JobsInner() {
           <p>{t('Workers across Pune who called Kaamyab looking for work. Pick the ones who fit, and Kaamyab calls each of them for you.')}</p>
           <p className="np-promise"><ShieldCheck size={16} aria-hidden="true" /> {t("You get a worker's contact only when they confirm they are available now.")}</p>
         </div>
-        <Link className="btn btn-accent" to="/admin/jobs/network">{t('Find workers')} <ChevronRight size={17} aria-hidden="true" /></Link>
+        <Link className="btn btn-accent" to="/admin/leads">{t('Find workers')} <ChevronRight size={17} aria-hidden="true" /></Link>
       </section>
       <ErrorBox error={error} />
       {!all && !error && <Loading />}

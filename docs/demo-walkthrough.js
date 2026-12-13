@@ -212,10 +212,10 @@ const STEPS = [
   { path: () => `/admin/jobs/${S.jobId || 'job-214'}/share` },
   { find: 'Best places to share, by kind of work', box: card, say: 'Every caller is asked where they got the number. So the agency learns where each kind of worker looks: guards on WhatsApp groups, warehouse pickers from posters at the gate.' },
   // 7. Network
-  { path: '/admin/jobs/network?job=job-217' },
-  { find: 'Hire from the Kaamyab network', box: (e) => e.parentElement || e, say: 'Now the paid part. Agencies told us they will pay when time is short: a new site where they have no base, Diwali when guards go home, twenty bouncers for one event.' },
-  { find: 'Pick workers', box: (e) => card(e), say: 'Every worker who called Kaamyab and agreed to hear about other jobs is in the network. The agency picks workers near the job. Kaamyab calls each one and checks they are still free. Only a yes unlocks the name and number, and only a yes is charged.' },
-  { find: 'Worker', box: (e) => e.closest('table') || card(e), say: 'Best fit first, with fit and intent from their last call, and no phone number until they say yes.' },
+  { path: '/admin/leads' },
+  { find: 'Kaamyab leads', box: (e) => e.parentElement || e, say: 'Now the paid part. Agencies told us they will pay when time is short: a new site where they have no base, Diwali when guards go home, twenty bouncers for one event.' },
+  { find: 'Pick workers', box: (e) => card(e), say: 'Every worker who called Kaamyab and agreed to hear about other jobs is in the network. The agency picks workers by role and when they last checked in. Kaamyab calls each one and checks they are still free. Only a yes unlocks the name and number, and only a yes is charged.' },
+  { find: 'Worker', box: (e) => e.closest('table') || card(e), say: 'Each worker with their area, expected pay and when they last checked in, and no phone number until they say yes.' },
   // 8. Close
   { path: '/admin/today' },
   { find: 'Your hiring line', box: card, say: 'One number, answered day and night, in the worker’s language. Every caller interviewed and scored. Every call grows the network that fills the next urgent job.' },
